@@ -1,4 +1,4 @@
-# VelocityDM roadmap
+# DKM - Download Kinetic Manager roadmap
 
 This proposed sequence supports planning. Each phase requires a separate
 user request. Phase 03 covers static parallel downloads and Phase 04 adds
@@ -116,6 +116,11 @@ minimum proposed scenarios. Add failure cases as implementation details emerge.
 - Unit tests: message decoding, size limits, caller and URL validation.
 - Integration tests: installed extension and Native Messaging host on Windows,
   duplicate delivery, malformed input and unavailable desktop host.
+
+## P13 - Not yet defined
+
+Phase 13 scope must be agreed before work starts. Open candidates are P08,
+Windows desktop controls and media processing.
 
 ## Deferred - Media processing
 

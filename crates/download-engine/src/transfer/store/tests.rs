@@ -295,3 +295,148 @@ async fn list_details_and_remove_enforce_terminal_state() {
     assert!(store.list().await.unwrap().is_empty());
     assert!(dir.path().join("result.bin").exists());
 }
+fn reservation(url: &str, token: &str) -> Reservation {
+    Reservation {
+        url: url.into(),
+        token: token.into(),
+        size: Some(7),
+        tag: Some("\"v1\"".into()),
+        task: None,
+    }
+}
+#[tokio::test]
+async fn request_binding_rejects_changed_payload_and_release_unbinds() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path().join("r.sqlite")).await.unwrap();
+    let key = "origin/request".to_string();
+    assert!(
+        store
+            .bind_request(key.clone(), b"a".to_vec())
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .bind_request(key.clone(), b"a".to_vec())
+            .await
+            .unwrap()
+    );
+    assert!(
+        !store
+            .bind_request(key.clone(), b"b".to_vec())
+            .await
+            .unwrap()
+    );
+    let url = "http://127.0.0.1:9/file.bin";
+    store
+        .reserve(key.clone(), reservation(url, "t1"))
+        .await
+        .unwrap();
+    // Duplicate delivery of the same request cannot create a second row.
+    assert!(
+        store
+            .reserve(key.clone(), reservation(url, "t2"))
+            .await
+            .is_err()
+    );
+    let row = store.reservation(key.clone()).await.unwrap().unwrap();
+    assert_eq!(row, reservation(url, "t1"));
+    // A wrong token releases nothing.
+    store
+        .release_reservation(key.clone(), "wrong".into())
+        .await
+        .unwrap();
+    assert!(store.reservation(key.clone()).await.unwrap().is_some());
+    assert!(
+        !store
+            .bind_request(key.clone(), b"b".to_vec())
+            .await
+            .unwrap()
+    );
+    store
+        .release_reservation(key.clone(), "t1".into())
+        .await
+        .unwrap();
+    assert!(store.reservation(key.clone()).await.unwrap().is_none());
+    assert!(store.bind_request(key, b"b".to_vec()).await.unwrap());
+}
+#[tokio::test]
+async fn reserved_insert_binds_task_once_and_survives_release() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path().join("r.sqlite")).await.unwrap();
+    let url = "http://127.0.0.1:9/file.bin";
+    let key = "origin/one".to_string();
+    store
+        .reserve(key.clone(), reservation(url, "tok"))
+        .await
+        .unwrap();
+    let task = |id| {
+        DownloadTask::new(
+            NonZeroU64::new(id).unwrap(),
+            url,
+            dir.path().join(format!("out{id}.bin")),
+            DownloadConfig::default(),
+        )
+        .unwrap()
+    };
+    // A token for another URL cannot claim the reservation.
+    let other = DownloadTask::new(
+        NonZeroU64::new(9).unwrap(),
+        "http://127.0.0.1:9/other.bin",
+        dir.path().join("other.bin"),
+        DownloadConfig::default(),
+    )
+    .unwrap();
+    assert!(
+        store
+            .insert_reserved(&other, None, 3, Some("tok".into()))
+            .await
+            .is_err()
+    );
+    store
+        .insert_reserved(&task(1), None, 3, Some("tok".into()))
+        .await
+        .unwrap();
+    assert_eq!(
+        store.reservation(key.clone()).await.unwrap().unwrap().task,
+        Some(1)
+    );
+    // A replayed commit cannot attach a second task to the same token.
+    assert!(
+        store
+            .insert_reserved(&task(2), None, 3, Some("tok".into()))
+            .await
+            .is_err()
+    );
+    store
+        .release_reservation(key.clone(), "tok".into())
+        .await
+        .unwrap();
+    assert!(store.reservation(key).await.unwrap().is_some());
+    assert_eq!(store.last_reserved_id().await.unwrap(), 1);
+}
+#[tokio::test]
+async fn outstanding_reservations_are_capped() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path().join("r.sqlite")).await.unwrap();
+    for i in 0..1024 {
+        store
+            .reserve(format!("k{i}"), reservation("http://h/f", &format!("t{i}")))
+            .await
+            .unwrap();
+    }
+    assert!(matches!(
+        store
+            .reserve("over".into(), reservation("http://h/f", "tx"))
+            .await,
+        Err(Error::Busy)
+    ));
+    store
+        .release_reservation("k0".into(), "t0".into())
+        .await
+        .unwrap();
+    store
+        .reserve("over".into(), reservation("http://h/f", "tx"))
+        .await
+        .unwrap();
+}

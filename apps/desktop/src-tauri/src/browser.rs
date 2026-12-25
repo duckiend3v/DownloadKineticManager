@@ -304,3 +304,93 @@ async fn dispatch(
     }
     Ok(ack)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// Serves one canned response per connection and returns its URL.
+    async fn serve(head: &'static str) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = listener.accept().await {
+                let mut buf = [0; 2048];
+                let _ = s.read(&mut buf).await;
+                let _ = s
+                    .write_all(format!("{head}\r\nConnection: close\r\n\r\nabcdefg").as_bytes())
+                    .await;
+            }
+        });
+        format!("http://{addr}/file.bin")
+    }
+    fn request(op: &str, etag: Option<&str>) -> Request {
+        let mut v = json!({"v":1,"id":Uuid::new_v4().to_string(),"op":op,"url":"http://h/f"});
+        if let Some(t) = etag {
+            v["etag"] = json!(t);
+            v["expectedBytes"] = json!(7);
+        }
+        decode(v.to_string().as_bytes()).unwrap()
+    }
+    fn client() -> reqwest::Client {
+        reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(3))
+            .build()
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn plain_binary_get_is_admitted() {
+        let url =
+            serve("HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\nContent-Length: 7").await;
+        assert_eq!(
+            validate_get(&client(), &url, &request("addDownload", None)).await,
+            Ok(())
+        );
+    }
+
+    #[tokio::test]
+    async fn pages_redirects_auth_and_encoded_bodies_are_rejected() {
+        for head in [
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 7",
+            "HTTP/1.1 302 Found\r\nLocation: /x\r\nContent-Length: 7",
+            "HTTP/1.1 200 OK\r\nWWW-Authenticate: Basic\r\nContent-Length: 7",
+            "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 7",
+            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-6/7\r\nContent-Length: 7",
+        ] {
+            let url = serve(head).await;
+            let r = validate_get(&client(), &url, &request("addDownload", None)).await;
+            assert!(r.is_err(), "{head}");
+        }
+        let url =
+            serve("HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\nContent-Length: 7").await;
+        assert_eq!(
+            validate_get(&client(), &url, &request("captureMedia", None)).await,
+            Err("unsupported")
+        );
+    }
+
+    #[tokio::test]
+    async fn pinned_prepare_requires_matching_validators() {
+        let ok = "HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nContent-Disposition: attachment\r\nContent-Length: 7";
+        let url = serve(ok).await;
+        assert_eq!(
+            validate_get(&client(), &url, &request("prepare", Some("\"v1\""))).await,
+            Ok(())
+        );
+        for head in [
+            "HTTP/1.1 200 OK\r\nETag: \"v2\"\r\nContent-Disposition: attachment\r\nContent-Length: 7",
+            "HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nContent-Length: 7",
+            "HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nVary: Cookie\r\nContent-Disposition: attachment\r\nContent-Length: 7",
+        ] {
+            let url = serve(head).await;
+            assert_eq!(
+                validate_get(&client(), &url, &request("prepare", Some("\"v1\""))).await,
+                Err("changed"),
+                "{head}"
+            );
+        }
+    }
+}

@@ -44,3 +44,46 @@ SHA-256
 AEEE1FDEF21661B3CC1BB3A1F7FF286DDBFA69535924AA8D96F9BF39B2CC6A32 dkm.exe
 C5334E61FD0F490312A9B660ADBFBD2551FAEA6DE53CAFFE77E4E28397379F1B dkm-native.exe
 2AF8E73BAC87D5F53E9C0ACA2E6A3D3B9D5E9D5A77C5B2CC843B931574BFD1E9 worker.js
+
+== Phase 12 re-verification | Windows x64 | 2026-12-25 ==
+Reason: sources changed after the first run (19:23-19:27) and the
+registered binaries predated them. Baseline commit a4e3274.
+
+Added regression tests:
+- store: request binding conflict and release, duplicate reserve rejected,
+  wrong-token release ignored, reserved insert binds one task per token and
+  rejects another URL, the 1024 outstanding reservation cap.
+- dkm-native process tests: unlisted, malformed and unregistered origins
+  rejected without creating ipc.sqlite; schema, version and frameSize
+  errors from the real binary.
+- desktop validate_get: binary GET admitted; HTML, 302, WWW-Authenticate,
+  Content-Encoding and 206 rejected; captureMedia rejects non-media MIME;
+  prepare rejects changed ETag, missing attachment and Vary.
+Dispatch over DownloadManager needs a Tauri AppHandle and stays covered
+by tests/native.smoke.mjs only.
+
+cargo fmt --all -- --check passed.
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings passed.
+cargo test --workspace --locked passed 122, failed 0, ignored 4. Cargo.lock unchanged.
+pnpm.cmd format:check, lint, typecheck, build passed; test passed 33/33.
+cargo build --locked -p dkm-native -p velocitydm --features custom-protocol passed.
+
+node tests/native.smoke.mjs passed on Chrome 160.0.8195.44,
+Edge 159.0.4402.78 and Brave 159.1.101.68 (Chromium 159.0.8154.113):
+tray and single instance; stale prepare, missing GET validator, release,
+partial batch; cold launch, capture, POST fallback, manual, batch, media,
+durable replay. Every file matched SHA-256
+19d392799c01767e28224f221e31a836bb73d15d77dca330b8012f386ee2e3b3.
+pnpm.cmd extension:smoke with DKM_BROWSER set passed on all three browsers.
+Without DKM_BROWSER it fails: the Playwright bundled Chromium is not installed.
+
+Re-registered HKCU app.dkm.desktop for Chrome, Edge and Brave (the earlier
+state had only the Chrome key) with ID hlmndblgcomiaoipmcgkdopdgoapnhcc,
+pointing to outputs/Phase12/dkm-native.exe. No .isolated keys remain.
+IPC directory ACL: current user FullControl only, not inherited.
+Not re-run: live popup handoff in the user's own browser profiles.
+
+SHA-256
+F88153005549F3DCC05BB7361BC2C5E7FB2189CAE54181E304752EFD79420809 dkm.exe
+2C7ECB2CD52CA3628E78C0CCA1336EB7FAC427ACB086E920D61E417F6DA00FFA dkm-native.exe
+2D5A9914F3EE552FC4701BF594245EDFC3F5EC71E240ACD39F2608C328920B91 worker.js

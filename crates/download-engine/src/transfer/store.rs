@@ -30,7 +30,7 @@ pub struct Store {
     path: PathBuf,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reservation {
     pub url: String,
     pub token: String,

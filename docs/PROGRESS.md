@@ -4,7 +4,8 @@
 
 Implemented and verified direct GET handoff on Chrome, Edge and Brave.
 The [guide](NATIVE-MESSAGING.md) covers registration, protocol and scope.
-See [checks](phase-12-checks.txt) for SHA-256, replay and browser evidence.
+See [checks](phase-12-checks.txt) for SHA-256, replay and browser evidence,
+including the 2026-12-25 re-verification on the committed sources.
 
 ## Phase 11 Chromium extension client complete
 
@@ -65,8 +66,8 @@ The [architecture](ARCHITECTURE.md) describes the target design. The
 | P05 - Advanced connection management                | Complete                       | [Windows checks](phase-05-checks.txt)                                    |
 | Windows desktop controls                            | Deferred                       | None                                                                     |
 | P06 - Disk I/O and memory optimization              | Complete on Windows x64 NVMe   | [Storage checks](phase-06-checks.txt)                                    |
-| P12 - Native Messaging | Verified for direct GET | [Windows checks](phase-12-checks.txt) |
-| P11 - Chromium browser extension                    | Client complete; host separate | [Review checks](phase-11-review-checks.txt)                              |
+| P12 - Native Messaging                              | Verified for direct GET        | [Windows checks](phase-12-checks.txt)                                    |
+| P11 - Chromium browser extension                    | Complete; host in P12          | [Review checks](phase-11-review-checks.txt)                              |
 | P07 - Pause, resume, persistence and crash recovery | Reviewed on Windows x64 NTFS   | [Review checks](phase-07-review-checks.txt)                              |
 | Media processing                                    | Deferred                       | None                                                                     |
 | P08 - Reliability and performance evaluation        | Not started                    | None                                                                     |
