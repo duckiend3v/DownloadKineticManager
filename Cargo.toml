@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/native-host", "apps/desktop/src-tauri", "crates/download-engine", "crates/shared-types", "crates/http-transport"]
+members = ["crates/media-engine", "crates/native-host", "apps/desktop/src-tauri", "crates/download-engine", "crates/shared-types", "crates/http-transport"]
 resolver = "3"
 
 [workspace.package]
