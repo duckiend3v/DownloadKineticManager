@@ -1,0 +1,136 @@
+use percent_encoding::percent_decode_str;
+use url::Url;
+
+/// Accept one portable Windows file component. Never turn a remote path into a path on disk.
+pub fn safe_component(name: &str) -> bool {
+    if name.is_empty()
+        || name.trim() != name
+        || name.ends_with('.')
+        || name.encode_utf16().count() > 240
+        || name.len() > 255
+        || name.chars().any(|c| {
+            c.is_control()
+                || r#"<>:"/\|?*"#.contains(c)
+                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+    {
+        return false;
+    }
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    !matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) && !["COM", "LPT"].iter().any(|p| {
+        stem.strip_prefix(p).is_some_and(|n| {
+            matches!(
+                n,
+                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    })
+}
+
+fn disposition(header: &str) -> Option<String> {
+    let mut quoted = false;
+    let mut escaped = false;
+    let parts = header.split(|c| {
+        if escaped {
+            escaped = false;
+            return false;
+        }
+        match c {
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            ';' if !quoted => return true,
+            _ => {}
+        }
+        false
+    });
+    let mut plain = None;
+    let mut extended = None;
+    for part in parts.skip(1) {
+        let Some((key, value)) = part.trim().split_once('=') else {
+            continue;
+        };
+        let value = value.trim();
+        if key.trim().eq_ignore_ascii_case("filename*") {
+            let mut fields = value.splitn(3, '\'');
+            if fields.next()?.eq_ignore_ascii_case("UTF-8")
+                && let Some(encoded) = fields.nth(1)
+            {
+                extended = percent_decode_str(encoded)
+                    .decode_utf8()
+                    .ok()
+                    .map(|v| v.into_owned());
+            }
+        } else if key.trim().eq_ignore_ascii_case("filename") {
+            let unquoted = value
+                .strip_prefix('"')
+                .and_then(|v| v.strip_suffix('"'))
+                .unwrap_or(value);
+            plain = Some(unquoted.to_owned());
+        }
+    }
+    extended
+        .filter(|v| safe_component(v))
+        .or_else(|| plain.filter(|v| safe_component(v)))
+}
+
+pub fn suggested_name(url: &Url, header: Option<&str>) -> Option<String> {
+    header.and_then(disposition).or_else(|| {
+        let last = url.path_segments()?.next_back()?;
+        let decoded = percent_decode_str(last).decode_utf8().ok()?;
+        safe_component(&decoded).then(|| decoded.into_owned())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rejects_paths_devices_and_spoofing() {
+        for name in [
+            "..",
+            "x.",
+            "nul.txt",
+            "CON .x",
+            "COM¹",
+            ".\\evil",
+            "/abs",
+            "a:b",
+            "Lpt2.csv",
+            "bad\u{202e}exe",
+            "f\0",
+            "trail ",
+        ] {
+            assert!(!safe_component(name), "{name}");
+        }
+        assert!(safe_component("report 2.pdf"));
+    }
+    #[test]
+    fn names_follow_precedence() {
+        let url = Url::parse("https://example.test/a%20b.zip?q=private").unwrap();
+        assert_eq!(
+            suggested_name(
+                &url,
+                Some("attachment; filename=\"a;b\"; filename*=UTF-8'en'%E2%82%AC.zip")
+            )
+            .as_deref(),
+            Some("€.zip")
+        );
+        assert_eq!(
+            suggested_name(&url, Some("attachment; filename=\"a;b\"")).as_deref(),
+            Some("a;b")
+        );
+        assert_eq!(
+            suggested_name(&url, Some("attachment; filename*=UTF-8''..%2Fevil")).as_deref(),
+            Some("a b.zip")
+        );
+        assert!(suggested_name(&url.join("%5Cevil").unwrap(), None).is_none());
+    }
+}

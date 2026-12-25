@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "DKM - Download Kinetic Manager",
+  "version": "0.1.0",
+  "icons": {
+    "16": "dkm-16.png",
+    "32": "dkm-32.png",
+    "48": "dkm-48.png",
+    "128": "dkm-128.png"
+  },
+  "description": "Review and send approved downloads to Download Kinetic Manager. Keep unsupported downloads in the browser.",
+  "minimum_chrome_version": "120",
+  "incognito": "not_allowed",
+  "permissions": [
+    "downloads",
+    "contextMenus",
+    "storage",
+    "nativeMessaging",
+    "activeTab",
+    "scripting",
+    "webRequest",
+    "alarms"
+  ],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "action": { "default_popup": "index.html", "default_title": "DKM - Download Kinetic Manager" }
+}

@@ -1,0 +1,5 @@
+# Manual IDM benchmark import template. Do NOT submit placeholder rows.
+# Replace every field with real measured values from your controlled manual run.
+# round=0 is warm-up (excluded from medians); round>=1 are measured runs.
+# Remove these comment lines or leave them (idm-import.mjs ignores lines starting with #).
+run_id,round,order_index,scenario,size_bytes,connections,idm_version,elapsed_ms,destination_drive,sha256_expected,sha256_actual,notes

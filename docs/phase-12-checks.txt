@@ -1,0 +1,46 @@
+DKM Phase 12 | Windows x64 | 2026-12-25 | uncommitted workspace
+
+pnpm.cmd format:check, lint, typecheck, build, extension:build passed.
+pnpm.cmd test passed 31/31.
+cargo fmt --all -- --check passed.
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings passed.
+cargo test --workspace --locked passed 113, failed 0, ignored 4 existing special entries.
+cargo build --locked -p dkm-native -p velocitydm --features custom-protocol passed.
+Native protocol tests cover fragmentation, consecutive UTF-8 frames, truncation,
+invalid sizes, unknown fields, version rejection and sensitive URL rejection.
+
+node tests/native.smoke.mjs and offline tests/extension.smoke.mts passed on
+Google Chrome 160.0.8195.44
+Microsoft Edge 159.0.4402.78
+Brave 159.1.101.68 (Chromium 159.0.8154.113)
+
+Three temporary HKCU registrations with isolated profiles, data and binaries.
+The copied extension manifest granted loopback for attachment observation.
+Each browser used real native stdio and desktop IPC. Verified cold launch,
+handshake, manual popup admission, tray window hidden, second instance exit,
+attachment click and browser cancellation, POST retained by browser, repeated
+add, conflicting payload, invalid origin, unknown header, wrong reservation,
+ETag mismatch, query rejection, GET timeout and ping recovery, status Completed,
+direct media MIME routing, two-item batch, process kill between prepare and
+commit, restart and repeated commit. Seven desktop files per browser.
+Each 524288-byte local HTTP fixture matched SHA-256
+19d392799c01767e28224f221e31a836bb73d15d77dca330b8012f386ee2e3b3
+The media fixture tests byte transport and MIME admission only.
+
+Initial failures included Set-Acl privilege errors on re-registration, checking
+a replacement window handle instead of original visibility, and EBUSY during
+file publication. Updated ACL handling, window check and bounded read retry.
+Repeated all online checks successfully. Offline GET/POST and worker restart
+passed after unregistering. Test-only desktop must exit before profile cleanup.
+No second Windows account, Firefox or Internet media service was tested.
+
+Final user registration in HKCU points to outputs/Phase12/dkm-native.exe.
+Protected IPC directory ACL inspected with only current user FullControl.
+Actual apps/browser-extension/dist in temporary profiles reported Desktop
+connected on all three browsers with ID hlmndblgcomiaoipmcgkdopdgoapnhcc.
+No personal browser profiles modified.
+
+SHA-256
+AEEE1FDEF21661B3CC1BB3A1F7FF286DDBFA69535924AA8D96F9BF39B2CC6A32 dkm.exe
+C5334E61FD0F490312A9B660ADBFBD2551FAEA6DE53CAFFE77E4E28397379F1B dkm-native.exe
+2AF8E73BAC87D5F53E9C0ACA2E6A3D3B9D5E9D5A77C5B2CC843B931574BFD1E9 worker.js

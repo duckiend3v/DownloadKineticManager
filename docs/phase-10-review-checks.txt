@@ -1,0 +1,110 @@
+Phase 10 Senior Review, DKM Rename & EN/VI i18n - Verification Log
+Date: 2026-12-25
+Environment:
+  OS: Microsoft Windows NT 10.0.22631.0 (x64)
+  PowerShell: 7.6.11
+  Rust: rustc 1.91.1 (ed61e7d7e 2025-11-07)
+  Cargo: cargo 1.91.1 (ea2d97820 2025-10-10)
+  Node: v26.15.0
+  pnpm: 11.25.0
+  Tauri: 2.12.7 (features: tray-icon; zero new crates in Cargo.lock)
+
+Verification commands and outcomes:
+1. cargo fmt --all -- --check
+   PASS - exit code 0.
+2. cargo clippy --workspace --all-targets --all-features --offline -- -D warnings
+   PASS - exit code 0.
+3. cargo test --workspace --offline
+   PASS - 110 passed, 0 failed, 4 ignored (opt-in release/large-file/crash-helper tests):
+     - download-engine lib: 23 passed, 2 ignored (includes engine_clone_shares_disk_budget_and_active_semaphore, progress_zero_elapsed_and_unknown_length_segments)
+     - velocitydm-cli bin: 3 passed
+     - velocitydm-jobs bin: 1 passed
+     - connections integration: 9 passed, 1 ignored
+     - lifecycle integration: 5 passed
+     - persistence integration: 17 passed
+     - ranges integration: 17 passed, 1 ignored
+     - transfer integration: 19 passed
+     - http-transport lib: 6 passed
+     - shared-types lib: 3 passed
+     - velocitydm / dkm desktop backend lib: 7 passed (derives_safe_file_names, parses_optional_sha256_strictly, validates_max_retries_bounds, unique_destination_avoids_existing_and_reserved_paths, validates_progress_hz_language_and_limits, legacy_settings_default_language_and_roundtrip, formats_bilingual_tray_tooltips)
+4. cargo build --workspace --locked --offline --all-features
+   PASS - exit code 0; Cargo.lock untouched.
+5. pnpm.cmd format && pnpm.cmd format:check
+   PASS - All matched files use Prettier code style.
+6. pnpm.cmd lint
+   PASS - eslint apps tests exited with code 0.
+7. pnpm.cmd typecheck
+   PASS - apps/browser-extension, apps/desktop, and tests passed tsc cleanly.
+8. pnpm.cmd test
+   PASS - 19/19 Node/TypeScript tests passed (0 failed, 0 skipped), including:
+     - i18n dictionaries cover identical keys and DKM branding
+     - ipcParsers validate snapshots, settings, batches, speed points, and notifications
+     - All formatter, virtualization, filter/sort, benchmark, manifest, and status tests
+9. pnpm.cmd build
+   PASS - apps/browser-extension dist/index.html (0.50 kB), apps/desktop dist/assets/index-CnNRWXZc.js (362.92 kB), index-Dq8QDicr.css (22.54 kB).
+10. pnpm.cmd desktop build --debug --no-bundle -- --offline
+    PASS - target/debug/dkm.exe built cleanly offline.
+11. pnpm.cmd smoke:desktop
+    Env: DKM_DETAILS_SCREENSHOT=work/phase10-details.png
+         DKM_SCREENSHOT=work/phase10-overview.png
+         DKM_VI_SCREENSHOT=work/phase10-vi.png
+    PASS - "PASS: WebView2 verified DKM branding, dark UI, EN/VI switch & persistence, engine IPC, secret redaction, live download SHA-256, failure flow, settings, and command palette"
+    Verified flows:
+      - Window title "DKM - Download Kinetic Manager" and background rgb(11, 15, 25)
+      - 2 real Rust engine_status responses with monotonic uptime_ms
+      - Settings persistence (progressHz = 8, language = "vi")
+      - Live 4 MB 4-worker paced download with ?token=supersecretvalue redacted in DOM & stdout and verified SHA-256 on disk
+      - 404 failure flow surfaced under Failed view
+      - Command Palette open (Ctrl+K) and close (Escape)
+      - Instant EN -> VI switch (Tổng quan, Tất cả tải xuống, Cài đặt, document.documentElement.lang === 'vi') persisted to settings.json, and VI -> EN switch via Settings radio group
+    Screenshots retained and visually inspected:
+      - docs/phase-10-details.png (DKM EN live 4-segment download, crisp chart, untruncated progress)
+      - docs/phase-10-overview.png (DKM EN KPIs, honest "Now —" when idle, completed/failed items)
+      - docs/phase-10-vi.png (DKM VI full Vietnamese layout, zero overflow/clipping)
+
+Skipped / out-of-scope checks:
+- Release installer packaging / code signing (deferred).
+- Native OS toast banners via tauri-plugin-notification (not cached in offline Cargo.lock).
+- Browser extension Native Messaging & FFmpeg media processing (deferred).
+- Phase 08 reliability and performance evaluation (remains Not started).
+
+SHA-256 hashes (modified/created files):
+7bb5190d3b91e81ede5344ee11dd6d5f34c2c574f42c106c3bfc79702045949c  crates/download-engine/src/lib.rs
+925b79fa72f6f1153b5138419e702b3a0eb515e91f2d78e8a9207a9925153468  crates/download-engine/src/transfer.rs
+dc8d44b082efdd5e881869089575ff443a44a6855827460c84ce8cba2b5dc595  crates/download-engine/src/transfer/io.rs
+d77f132687cddd8518fec5d4ee3813892ab4936fc3736368ece3985f759692c  apps/desktop/src-tauri/Cargo.toml
+d2a10faf93ec0a556378fb27112952fc2248983bb3f2bc3dd4aa85ff05ecccdc  apps/desktop/src-tauri/tauri.conf.json
+4c057e3a9c6cf504408709de68a728093daa7868e173af420e692815c40a8cdb  apps/desktop/src-tauri/capabilities/default.json
+b7593bea6affe85b1e739452bd22e8284e8e4ebde7062878b2c4903764b54227  apps/desktop/src-tauri/src/settings.rs
+d07e58a171c5c8ca6c4f9c8b99e42eca53f205e1d266e7893804fc035a067a1c  apps/desktop/src-tauri/src/tray.rs
+fc94c8c26f7601ba08f61ee74a29903739334c4f0e10df25af04a05551ad05ae  apps/desktop/src-tauri/src/manager.rs
+dc9d976d9006b17eb9e664b6648d1662c06f241ce2db7f9e7afc28a200d9fba3  apps/desktop/src-tauri/src/commands.rs
+aae366d86603a65ad2b9f48996b51e74c5510bed1754ec55dca6a30b6cfb1122  apps/desktop/src-tauri/src/main.rs
+b8d7c22ea8fd5f8f89d4f2c28fab238b165739e568b650d1ebd93b85c303e465  apps/desktop/index.html
+f3eab0c45a0f2307276b76685d8a36f5b9dbea9f6eccf2010e045ecb7dba49e2  apps/browser-extension/index.html
+32258b239cbbdd70b315c47647a14490b429c8060d515a6f0b97556674f4199f  apps/browser-extension/public/manifest.json
+b24a0989cf5e639c02afef1c41f2d0ef5e27ccf530740dc830a00e58d48280ff  apps/desktop/src/lib/i18n.ts
+6550797ab3def155773c597a3c43ee7c1a2db51487b229d7ccf5adc92f098d58  apps/desktop/src/lib/ipcParsers.ts
+16e89fbd3526770e6758ef800ec4e845da1446766eb26f0a46f4da397ea59c7e  apps/desktop/src/lib/ipc.ts
+6eeeabda5cab04431d3057ef995b52992d2fb1581012b97e6e55a85698db1069  apps/desktop/src/store/useAppStore.ts
+7d17dae1f5a49178dcfea6a2185af41fdea98001f883674042456430f8f14e28  apps/desktop/src/components/ui/primitives.tsx
+2cc6e79858ae238824b7ccaeb14d0681ce7078a945185800b8b614edd61efe4e  apps/desktop/src/components/TitleBar.tsx
+3d5ccb0fdb5a0e0988d6ec55821a11e0c8a48f7e71048107494150b0e1cb4883  apps/desktop/src/components/Sidebar.tsx
+b5be44f9e0df413e4d49e555e285ca180a91466aa5e10c883fb95fc4a4ac0eb7  apps/desktop/src/components/ThroughputChart.tsx
+5af9b522ae6f58e8d6087d9192760b4760c6a65576228b5e9ee7eb70f7f5bac4  apps/desktop/src/components/SegmentBar.tsx
+601135a4c561edc6c1d7640ef8b5d7962c13b86258d3bc6512e5653e00ad6263  apps/desktop/src/components/ToastHost.tsx
+702589b2b7d2fe96826979928da92ce344f4f6251f1be26c4410ac4d332f3299  apps/desktop/src/components/ContextMenu.tsx
+7c994996d28f7ce80a7e6bcc22c8a26cc9e1ca55806b21997634029df03c56f9  apps/desktop/src/components/DownloadTable.tsx
+b215d75fe3226636ff14892539551a0be819db0715b776e6ab260442364dc62d  apps/desktop/src/components/DownloadDetails.tsx
+8491c86b869eccc35b11b8ef7cfbe2025078dfe6994d2ae918e78be148c2f9ea  apps/desktop/src/components/OverviewView.tsx
+2ae0cbe6c9a380d8357057e7e7643e24dbaed1ba0b19c16a6d8a9e4db3d57c49  apps/desktop/src/components/QueueView.tsx
+ec6e59d145f5622080313b92a9e92c9f61e93f93ed86d788b27643df7b7e733d  apps/desktop/src/components/NewDownloadDialog.tsx
+437bdd99826309db5131264646a4d441e621aa3b7d540c58963afbdd2f729de9  apps/desktop/src/components/RenewUrlDialog.tsx
+8edb238e02e57cb87fafaa5cc63b64492e524f4dda0cb621868cac6991b09ce9  apps/desktop/src/components/SettingsView.tsx
+e461b92f60238daaf347a97b838a9e40027e35a1c0d1fe3561620575258e272c  apps/desktop/src/components/CommandPalette.tsx
+1b8ae5912b2b096e14a1a8c3f8bda19c18c5922f0d5606862034b469bacbcc75  apps/desktop/src/main.tsx
+b89b605042b0f3190cc0754b4dbb25c2a28b77054abab63d0d57b17cf4abdda1  tests/desktop-ui.test.mts
+30ed2a575044a6ba312b101e3d9a272f612bfb1943ecad73fe587739e506d84b  tests/desktop.smoke.mts
+d2a02df27f4b863e5725300cb695797a41ff224cf188b2f898f37db955ee1cf6  docs/phase-10-details.png
+127122747f51ab558c0f44276954d356a207b84acbf8a8df2ce370c0810e5569  docs/phase-10-overview.png
+0e773b6d30d6dc70a52478311145dbd381f26ea28b25ad4814b230316609b942  docs/phase-10-vi.png

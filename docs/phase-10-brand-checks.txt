@@ -1,0 +1,115 @@
+Phase 10 branding follow-up, Windows x64, 2026-12-25. Rebuilt in Download Kinetic Manager.
+The original path and running debug executable initially blocked rename and build. The initial smoke test measured 16.25 CSS pixels. The final title bar uses 20 pixels. Workspace packages were relinked via pnpm install --offline --frozen-lockfile.
+DKM identity checks
+> pnpm.cmd format:check
+$ prettier --check apps tests package.json tsconfig.json eslint.config.js pnpm-workspace.yaml .github
+Checking formatting...
+All matched files use Prettier code style!
+> pnpm.cmd lint
+$ eslint apps tests
+> pnpm.cmd typecheck
+$ pnpm -r run typecheck && tsc -p tests
+Scope: 2 of 3 workspace projects
+apps/browser-extension typecheck$ tsc --noEmit
+apps/desktop typecheck$ tsc --noEmit
+apps/browser-extension typecheck: Done
+apps/desktop typecheck: Done
+> pnpm.cmd test
+$ node --experimental-strip-types --test tests/*.test.mts
+✔ bench-server enforces Range, If-Match 412, out-of-bounds 416, and deterministic SHA-256 (34.7243ms)
+✔ bench-server aggregate bandwidth cap limits concurrent downloads (468.3705ms)
+✔ bench-server integrates with velocitydm-cli for range-unsupported, slow-segment, 429/503, disconnects, and HTTP/2 (1960.2436ms)
+✔ summarize-benchmark computes stats honestly and gates p95 on n >= 5 (1.3218ms)
+✔ idm-import validates real manual entries and rejects placeholders or mismatched digests (1.9277ms)
+✔ bench-server rejects filename header injection and handles control API auth/limits/shutdown (126.7957ms)
+✔ HTTP/2 mid-stream disconnect recovery and CLI cancellation leave no corrupt output (399.1583ms)
+✔ summarize-benchmark keeps baseline and candidate variants separate and tracks effective connections (0.5909ms)
+✔ idm-import CLI covers verdicts, CSV validation, duplicates, and malformed flags (334.7463ms)
+✔ formatters handle zero, unknown, decimal units, and URL redaction (0.7998ms)
+✔ computeVirtualRange bounds large lists accurately (0.4523ms)
+✔ filterAndSortDownloads filters sections, search queries, and sorts correctly (0.2405ms)
+✔ i18n dictionaries cover identical keys and DKM branding (0.375ms)
+✔ ipcParsers validate snapshots, settings, batches, speed points, and notifications (0.5353ms)
+✔ storage analysis rejects incomplete, unverified and inconsistent measurements (246.2325ms)
+✔ MV3 popup does not request interception or native access (2.7806ms)
+✔ accepts startup and strips unknown fields (1.0798ms)
+✔ invalid responses never show a connected engine (0.341ms)
+✔ duration never wraps after a day (0.1378ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3439.3069
+> pnpm.cmd build
+$ pnpm -r run build
+Scope: 2 of 3 workspace projects
+apps/browser-extension build$ vite build
+apps/desktop build$ vite build
+apps/browser-extension build: vite v8.4.5 building client environment for production...
+apps/browser-extension build: transforming...
+apps/browser-extension build: ✓ 5 modules transformed.
+apps/browser-extension build: rendering chunks...
+apps/browser-extension build: computing gzip size...
+apps/browser-extension build: dist/index.html                 0.50 kB │ gzip: 0.30 kB
+apps/browser-extension build: dist/assets/index-xg5R3Gv6.css  0.19 kB │ gzip: 0.17 kB
+apps/browser-extension build: dist/assets/index-k7IN0NGT.js   0.75 kB │ gzip: 0.43 kB
+apps/browser-extension build: ✓ built in 74ms
+apps/browser-extension build: Done
+apps/desktop build: vite v8.4.5 building client environment for production...
+apps/desktop build: transforming...
+apps/desktop build: ✓ 1764 modules transformed.
+apps/desktop build: rendering chunks...
+apps/desktop build: computing gzip size...
+apps/desktop build: dist/index.html                   0.47 kB │ gzip:   0.31 kB
+apps/desktop build: dist/assets/index-Dw2z1jAF.css   22.54 kB │ gzip:   5.62 kB
+apps/desktop build: dist/assets/index-DQMFym1G.js   362.71 kB │ gzip: 107.84 kB
+apps/desktop build: ✓ built in 260ms
+apps/desktop build: Done
+> cargo fmt --all -- --check
+> cargo clippy --workspace --locked --all-targets --all-features -- -D warnings
+    Checking shared-types v0.1.0 (<repo>\crates\shared-types)
+    Checking http-transport v0.1.0 (<repo>\crates\http-transport)
+   Compiling velocitydm v0.1.0 (<repo>\apps\desktop\src-tauri)
+    Checking download-engine v0.1.0 (<repo>\crates\download-engine)
+    Finished `dev` profile [unoptimized] target(s) in 15.40s
+> cargo test --locked -p velocitydm
+   Compiling velocitydm v0.1.0 (<repo>\apps\desktop\src-tauri)
+    Finished `test` profile [unoptimized] target(s) in 8.16s
+     Running unittests src\main.rs (target\debug\deps\dkm-8c234b5d4ffa893e.exe)
+
+running 7 tests
+test manager::tests::parses_optional_sha256_strictly ... ok
+test manager::tests::validates_max_retries_bounds ... ok
+test settings::tests::validates_progress_hz_language_and_limits ... ok
+test manager::tests::derives_safe_file_names ... ok
+test tray::tests::formats_bilingual_tray_tooltips ... ok
+test manager::tests::unique_destination_avoids_existing_and_reserved_paths ... ok
+test settings::tests::legacy_settings_default_language_and_roundtrip ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+> cargo build --locked -p velocitydm --features custom-protocol
+   Compiling velocitydm v0.1.0 (<repo>\apps\desktop\src-tauri)
+    Finished `dev` profile [unoptimized] target(s) in 9.01s
+> pnpm.cmd smoke:desktop
+$ node --experimental-strip-types tests/desktop.smoke.mts
+PASS: WebView2 verified DKM branding, dark UI, EN/VI switch & persistence, engine IPC, secret redaction, live download SHA-256, failure flow, settings, and command palette
+
+ICO sizes: 16 24 32 48 64 256
+Embedded icon size 32 px, pixel differences 0
+SHA-256
+9848054892481685361DC652CE4D5D19EEF894BDD3C78FA319694D0599EFF982  apps/desktop/public/mark.svg
+98092651C4846F4EB2C80C160C811895D7DFC5333EBBB2190AAC4BD8904AE128  apps/desktop/src-tauri/icons/icon.ico
+23BA446FE1822CDD45B3A0454672EAA20EB57EAAD20566848FC6FAFF570262B2  apps/desktop/src/components/TitleBar.tsx
+6DF4B80283997B5253C6CBD62C18F8D7B00AF012F10B8F13184D96CB04237C9F  apps/desktop/index.html
+5872B2DA9858F1B9AA0DB86A273FDBF437E85425F588204076078B10E74C7809  apps/browser-extension/public/manifest.json
+D0ACC39594609C608A4DAA4EB94C75603C3CB870E3FB0672C6A921ECF39553E4  apps/browser-extension/public/dkm-16.png
+EF073A673015762EFB53FD4FBBB590DDCBEAD5A27F1B536C1E3D4FDBD7AC1954  apps/browser-extension/public/dkm-32.png
+21C8DBDB00B9146C18B932311245E77AE3E7A7976EF511241D45228541C5442B  apps/browser-extension/public/dkm-48.png
+135991FBAA5344DBF7283FECFAC4064A1842FEFD4BEBCC83A83F2B6F77B151CB  apps/browser-extension/public/dkm-128.png
+54E42A808AAD80370760F16D1AFB80134A8A18E901FA08E3E0925F9A3D4831B9  tests/manifest.test.mts
+718794551286AB16AD3BC12D46087C0EDDA711B66E8FC19C2E5CB3170921E5DC  tests/desktop.smoke.mts
+B43242CEE140CCAF5B735DEE972199D1DA0ED133235867004D08FBA74B259998  target/debug/dkm.exe

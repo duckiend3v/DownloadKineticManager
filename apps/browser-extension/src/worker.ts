@@ -1,0 +1,386 @@
+import {
+  allowed,
+  candidate,
+  evidence,
+  http,
+  limit,
+  links,
+  matches,
+  settings,
+  site,
+  type Proof,
+} from './policy.ts';
+import { connectedToDesktop, host, settle, transfer, type Ticket, type Result } from './handoff.ts';
+import { safeLabel } from './policy.ts';
+
+const { local, session } = chrome.storage;
+const config = async () => settings((await local.get('settings')).settings);
+// One bounded request per port. A timed-out host must not keep the worker alive.
+const request = (msg: object, signal: AbortSignal): Promise<unknown> =>
+  new Promise((resolve) => {
+    const port = chrome.runtime.connectNative(host);
+    port.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError;
+      resolve(null);
+    });
+    port.onMessage.addListener((value) => resolve(value));
+    signal.addEventListener('abort', () => port.disconnect(), { once: true });
+    port.postMessage(msg);
+  });
+const lookup = async (id: number) => (await chrome.downloads.search({ id }))[0];
+const granted = async (url: string) =>
+  (await chrome.permissions.getAll()).origins?.includes(site(url)) === true;
+const digest = async (value: string) =>
+  Array.from(
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))),
+    (n) => n.toString(16).padStart(2, '0'),
+  ).join('');
+const setStatus = async (result: string) => {
+  await session.set({ result });
+  await chrome.action.setBadgeBackgroundColor({ color: '#2854dc' });
+  await chrome.action.setBadgeText({
+    text: result === 'pending' ? '!' : result === 'review' ? '1' : '',
+  });
+};
+// Serialize mutations across event handlers. Busy downloads stay with Chromium.
+let queue = Promise.resolve(),
+  depth = 0;
+function serial<T>(action: () => Promise<T>) {
+  if (depth >= 32) return Promise.reject(Error('busy'));
+  depth++;
+  const next = queue.then(action);
+  queue = next
+    .then(
+      () => {},
+      () => {},
+    )
+    .finally(() => {
+      depth--;
+    });
+  return next;
+}
+function event(action: () => Promise<unknown>) {
+  void serial(action)
+    .catch(() => setStatus('busy'))
+    .catch(() => {});
+}
+type Seen = { id: number; key: string; proof: Proof };
+type Header = { key: string; proof: Proof | null; time: number };
+async function state() {
+  const data = await session.get(['headers', 'seen', 'recent']);
+  const now = Date.now();
+  return {
+    headers: ((data.headers ?? []) as Header[]).filter((p) => now - p.time < 20000),
+    seen: ((data.seen ?? []) as Seen[]).filter((p) => now - p.proof.time < 20000),
+    recent: ((data.recent ?? []) as { key: string; time: number }[]).filter(
+      (p) => now - p.time < 60000,
+    ),
+  };
+}
+type Review = { id: string; time: number; urls: string[]; failed?: boolean };
+const tickets = async (): Promise<Ticket[]> =>
+  ((await local.get('tickets')).tickets ?? []) as Ticket[];
+async function save(t: Ticket) {
+  const rest = (await tickets()).filter((x) => x.id !== t.id);
+  if (rest.length >= 32) throw Error('pending limit');
+  await local.set({ tickets: [...rest, t] });
+}
+async function remember(key: string) {
+  const { recent } = await state();
+  await session.set({ recent: [...recent, { key, time: Date.now() }].slice(-256) });
+}
+async function finish(t: Ticket, sent: boolean) {
+  if (sent) await remember(t.key);
+  await local.set({ tickets: (await tickets()).filter((x) => x.id !== t.id) });
+}
+const io = { request, save, finish, lookup, cancel: (id: number) => chrome.downloads.cancel(id) };
+async function duplicate(key: string) {
+  return (
+    (await tickets()).some((x) => x.key === key) ||
+    (await state()).recent.some((x) => x.key === key)
+  );
+}
+async function submit(url: string, seen?: Seen, browser = false): Promise<Result> {
+  const key = await digest(url);
+  if (await duplicate(key)) return 'duplicate';
+  const current = async () => {
+    const s = await config();
+    if (!seen)
+      return (
+        links([url], s)[0] === url &&
+        !(await chrome.downloads.search({ url, state: 'in_progress', limit: 1 })).length
+      );
+    const item = await lookup(seen.id);
+    return (
+      !!item &&
+      candidate(item, s) === url &&
+      seen.key === key &&
+      matches(item, seen.proof, Date.now()) &&
+      (await granted(url))
+    );
+  };
+  if (!(await current())) return 'filtered';
+  if (browser) {
+    await chrome.downloads.download({ url, conflictAction: 'uniquify' });
+    await remember(key);
+    return 'started';
+  }
+  return transfer({ url, proof: seen?.proof, browserId: seen?.id }, key, { ...io, current });
+}
+async function capture(id: number, manual = false): Promise<Result | 'review'> {
+  const s = await config();
+  if (!s.enabled) return 'filtered';
+  const item = await lookup(id);
+  const url = item && candidate(item, s);
+  if (!item || !url || !(await granted(url))) return 'browser';
+  const key = await digest(url);
+  const { headers, seen } = await state();
+  let record = seen.find((x) => x.id === id && x.key === key);
+  if (!record && !manual) {
+    const hits = headers.filter((x) => x.key === key);
+    const proof = hits.length === 1 && hits[0]?.proof;
+    if (!proof || !matches(item, proof, Date.now())) return 'browser';
+    record = { id, key, proof };
+    await session.set({
+      seen: [...seen, record].slice(-32),
+      headers: headers.filter((x) => x.key !== key),
+    });
+  }
+  if (!record || !matches(item, record.proof, Date.now())) return 'browser';
+  if (!manual && !s.auto) return 'review';
+  return submit(url, record);
+}
+chrome.webRequest.onHeadersReceived.addListener(
+  (d): undefined => {
+    const headers = d.responseHeaders ?? [];
+    if (
+      d.tabId < 0 ||
+      !headers.some(
+        (h) =>
+          h.name.toLowerCase() === 'content-disposition' &&
+          /^attachment(?:;|$)/i.test(h.value ?? ''),
+      )
+    )
+      return;
+    const u = http(d.url);
+    if (!u || u.search) return;
+    const proof = evidence(d.method, d.statusCode, headers, d.timeStamp);
+    event(async () => {
+      if (!allowed(u, await config()) || !(await granted(u.href))) return;
+      const { headers } = await state();
+      await session.set({
+        headers: [...headers, { key: await digest(u.href), time: d.timeStamp, proof }].slice(-64),
+      });
+    });
+  },
+  { urls: ['http://*/*', 'https://*/*'], types: ['main_frame', 'sub_frame', 'other'] },
+  ['responseHeaders'],
+);
+chrome.downloads.onCreated.addListener((item) => {
+  if (item.incognito || item.byExtensionId) return;
+  event(async () => {
+    if (!(await config()).enabled) return;
+    await setStatus(await capture(item.id));
+  });
+});
+chrome.downloads.onChanged.addListener((change) => {
+  // Some Chromium builds supply the size or the target name after onCreated.
+  if (!change.state && (change.totalBytes || change.filename))
+    event(async () => {
+      const { headers, seen } = await state();
+      if (!headers.length || seen.some((x) => x.id === change.id) || !(await config()).enabled)
+        return;
+      const result = await capture(change.id);
+      if (result !== 'browser') await setStatus(result);
+    });
+  if (change.state?.current && change.state.current !== 'in_progress')
+    event(async () => {
+      const { seen } = await state();
+      if (seen.some((p) => p.id === change.id)) {
+        const left = seen.filter((p) => p.id !== change.id);
+        await session.set({ seen: left });
+        if (!left.length && (await session.get('result')).result === 'review')
+          await setStatus('browser');
+      }
+    });
+});
+const menu = [
+  ['link', 'Download with DKM', ['link']],
+  ['selection', 'Download selected links with DKM', ['selection']],
+  ['page', 'Download all eligible links with DKM', ['page', 'link', 'selection']],
+] as const;
+async function menus() {
+  await chrome.contextMenus.removeAll();
+  if (!(await config()).enabled) return;
+  for (const [id, title, contexts] of menu)
+    await new Promise<void>((ok, fail) => {
+      chrome.contextMenus.create(
+        { id, title, contexts: [...contexts], documentUrlPatterns: ['https://*/*', 'http://*/*'] },
+        () => (chrome.runtime.lastError ? fail(Error('menu')) : ok()),
+      );
+    });
+}
+// Injected in the isolated world only for a user gesture. Never return page text.
+function scan(selected: boolean, cap: number) {
+  const selection = window.getSelection(),
+    urls = new Set<string>();
+  for (let i = 0; i < document.links.length; i++) {
+    if (i >= 20000) throw Error('document limit');
+    const link = document.links[i]!;
+    if (selected && !selection?.containsNode(link, true)) continue;
+    if (/^https?:/i.test(link.href) && link.href.length <= 4096) urls.add(link.href);
+    if (urls.size > cap) break;
+  }
+  return [...urls];
+}
+async function collect(
+  mode: string,
+  tab: chrome.tabs.Tab | undefined,
+  linkUrl?: string,
+  frameId = 0,
+) {
+  const s = await config(),
+    page = http(tab?.url);
+  if (!page || !allowed(page, s) || tab?.incognito || tab?.id === undefined) return [];
+  const raw =
+    mode === 'link'
+      ? [linkUrl]
+      : ((
+          await chrome.scripting.executeScript({
+            target: { tabId: tab.id, frameIds: [frameId] },
+            func: scan,
+            args: [mode === 'selection', 1000],
+          })
+        )[0]?.result ?? []);
+  if (raw.length > 1000) throw Error('limit');
+  const found = new Set<string>();
+  for (const url of raw) {
+    const valid = links([url], s)[0];
+    if (valid) found.add(valid);
+    if (found.size > limit) throw Error('limit');
+  }
+  return [...found];
+}
+chrome.contextMenus.onClicked.addListener((info, tab) =>
+  event(async () => {
+    if (!(await config()).enabled || !menu.some(([id]) => id === info.menuItemId)) return;
+    const id = crypto.randomUUID();
+    try {
+      const frame = http(info.frameUrl);
+      const urls =
+        frame && !allowed(frame, await config())
+          ? []
+          : await collect(String(info.menuItemId), tab, info.linkUrl, info.frameId);
+      await session.set({ review: { id, urls, time: Date.now() } });
+    } catch {
+      await session.set({ review: { id, urls: [], time: Date.now(), failed: true } });
+    }
+    await chrome.windows.create({
+      url: chrome.runtime.getURL('index.html#' + id),
+      type: 'popup',
+      width: 420,
+      height: 620,
+    });
+  }),
+);
+async function initialize() {
+  await local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+  await chrome.alarms.create('cleanup', { periodInMinutes: 1 });
+  await menus();
+}
+chrome.runtime.onInstalled.addListener(() => event(initialize));
+chrome.runtime.onStartup.addListener(() => event(initialize));
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === 'cleanup')
+    event(async () => {
+      const { review, result } = (await session.get(['review', 'result'])) as {
+        review?: Review;
+        result?: string;
+      };
+      if (review && Date.now() - review.time > 60000) await session.remove('review');
+      const data = await state();
+      await session.set(data);
+      if (result === 'review' && !data.seen.length) await setStatus('browser');
+    });
+});
+async function dispatch(m: Record<string, unknown>) {
+  const s = await config();
+  switch (m.op) {
+    case 'settings': {
+      const next = settings(m.value);
+      await local.set({ settings: next });
+      // Filter changes must not unlock already submitted URLs.
+      await session.remove(['headers', 'seen', 'review']);
+      await setStatus('idle');
+      await menus();
+      return true;
+    }
+    case 'status': {
+      const { seen } = await state();
+      const active = [];
+      if (s.enabled)
+        for (const r of seen) {
+          const item = await lookup(r.id);
+          if (
+            item &&
+            candidate(item, s) &&
+            matches(item, r.proof, Date.now()) &&
+            (await granted(item.url))
+          )
+            active.push({ id: r.id, name: safeLabel(item.url) });
+        }
+      const connected = s.enabled && (await connectedToDesktop(request));
+      return {
+        settings: s,
+        connected,
+        active,
+        pending: (await tickets()).map(({ id, time }) => ({ id, time })),
+        result: (await session.get('result')).result ?? 'idle',
+      };
+    }
+    case 'review': {
+      const { review } = (await session.get('review')) as { review?: Review };
+      if (!review || review.id !== m.id || Date.now() - review.time > 60000) throw Error('expired');
+      await session.remove('review');
+      if (review.failed) throw Error('scan');
+      return links(review.urls, s);
+    }
+    case 'page':
+    case 'selection':
+      return collect(m.op, (await chrome.tabs.query({ active: true, currentWindow: true }))[0]);
+    case 'capture':
+      if (
+        s.enabled &&
+        Number.isSafeInteger(m.id) &&
+        (await state()).seen.some((r) => r.id === m.id)
+      )
+        return capture(Number(m.id), true);
+      break;
+    case 'send':
+    case 'browser': {
+      const url = links([m.url], s)[0];
+      if (!url) return 'filtered';
+      return submit(url, undefined, m.op === 'browser');
+    }
+    case 'retry': {
+      const t = (await tickets()).find((row) => row.id === m.id);
+      if (!s.enabled || !t) return 'filtered';
+      return settle(t, io);
+    }
+  }
+  throw Error('invalid command');
+}
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (
+    sender.id !== chrome.runtime.id ||
+    sender.url?.split('#')[0] !== chrome.runtime.getURL('index.html') ||
+    !message ||
+    typeof message.op !== 'string'
+  )
+    return false;
+  void serial(() => dispatch(message)).then(
+    (value) => reply({ value }),
+    () => reply({ error: true }),
+  );
+  return true;
+});

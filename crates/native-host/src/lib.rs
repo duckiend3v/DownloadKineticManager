@@ -1,0 +1,274 @@
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    io::{self, Read, Write},
+    path::PathBuf,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use uuid::Uuid;
+pub const LIMIT: usize = 65536;
+pub type Result<T> = std::result::Result<T, &'static str>;
+pub fn read_frame(mut input: impl Read) -> Result<Option<Vec<u8>>> {
+    let mut head = [0; 4];
+    if input.read(&mut head[..1]).map_err(|_| "read")? == 0 {
+        return Ok(None);
+    }
+    input.read_exact(&mut head[1..]).map_err(|_| "truncated")?;
+    let n = u32::from_le_bytes(head) as usize;
+    if !(1..=LIMIT).contains(&n) {
+        return Err("frameSize");
+    }
+    let mut data = vec![0; n];
+    input.read_exact(&mut data).map_err(|_| "truncated")?;
+    Ok(Some(data))
+}
+pub fn write_frame(mut out: impl Write, value: &Value) -> io::Result<()> {
+    let data = serde_json::to_vec(value)?;
+    if data.len() > LIMIT {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    out.write_all(&(data.len() as u32).to_le_bytes())?;
+    out.write_all(&data)?;
+    out.flush()
+}
+fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Request {
+    pub v: u16,
+    pub id: String,
+    pub op: Op,
+    #[serde(default, deserialize_with = "present")]
+    pub url: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub expected_bytes: Option<u64>,
+    #[serde(default, deserialize_with = "present")]
+    pub etag: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub reservation: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub urls: Option<Vec<String>>,
+}
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Op {
+    Handshake,
+    Ping,
+    Prepare,
+    Commit,
+    Release,
+    AddDownload,
+    AddBatchDownloads,
+    CaptureMedia,
+    GetDownloadStatus,
+}
+pub fn valid_url(s: &str) -> bool {
+    if s.len() > 4096
+        || s.contains(['\\', '?', '#'])
+        || s.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return false;
+    }
+    url::Url::parse(s).is_ok_and(|u| {
+        matches!(u.scheme(), "http" | "https")
+            && u.has_host()
+            && u.username().is_empty()
+            && u.password().is_none()
+            && u.as_str() == s
+    })
+}
+pub fn valid_id(s: &str) -> bool {
+    Uuid::parse_str(s).is_ok_and(|u| !u.is_nil() && u.to_string() == s)
+}
+pub fn decode(data: &[u8]) -> Result<Request> {
+    use Op::*;
+    if data.len() > LIMIT {
+        return Err("frameSize");
+    }
+    let r: Request = serde_json::from_slice(data).map_err(|_| "schema")?;
+    if r.v != 1 {
+        return Err("version");
+    }
+    if !valid_id(&r.id) {
+        return Err("id");
+    }
+    let single = matches!(r.op, Prepare | AddDownload | CaptureMedia);
+    if single != r.url.is_some()
+        || matches!(r.op, Commit | Release) != r.reservation.is_some()
+        || (r.op == AddBatchDownloads) != r.urls.is_some()
+    {
+        return Err("schema");
+    }
+    if r.url.as_deref().is_some_and(|s| !valid_url(s)) {
+        return Err("url");
+    }
+    if let Some(urls) = &r.urls
+        && (!(1..=24).contains(&urls.len())
+            || urls
+                .iter()
+                .enumerate()
+                .any(|(i, u)| !valid_url(u) || urls[..i].contains(u)))
+    {
+        return Err("batch");
+    }
+    if r.reservation.as_deref().is_some_and(|s| !valid_id(s)) {
+        return Err("token");
+    }
+    match (&r.etag, r.expected_bytes) {
+        (None, None) => {}
+        (Some(t), Some(1..=9007199254740991))
+            if r.op == Prepare
+                && (3..=162).contains(&t.len())
+                && t.starts_with('"')
+                && t.ends_with('"')
+                && t.as_bytes()[1..t.len() - 1]
+                    .iter()
+                    .all(|c| c.is_ascii_graphic() && *c != 34) => {}
+        _ => return Err("validator"),
+    }
+    Ok(r)
+}
+pub fn error(id: &str, code: &str) -> Value {
+    json!({"v":1,"id":id,"status":"error","code":code})
+}
+pub fn root() -> Result<PathBuf> {
+    let base = match std::env::var_os("DKM_DATA_DIR").filter(|v| !v.is_empty()) {
+        Some(p) => PathBuf::from(p),
+        None => dirs::data_local_dir().ok_or("profile")?.join("DKM"),
+    };
+    if !base.is_absolute() {
+        return Err("profile");
+    }
+    let p = base.join("Native");
+    if !p.join("host.json").is_file() || p.is_symlink() {
+        return Err("unregistered");
+    }
+    Ok(p)
+}
+pub fn authorized(origin: &str) -> bool {
+    let Some(id) = origin
+        .strip_prefix("chrome-extension://")
+        .and_then(|v| v.strip_suffix('/'))
+    else {
+        return false;
+    };
+    if id.len() != 32 || !id.bytes().all(|b| (b'a'..=b'p').contains(&b)) {
+        return false;
+    }
+    let Ok(root) = root() else { return false };
+    let Ok(data) = std::fs::read(root.join("host.json")) else {
+        return false;
+    };
+    serde_json::from_slice::<Value>(&data).is_ok_and(|v| {
+        v["allowed_origins"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|s| s == origin))
+    })
+}
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+pub struct Mailbox(Connection);
+pub struct Delivery {
+    pub key: String,
+    pub origin: String,
+    pub body: Vec<u8>,
+    pub deadline: i64,
+}
+impl Delivery {
+    pub fn remaining(&self) -> Duration {
+        Duration::from_millis(self.deadline.saturating_sub(now()).max(0) as u64)
+    }
+    pub fn expired(&self) -> bool {
+        now() >= self.deadline
+    }
+}
+impl Mailbox {
+    pub fn open() -> Result<Self> {
+        let db = Connection::open(root()?.join("ipc.sqlite")).map_err(|_| "ipc")?;
+        Self::initialize(db)
+    }
+    fn initialize(db: Connection) -> Result<Self> {
+        db.busy_timeout(Duration::from_millis(250))
+            .map_err(|_| "busy")?;
+        db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;
+ CREATE TABLE IF NOT EXISTS mail(k TEXT PRIMARY KEY, origin TEXT,body BLOB,deadline INTEGER,response TEXT) STRICT;").map_err(|_|"ipc")?;
+        Ok(Self(db))
+    }
+    pub fn post(&self, origin: &str, body: &[u8], ms: i64) -> Result<String> {
+        if body.is_empty() || body.len() > LIMIT || !(1..=6500).contains(&ms) {
+            return Err("limits");
+        }
+        let k = Uuid::new_v4().to_string();
+        self.0
+            .execute("DELETE FROM mail WHERE deadline<=?", [now()])
+            .map_err(|_| "busy")?;
+        if self
+            .0
+            .execute(
+                "INSERT INTO mail SELECT ?,?,?,?,NULL WHERE (SELECT count(*) FROM mail)<32",
+                params![k, origin, body, now() + ms],
+            )
+            .map_err(|_| "busy")?
+            != 1
+        {
+            return Err("busy");
+        }
+        Ok(k)
+    }
+    pub fn next_request(&self) -> Result<Option<Delivery>> {
+        self.0.query_row("SELECT k,origin,body,deadline FROM mail WHERE response IS NULL AND deadline>? ORDER BY rowid LIMIT 1",[now()],|r|Ok(Delivery{key:r.get(0)?,origin:r.get(1)?,body:r.get(2)?,deadline:r.get(3)?})).optional().map_err(|_|"busy")
+    }
+    pub fn respond(&self, key: &str, v: Value) -> Result<()> {
+        self.0
+            .execute(
+                "UPDATE mail SET body=NULL,response=? WHERE k=?",
+                params![v.to_string(), key],
+            )
+            .map_err(|_| "busy")?;
+        Ok(())
+    }
+    pub fn take(&self, k: &str) -> Result<Option<Value>> {
+        let data: Option<String> = self
+            .0
+            .query_row(
+                "DELETE FROM mail WHERE k=? AND response IS NOT NULL RETURNING response",
+                [k],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|_| "busy")?;
+        data.map(|s| serde_json::from_str(&s).map_err(|_| "response"))
+            .transpose()
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn mailbox_backpressure_isolation_expiration_and_single_consumption() {
+        let mail = Mailbox::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        let keys: Vec<_> = (0..32)
+            .map(|_| mail.post("origin", b"{}", 6500).unwrap())
+            .collect();
+        assert_eq!(mail.post("overflow", b"{}", 6500), Err("busy"));
+        let item = mail.next_request().unwrap().unwrap();
+        assert_eq!(item.key, keys[0]);
+        mail.respond(&item.key, json!("ok")).unwrap();
+        assert!(mail.take(&keys[1]).unwrap().is_none());
+        assert_eq!(mail.take(&keys[0]).unwrap(), Some(json!("ok")));
+        assert!(mail.take(&keys[0]).unwrap().is_none());
+        mail.0.execute("UPDATE mail SET deadline=0", []).unwrap();
+        assert!(mail.next_request().unwrap().is_none());
+        mail.post("new", b"{}", 1000).unwrap();
+        assert_eq!(mail.next_request().unwrap().unwrap().origin, "new");
+    }
+}

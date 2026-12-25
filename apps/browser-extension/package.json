@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "type": "module",
+  "name": "@velocitydm/browser-extension",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "vite": "^8",
+    "@types/chrome": "^0.1.32"
+  }
+}

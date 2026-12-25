@@ -1,0 +1,31 @@
+# Phase 11 review checks
+
+Windows x64, 2026-12-25. Workspace: `D:\Downloads\Documents\code\Download Kinetic Manager`.
+
+## Findings fixed
+
+- Prepare previously accepted a `ready` reply without a durable reservation, and the commit request omitted reservation identity. The client now validates an opaque reservation, persists it before cancellation, and reuses it with the same UUID on retries.
+- Cancellation errors previously discarded recovery state without checking the browser record. The client now re-reads the download after cancellation (including rejected cancellation calls); it commits only for `interrupted` + `USER_CANCELED`, returns browser ownership when a terminal non-cancel state is confirmed, and retains unresolved intent on API/storage ambiguity.
+- Added regression coverage for malformed/missing reservations, unresolved cancellation, rejected cancellation followed by confirmed cancellation, ambiguous/missing states, restart retry and query-safe labels.
+- Popup destination labels now use the safe display formatter.
+
+## Verification
+
+- `pnpm.cmd format:check` — passed.
+- `pnpm.cmd lint` — passed.
+- `pnpm.cmd typecheck` — passed (extension, desktop, and test TypeScript).
+- `pnpm.cmd test` — 31 passed, 0 failed.
+- Extension production build and workspace frontend build — passed.
+- `cargo fmt --all -- --check` — passed.
+- `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` — passed.
+- `cargo test --workspace --locked` — 110 passed, 0 failed; 4 explicitly ignored benchmark/large-file/child-process tests.
+- `tests/extension.smoke.mts` in fresh profiles, both unmodified and test-only loopback-permission builds:
+  - Google Chrome 160.0.8195.44 — passed.
+  - Microsoft Edge 159.0.4402.78 — passed.
+  - Brave 159.1.101.68 — passed.
+  - Chromium for Testing 148.0.7778.96 — passed.
+- Browser smoke verifies worker restart, popup settings, duplicate suppression, browser fallback, selection/page scans, manual/automatic review behavior and exact fixture bytes. Test-only loopback host permission was added only to a disposable copied manifest.
+
+## Boundary
+
+No Native Messaging host is implemented or registered. Handoff protocol tests inject host responses and cannot establish real cross-process exactly-once delivery or recovery. Phase 11 is complete for the extension client; live desktop integration remains dependent on the separate host work.

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
+  <title>Download Kinetic Manager</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2=".78" y2="1">
+      <stop stop-color="#208BFF"/>
+      <stop offset=".54" stop-color="#2156EA"/>
+      <stop offset="1" stop-color="#3424BC"/>
+    </linearGradient>
+    <linearGradient id="drop" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#BCFFFF"/>
+      <stop offset="1" stop-color="#38F1EB"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="31" fill="url(#tile)"/>
+  <path fill="#FFF" d="M33 20h31a44 44 0 0 1 0 88H24l17-17h23a27 27 0 0 0 0-54H33z"/>
+  <path fill="url(#drop)" d="M33 43h17v18h16L41.5 85 17 61h16z"/>
+</svg>

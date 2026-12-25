@@ -1,0 +1,233 @@
+Phase 09 Review Verification Log
+UTC: 2026-12-25T10:38:01.4454685Z
+Rust: rustc 1.91.1 (ed61e7d7e 2025-11-07)
+Cargo: cargo 1.91.1 (ea2d97820 2025-10-10)
+Node: v26.15.0
+pnpm: 11.25.0
+
+=== Prior full workspace checks (identical Rust/JS/TS tree) ===
+cargo fmt --all -- --check: exit=0
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings: exit=0
+cargo test --workspace --locked: exit=0
+cargo build --workspace --locked --all-features: exit=0
+cargo build --release --locked -p download-engine --bin velocitydm-cli: exit=0
+pnpm.cmd format:check: exit=0
+pnpm.cmd lint: exit=0
+pnpm.cmd typecheck: exit=0
+pnpm.cmd test: exit=0
+pnpm.cmd build: exit=0
+
+=== cargo test --workspace --locked (summary) ===
+
+running 21 tests
+i.i.............
+running 1 test
+....
+running 1 test
+
+running 1 test
+
+running 1 test
+.
+test result: ok. 19 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 4.39s
+
+
+running 3 tests
+...
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 10 tests
+i.........
+test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.37s
+
+
+running 5 tests
+.....
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 17 tests
+.................
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.38s
+
+
+running 18 tests
+i.................
+test result: ok. 17 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 4.96s
+
+
+running 19 tests
+...................
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.27s
+
+
+running 6 tests
+......
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 3 tests
+...
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT: 0
+
+=== pnpm.cmd test (summary) ===
+$ node --experimental-strip-types --test tests/*.test.mts
+✔ bench-server enforces Range, If-Match 412, out-of-bounds 416, and deterministic SHA-256 (35.2882ms)
+✔ bench-server aggregate bandwidth cap limits concurrent downloads (466.7012ms)
+✔ bench-server integrates with velocitydm-cli for range-unsupported, slow-segment, 429/503, disconnects, and HTTP/2 (1782.4656ms)
+✔ summarize-benchmark computes stats honestly and gates p95 on n >= 5 (1.4406ms)
+✔ idm-import validates real manual entries and rejects placeholders or mismatched digests (1.6157ms)
+✔ bench-server rejects filename header injection and handles control API auth/limits/shutdown (128.9785ms)
+✔ HTTP/2 mid-stream disconnect recovery and CLI cancellation leave no corrupt output (370.9083ms)
+✔ summarize-benchmark keeps baseline and candidate variants separate and tracks effective connections (0.7296ms)
+✔ idm-import CLI covers verdicts, CSV validation, duplicates, and malformed flags (352.9946ms)
+✔ storage analysis rejects incomplete, unverified and inconsistent measurements (282.033ms)
+✔ MV3 popup does not request interception or native access (2.485ms)
+✔ accepts startup and strips unknown fields (0.8085ms)
+✔ invalid responses never show a connected engine (0.2347ms)
+✔ duration never wraps after a day (0.1033ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3257.5542
+EXIT: 0
+
+=== PSScriptAnalyzer ===
+benchmarks/run-benchmark.ps1: 0 issues
+benchmarks/profile-windows.ps1: 0 issues
+
+=== Regenerate docs/phase-09 summary/csv with variant & connections ===
+| Scenario | Size (MB) | Mode | n (ok/fail) | Time ms (med) | Avg MB/s (med [min..max]) | Peak MB/s | TTFB ms | CPU % | RAM MiB | Disk MB/s | Retries | Idle ms |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| size-10MB | 10 | single | 3/0 | 35.9 | 278.52 [194.7..289.9] | 1315.17 | 0.40 | 0.00 | 8.39 | 4551.2 | 0 | 0.0 |
+| size-10MB | 10 | static | 3/0 | 40.8 | 245.12 [224.8..278.6] | 1641.77 | 0.94 | 3.83 | 10.53 | 3546.6 | 0 | 16.2 |
+| size-10MB | 10 | dynamic | 3/0 | 38.7 | 258.19 [193.7..263.1] | 1922.12 | 0.92 | 1.51 | 10.57 | 3877.3 | 0 | 16.4 |
+| size-10MB | 10 | adaptive | 3/0 | 36.6 | 272.90 [259.2..275.9] | 2628.54 | 0.36 | 0.00 | 9.62 | 4130.9 | 0 | 12.7 |
+| size-100MB | 100 | single | 3/0 | 170.3 | 587.13 [457.6..627.3] | 988.75 | 0.23 | 1.96 | 8.41 | 4614.7 | 0 | 0.0 |
+| size-100MB | 100 | static | 3/0 | 199.6 | 501.06 [495.8..501.4] | 795.91 | 0.90 | 1.17 | 17.13 | 1428.8 | 0 | 15.2 |
+| size-100MB | 100 | dynamic | 3/0 | 188.9 | 529.40 [478.7..568.6] | 1015.82 | 0.89 | 0.75 | 16.35 | 1542.7 | 0 | 82.8 |
+| size-100MB | 100 | adaptive | 3/0 | 197.0 | 507.55 [449.0..550.7] | 1219.93 | 10.56 | 1.40 | 10.38 | 2680.1 | 0 | 207.5 |
+| size-1GB | 1000 | single | 3/0 | 1123.4 | 890.15 [748.6..1020.1] | 1170.55 | 0.28 | 0.56 | 8.41 | 4091.2 | 0 | 0.0 |
+| size-1GB | 1000 | static | 3/0 | 3263.2 | 306.45 [259.2..333.7] | 938.60 | 0.99 | 0.68 | 16.93 | 455.2 | 0 | 21.3 |
+| size-1GB | 1000 | dynamic | 3/0 | 3210.7 | 311.46 [305.2..333.2] | 978.08 | 0.94 | 0.58 | 17.26 | 476.5 | 0 | 95.2 |
+| size-1GB | 1000 | adaptive | 3/0 | 2463.9 | 405.85 [309.1..485.5] | 1471.04 | 0.43 | 0.70 | 11.85 | 738.0 | 0 | 4386.6 |
+| size-5GB | 5000 | single | 2/0 | 7503.1 | 666.41 [662.9..669.9] | 1329.69 | 0.60 | 0.62 | 8.64 | 2522.8 | 0 | 0.0 |
+| size-5GB | 5000 | static | 2/0 | 18499.7 | 271.54 [253.0..290.1] | 1629.86 | 1.23 | 0.40 | 17.00 | 365.8 | 0 | 1224.2 |
+| size-5GB | 5000 | dynamic | 2/0 | 18337.5 | 272.74 [268.2..277.3] | 1487.60 | 1.13 | 0.33 | 17.27 | 363.7 | 0 | 352.5 |
+| size-5GB | 5000 | adaptive | 2/0 | 16190.8 | 313.79 [274.3..353.3] | 1149.33 | 0.65 | 0.44 | 15.24 | 447.8 | 0 | 11392.1 |
+| size-10GB | 10000 | single | 2/0 | 14084.1 | 710.22 [698.3..722.2] | 1250.55 | 0.59 | 0.68 | 8.74 | 3218.8 | 0 | 0.0 |
+| size-10GB | 10000 | static | 2/0 | 38122.5 | 262.31 [261.5..263.1] | 1944.31 | 0.91 | 0.41 | 16.63 | 355.2 | 0 | 20.0 |
+| size-10GB | 10000 | dynamic | 2/0 | 37376.3 | 267.55 [266.9..268.2] | 1728.02 | 0.96 | 0.39 | 17.29 | 366.8 | 0 | 471.6 |
+| size-10GB | 10000 | adaptive | 2/0 | 34164.5 | 292.74 [289.2..296.3] | 1890.05 | 0.46 | 0.49 | 13.97 | 411.5 | 0 | 33154.2 |
+| per-request-cap | 10 | adaptive | 3/0 | 1149.2 | 8.70 [8.5..8.7] | 19.19 | 61.80 | 0.07 | 9.00 | 1955.6 | 0 | 2815.1 |
+| per-request-cap | 10 | dynamic | 3/0 | 460.9 | 21.70 [21.5..21.9] | 34.51 | 45.91 | 0.17 | 11.68 | 1168.7 | 0 | 1.8 |
+| per-request-cap | 10 | static | 3/0 | 464.8 | 21.51 [20.9..21.8] | 33.80 | 45.08 | 0.00 | 11.86 | 1068.9 | 0 | 2.7 |
+| per-request-cap | 10 | single | 3/0 | 2602.9 | 3.84 [3.8..3.9] | 4.31 | 63.18 | 0.00 | 7.38 | 2472.8 | 0 | 0.0 |
+| aggregate-cap | 10 | adaptive | 3/0 | 719.5 | 13.90 [13.9..14.0] | 19.98 | 30.63 | 0.00 | 8.99 | 2048.0 | 0 | 2097.8 |
+| aggregate-cap | 10 | dynamic | 3/0 | 721.8 | 13.85 [13.7..13.9] | 20.22 | 30.88 | 0.11 | 10.43 | 970.1 | 0 | 2107.1 |
+| aggregate-cap | 10 | static | 3/0 | 719.5 | 13.90 [13.8..14.0] | 19.55 | 31.13 | 0.00 | 10.63 | 832.0 | 0 | 2137.5 |
+| aggregate-cap | 10 | single | 3/0 | 678.5 | 14.74 [14.7..14.9] | 25.96 | 31.93 | 0.00 | 8.09 | 2823.5 | 0 | 0.0 |
+| slow-segment | 16 | adaptive | 3/0 | 723.4 | 22.12 [21.3..22.3] | 60.05 | 5.89 | 0.00 | 10.24 | 2474.9 | 0 | 2997.1 |
+| slow-segment | 16 | dynamic | 3/0 | 729.7 | 21.93 [21.4..22.0] | 142.21 | 7.37 | 0.00 | 13.84 | 1415.9 | 0 | 4249.0 |
+| slow-segment | 16 | static | 3/0 | 727.6 | 21.99 [16.0..22.1] | 162.50 | 12.37 | 0.00 | 13.52 | 2175.2 | 0 | 4155.5 |
+| slow-segment | 16 | single | 3/0 | 5375.5 | 2.98 [3.0..3.0] | 4.24 | 24.63 | 0.00 | 7.89 | 2893.5 | 0 | 0.0 |
+| overload-429-503 | 10 | adaptive | 3/0 | 2620.4 | 3.82 [3.8..3.8] | 10.68 | 23.93 | 0.00 | 8.26 | 1957.7 | 1 | 6501.4 |
+| overload-429-503 | 10 | dynamic | 3/0 | 2370.3 | 4.22 [4.2..4.2] | 21.06 | 20.42 | 0.00 | 9.52 | 849.9 | 5 | 8805.3 |
+| overload-429-503 | 10 | static | 3/0 | 2376.0 | 4.21 [4.2..4.2] | 20.97 | 18.76 | 0.00 | 9.61 | 1496.1 | 5 | 8786.7 |
+| overload-429-503 | 10 | single | 3/0 | 3063.4 | 3.26 [3.2..3.3] | 5.69 | 15.72 | 0.00 | 7.94 | 2667.6 | 1 | 0.0 |
+| disconnects | 10 | adaptive | 3/0 | 165.3 | 60.50 [59.5..69.2] | 128.02 | 0.67 | 0.00 | 9.03 | 2333.1 | 2 | 561.2 |
+| disconnects | 10 | dynamic | 3/0 | 153.9 | 64.96 [59.8..67.8] | 103.04 | 1.53 | 0.00 | 10.30 | 2517.3 | 2 | 525.5 |
+| disconnects | 10 | static | 3/0 | 158.4 | 63.13 [59.9..64.8] | 97.23 | 1.39 | 0.47 | 9.91 | 2591.5 | 2 | 542.4 |
+| disconnects | 10 | single | 0/3 | — | — [—..—] | — | — | — | — | — | — | — |
+| range-unsupported | 10 | adaptive | 3/0 | 53.7 | 186.30 [158.3..203.6] | 1063.94 | 0.47 | 1.24 | 8.43 | 3563.2 | 0 | 0.0 |
+| range-unsupported | 10 | dynamic | 3/0 | 60.0 | 166.53 [162.6..212.2] | 997.16 | 0.43 | 0.00 | 8.42 | 3090.7 | 0 | 0.0 |
+| range-unsupported | 10 | static | 3/0 | 60.1 | 166.40 [130.4..193.2] | 1043.92 | 0.49 | 1.51 | 8.41 | 3589.5 | 0 | 0.0 |
+| range-unsupported | 10 | single | 3/0 | 59.0 | 169.58 [162.3..189.4] | 1014.60 | 0.44 | 0.00 | 8.42 | 3306.4 | 0 | 0.0 |
+| https-http2 | 100 | adaptive | 3/0 | 301.5 | 331.68 [314.3..351.9] | 739.64 | 1.06 | 0.82 | 12.66 | 1751.8 | 0 | 453.2 |
+| https-http2 | 100 | dynamic | 3/0 | 293.7 | 340.52 [337.2..378.5] | 776.14 | 2.87 | 1.06 | 16.33 | 1216.8 | 0 | 4.2 |
+| https-http2 | 100 | static | 3/0 | 298.3 | 335.24 [327.1..356.6] | 814.32 | 2.91 | 1.05 | 16.35 | 1214.4 | 0 | 5.2 |
+| https-http2 | 100 | single | 3/0 | 242.3 | 412.64 [398.3..438.2] | 616.25 | 0.90 | 0.32 | 11.09 | 3942.9 | 0 | 0.0 |
+EXIT: 0
+
+=== Smoke: run-benchmark.ps1 -Suite quick -Rounds 1 ===
+Running excluded 10MB warm-up per mode...
+  warmup current/single: ok (190.7305 MB/s)
+  warmup current/static: ok (151.8834 MB/s)
+  warmup current/dynamic: ok (189.7666 MB/s)
+  warmup current/adaptive: ok (226.7137 MB/s)
+  size-10MB r1 current/single: ok 41.532 ms 240.7776 MB/s
+  size-10MB r1 current/static: ok 44.733 ms 223.5486 MB/s
+  size-10MB r1 current/dynamic: ok 40.356 ms 247.7916 MB/s
+  size-10MB r1 current/adaptive: ok 40.236 ms 248.5361 MB/s
+  size-100MB r1 current/single: ok 128.497 ms 778.2307 MB/s
+  size-100MB r1 current/static: ok 195.438 ms 511.6702 MB/s
+  size-100MB r1 current/dynamic: ok 220.177 ms 454.1798 MB/s
+  size-100MB r1 current/adaptive: ok 158.692 ms 630.1499 MB/s
+Generating JSON and CSV summaries...
+| Scenario | Size (MB) | Mode | n (ok/fail) | Time ms (med) | Avg MB/s (med [min..max]) | Peak MB/s | TTFB ms | CPU % | RAM MiB | Disk MB/s | Retries | Idle ms |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| size-10MB | 10 | single | 1/0 | 41.5 | 240.78 [240.8..240.8] | 1244.03 | 0.24 | 0.00 | 8.44 | 3898.3 | 0 | 0.0 |
+| size-10MB | 10 | static | 1/0 | 44.7 | 223.55 [223.5..223.5] | 1887.08 | 1.02 | 0.00 | 10.96 | 3530.1 | 0 | 17.9 |
+| size-10MB | 10 | dynamic | 1/0 | 40.4 | 247.79 [247.8..247.8] | 2265.01 | 1.17 | 0.00 | 9.74 | 4252.8 | 0 | 12.6 |
+| size-10MB | 10 | adaptive | 1/0 | 40.2 | 248.54 [248.5..248.5] | 2681.18 | 0.40 | 0.00 | 9.58 | 4151.6 | 0 | 12.7 |
+| size-100MB | 100 | single | 1/0 | 128.5 | 778.23 [778.2..778.2] | 1079.62 | 0.25 | 0.00 | 8.44 | 4721.4 | 0 | 0.0 |
+| size-100MB | 100 | static | 1/0 | 195.4 | 511.67 [511.7..511.7] | 919.09 | 1.61 | 0.00 | 16.05 | 1449.0 | 0 | 104.2 |
+| size-100MB | 100 | dynamic | 1/0 | 220.2 | 454.18 [454.2..454.2] | 759.43 | 1.19 | 0.35 | 17.04 | 1305.6 | 0 | 32.3 |
+| size-100MB | 100 | adaptive | 1/0 | 158.7 | 630.15 [630.1..630.1] | 2633.84 | 0.49 | 0.49 | 10.23 | 3550.6 | 0 | 98.6 |
+EXIT: 0
+
+=== Smoke: profile-windows.ps1 ===
+  100MB-http1 single: elapsed=127.454ms transfer=78.38% (write=17.24%) verify=0% sync=19.35% cpu1core=10.1% ram=8.43MiB
+  100MB-http1 static: elapsed=161.524ms transfer=44.9% (write=33.21%) verify=37.98% sync=15.39% cpu1core=17.11% ram=15.84MiB
+  1GB-http1 single: elapsed=1329.84ms transfer=94.11% (write=21.2%) verify=0% sync=5.68% cpu1core=12.69% ram=8.44MiB
+  1GB-http1 static: elapsed=3040.624ms transfer=64.19% (write=55.51%) verify=26.2% sync=9.5% cpu1core=8.14% ram=17.08MiB
+  1GB-http1 dynamic: elapsed=3271.468ms transfer=71.14% (write=62.62%) verify=21.41% sync=7.37% cpu1core=7.56% ram=17.52MiB
+  1GB-http1 adaptive: elapsed=3397.679ms transfer=73.03% (write=63.42%) verify=19.06% sync=7.8% cpu1core=8.2% ram=11.34MiB
+  100MB-http2 single: elapsed=293.738ms transfer=61.66% (write=9.56%) verify=0% sync=33.64% cpu1core=4.67% ram=11.09MiB
+  100MB-http2 static: elapsed=437.787ms transfer=54.83% (write=36.18%) verify=16.06% sync=27.51% cpu1core=3.35% ram=16.35MiB
+Wrote D:\Downloads\Documents\code\VelocityDM\work\p09-review-profile\profile-report.json
+EXIT: 0
+
+=== SHA-256 of reviewed Phase 09 files ===
+f56ef05607fb9a898fe3b9f0b7fb015f435c8b683f21dc0b131294055a6ad88e  crates/download-engine/src/transfer.rs
+9208a7fccaaaccc7af1ec9710978298ad38d4ec9f109a16c0bf0c8c15f881dc2  crates/download-engine/src/transfer/io.rs
+3427f870ab714d33a5fd64c5c1ff3c11d4ea6dd1d6e80bca849030a4e6f0e93e  crates/download-engine/src/bin/velocitydm-cli.rs
+8e25e15dfccf262d5647c6f85c30d4a3509130828a8ee88b7f3e910057e1c0bf  crates/download-engine/tests/persistence.rs
+d0c32326b6e22536e0a2b45e0a658d1756370d42dba8883f4afdc2c863d2c00d  benchmarks/tls-cert.mjs
+6ce7dd0347c14bc1439679651efb50ef35df743596e7cc218bd8d2ad53b1bf75  benchmarks/bench-server.mjs
+71b7fb96473f2bc58782f753fa9bc6b0b08f15e1d57c99630c524c303a588113  benchmarks/summarize-benchmark.mjs
+526050745a2dbe3bc7dd199da51bfe83fce3ef443ac89fcbbc4b72c07dd4d9a5  benchmarks/idm-import.mjs
+4681e0a5505caa3e03c8739ea33a9fab85109429b311d0772f3ec5ad5dacaabc  benchmarks/run-benchmark.ps1
+2538a91b7d602065e04c11c2a67b443a84a9824a5fbc6f52b8f4916b8c2d5e8b  benchmarks/profile-windows.ps1
+2e7207aaeab9c07edc2fa8eaaa2ea044c7a14a1530b9e405cac3ea25783cab96  tests/benchmark-suite.test.mts

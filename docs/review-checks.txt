@@ -1,0 +1,380 @@
+Windows x64 review of phases 00 through 05
+Baseline VelocityDM-Phase05.zip SHA256 71E35E50D777B2F4930E4C547FF015AD5655DD3A778D9CD8DC786006B60E25AD
+Baseline file contents matched the archive before review.
+Reproductions before the respective fixes (temporary paths redacted)
+> cargo test --locked -p download-engine --no-fail-fast review_
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+test review_monitor_cannot_raise_network_limits ... FAILED
+assertion failed: matches!(manager.transport(cfg(1,false).network,0,None,monitor),Err(Error::InvalidConcurrency))
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
+error: test failed, to rerun pass `-p download-engine --test connections`
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.00s
+test review_no_cross_resource_filename ... FAILED
+test review_ambiguous_metadata_fails_closed ... FAILED
+test review_writer_leaves_blocking_capacity_for_resolver ... FAILED
+assertion `left == right` failed
+  left: "<temp>/unrelated.exe"
+ right: "<temp>/plain.bin"
+["duplicate", "signed", "signed416", "partial-head"]
+writer exhausted Tokio blocking pool
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.53s
+error: test failed, to rerun pass `-p download-engine --test transfer`
+error: 2 targets failed:
+> cargo test --locked -p download-engine --test ranges review_
+test review_dynamic_planning_respects_manager_capacity ... FAILED
+assertion `left == right` failed
+  left: 6
+ right: 1
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.49s
+error: test failed, to rerun pass `-p download-engine --test ranges`
+Checks after fixes
+> pwsh -NoProfile -File scripts/check-env.ps1 -Json
+Git PASS git version 2.51.2.windows.1
+Rust PASS rustc 1.91.1 (ed61e7d7e 2025-11-07)
+Cargo PASS cargo 1.91.1 (ea2d97820 2025-10-10)
+Rustfmt PASS rustfmt 1.8.0-stable (ed61e7d7e2 2025-11-07)
+Clippy PASS clippy 0.1.91 (ed61e7d7e2 2025-11-07)
+MSVC PASS 14.44.35230.0
+Windows SDK PASS 10.0.26100.0
+WebView2 PASS 159.0.4402.78
+Node.js LTS PASS 26.15.0 Lithium x64 42
+pnpm PASS 11.25.0
+Tauri CLI PASS tauri-cli 2.13.1
+FFmpeg PASS ffmpeg version 9.1-essentials_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers
+cargo fmt PASS OK
+cargo check PASS OK
+cargo clippy PASS OK
+Rust x86_64-pc-windows-msvc PASS rust-ok
+> pwsh -NoProfile -File scripts/test-env.ps1
+PASS: 8 unit cases
+PASS: inventory, readiness exit code and default audit
+PASS: Node execution, Rust formatting, type check, lint and native binary smoke test
+PASS PSScriptAnalyzer and Invoke-Formatter for scripts/*.ps1 and benchmarks/*.ps1
+> pnpm.cmd build
+apps/browser-extension build: ✓ built in 139ms
+apps/browser-extension build: Done
+apps/desktop build: ✓ built in 547ms
+apps/desktop build: Done
+2026-12-25T13:15:11.6153567+07:00 | Windows 10.0.22631.0 x64 | PowerShell 7.6.9
+> rustc -V
+rustc 1.91.1 (ed61e7d7e 2025-11-07)
+PASS
+> cargo -V
+cargo 1.91.1 (ea2d97820 2025-10-10)
+PASS
+> node -v
+v26.15.0
+PASS
+> pnpm.cmd -v
+11.25.0
+PASS
+> cargo fmt --all -- --check
+PASS
+> cargo check --workspace --all-targets --locked
+    Finished `dev` profile [unoptimized] target(s) in 3.54s
+PASS
+> cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+    Finished `dev` profile [unoptimized] target(s) in 3.37s
+PASS
+> cargo test --workspace --locked
+    Finished `test` profile [unoptimized] target(s) in 6.89s
+     Running unittests src\lib.rs (target\debug\deps\download_engine-e9ea8827de9ccbf6.exe)
+
+running 6 tests
+test tests::check_every_state_pair ... ok
+test transfer::segments::scheduler::properties::avoid_expensive_requests_and_slow_helpers ... ok
+test transfer::tests::real_rate_and_eta ... ok
+test transfer::segments::tests::partitions_cover_exactly_once ... ok
+test transfer::segments::scheduler::properties::stale_writer_boundaries_are_atomic ... ok
+test transfer::segments::scheduler::properties::exact_coverage_after_interleaved_splits ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+     Running unittests src\bin\velocitydm-cli.rs (target\debug\deps\velocitydm_cli-0043cee2e93b60c0.exe)
+
+running 2 tests
+test dynamic_requires_valid_options ... ok
+test worker_options_match_library_limits ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\connections.rs (target\debug\deps\connections-b6fde1b90c40cf81.exe)
+
+running 10 tests
+test compare_connections ... ignored, run explicitly in release mode without competing benchmarks
+test review_monitor_cannot_raise_network_limits ... ok
+test disabled_pool_and_eof_release ... ok
+test shared_retry_after_is_cancellable ... ok
+test pool_reuse_and_config_isolation ... ok
+test connection_errors_exhaust_the_shared_budget ... ok
+test verified_h2_multiplexes_over_one_tcp_connection ... ok
+test controller_respects_a_limited_origin ... ok
+test global_host_and_task_caps_cover_bodies ... ok
+test delay_budget_and_permanent_errors ... ok
+
+test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.36s
+
+     Running tests\lifecycle.rs (target\debug\deps\lifecycle-bdfcd24f5e098d6e.exe)
+
+running 5 tests
+test pause_resume_and_verify ... ok
+test cancellation_stops_retry ... ok
+test status_wire_format ... ok
+test rejects_invalid_input_without_disclosing_secrets ... ok
+test invalid_edges_and_exhaustion_are_atomic ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\ranges.rs (target\debug\deps\ranges-47ed7fe7fa1b8246.exe)
+
+running 15 tests
+test large_real_file ... ignored, explicitly run in release mode with more than 4 GiB free
+test cancellation_stops_active_and_waiting_workers ... ok
+test tiny_file_and_per_origin_cap ... ok
+test exhausted_retry_budget_removes_partial ... ok
+test changed_etag_on_retry_discards_previous_bytes ... ok
+test bad_ranges_and_versions_never_publish ... ok
+test review_adaptive_admission_and_dynamic_handoff ... ok
+test interrupted_segment_requests_only_uncommitted_suffix ... ok
+test uneven_sizes_and_all_worker_settings ... ok
+test review_dynamic_planning_respects_manager_capacity ... ok
+test ignores_advertisement_and_requires_strong_validator ... ok
+test cancellation_during_handoff ... ok
+test handoff_preserves_validation_retry_and_fallback ... ok
+test random_handoffs_preserve_bytes_and_progress ... ok
+test multiple_slow_owners_obey_cooldown_and_budget ... ok
+
+test result: ok. 14 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.93s
+
+     Running tests\transfer.rs (target\debug\deps\transfer-88659fdd4491f782.exe)
+
+running 15 tests
+test cancel_in_flight_and_enforce_single_flight ... ok
+test review_ambiguous_metadata_fails_closed ... ok
+test review_writer_leaves_blocking_capacity_for_resolver ... ok
+test review_no_cross_resource_filename ... ok
+test no_clobber_bad_digest_and_missing_directory ... ok
+test head_redirect_and_metadata ... ok
+test cancel_before_headers ... ok
+test range_fallback_and_ignored_range_do_not_duplicate ... ok
+test rejects_bad_http_without_publishing ... ok
+test unknown_length_raw_encoding_and_empty ... ok
+test measured_progress_is_monotonic ... ok
+test destination_created_during_download_survives ... ok
+test stalled_tls_handshake_uses_connect_deadline ... ok
+test timeouts_in_headers_and_body ... ok
+test https_trust_and_hostname_verification ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.30s
+
+     Running unittests src\lib.rs (target\debug\deps\http_transport-fa956e2683e617a4.exe)
+
+running 6 tests
+test filename::tests::rejects_paths_devices_and_spoofing ... ok
+test manager::tests::retry_after_and_failure_policy ... ok
+test metrics::tests::ewma_is_smoothed ... ok
+test filename::tests::names_follow_precedence ... ok
+test metrics::tests::plateau_at_ceiling_rolls_back ... ok
+test metrics::tests::ramp_cooldown_and_rollback ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shared_types-8f4323cc6cd3c1e2.exe)
+
+running 3 tests
+test tests::distinguish_unknown_and_zero ... ok
+test tests::ranges_cannot_wrap ... ok
+test tests::reject_invalid_network_limits ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\velocitydm-237a1ab75eef84bf.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests download_engine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests http_transport
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shared_types
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+PASS
+> cargo build --workspace --locked --all-features
+    Finished `dev` profile [unoptimized] target(s) in 7.32s
+PASS
+> cargo build --release --locked -p download-engine --bin velocitydm-cli
+    Finished `release` profile [optimized] target(s) in 14.56s
+PASS
+> cargo test --locked --release -p download-engine --test ranges large_real_file -- --ignored --nocapture
+    Finished `release` profile [optimized] target(s) in 6.23s
+     Running tests\ranges.rs (target\release\deps\ranges-db7d4953a1bb6853.exe)
+
+running 1 test
+verified bytes=4295032835 sha256=547375d0ca351dd6efab60bee7e7d1cbc670e978914fd0e439912f0e3915b40e
+test large_real_file ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out; finished in 23.96s
+
+PASS
+> pnpm.cmd format:check
+$ prettier --check apps tests package.json tsconfig.json eslint.config.js pnpm-workspace.yaml .github
+Checking formatting...
+All matched files use Prettier code style!
+PASS
+> pnpm.cmd lint
+$ eslint apps tests
+PASS
+> pnpm.cmd typecheck
+$ pnpm -r run typecheck && tsc -p tests
+Scope: 2 of 3 workspace projects
+apps/desktop typecheck$ tsc --noEmit
+apps/browser-extension typecheck$ tsc --noEmit
+apps/browser-extension typecheck: Done
+apps/desktop typecheck: Done
+PASS
+> pnpm.cmd test
+$ node --experimental-strip-types --test tests/*.test.mts
+✔ MV3 popup does not request interception or native access (2.6901ms)
+✔ accepts startup and strips unknown fields (1.9189ms)
+✔ invalid responses never show a connected engine (0.4531ms)
+✔ duration never wraps after a day (0.1665ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 170.8338
+PASS
+> pnpm.cmd exec prettier --check benchmarks/fixture.mjs benchmarks/workers.mjs
+Checking formatting...
+All matched files use Prettier code style!
+PASS
+> pnpm.cmd exec eslint benchmarks/fixture.mjs benchmarks/workers.mjs
+PASS
+> Invoke-ScriptAnalyzer -Path benchmarks/measure-memory.ps1
+PASS
+Binary SHA256: B1769D84DDAA6A22FC5F691853FF3E7320F5E30140A5F94E29740F379B7EFAAC
+> pnpm.cmd desktop build --debug --no-bundle
+    Finished `dev` profile [unoptimized] target(s) in 8.45s
+       Built application at: <workspace>\target\debug\velocitydm.exe
+> pnpm.cmd smoke:desktop
+$ node --experimental-strip-types tests/desktop.smoke.mts
+PASS: WebView2 rendered two Rust responses [{"message":"engine status requested","uptime_ms":706,"version":"0.1.0"},{"message":"engine status requested","uptime_ms":2013,"version":"0.1.0"}]
+> cargo test --release --locked -p download-engine --test connections compare_connections -- --ignored --nocapture
+test compare_connections ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 28.70s
+
+42 verified rows in review-connections.jsonl
+> node benchmarks/workers.mjs --adaptive
+PASS 36 runs in review-split.jsonl
+> node benchmarks/workers.mjs
+PASS 30 runs in review-static.jsonl
+> pwsh -NoProfile -File benchmarks/measure-memory.ps1
+PASS bytes=8388608 peak_working_set_bytes=8736768 sha256=7014AE0F2FC0FEE42A440B97859207EFB72FFEE09D4864F7433F1BF756A17ACA
+PASS bytes=134217728 peak_working_set_bytes=8630272 sha256=5A3575E72EB2283BA32069397852008F571119C98E9CE9973FF12E50B0FF7CDB
+PASS bytes=1073741824 peak_working_set_bytes=9043968 sha256=518C51314475198433D28747787109F482BD468F0125C3F342E005EA0AF74E55
+PASS bytes=4294967297 peak_working_set_bytes=9195520 sha256=86CA7EEC3FBD3135E30D84C3D1F02DF14C888011A6C49DF537398411AC3C0399
+PASS peak_growth_bytes=458752 limit_mib=32
+> pnpm.cmd audit --json
+{
+  "advisories": {},
+  "metadata": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0
+    },
+    "dependencies": 9,
+    "devDependencies": 185,
+    "optionalDependencies": 54,
+    "totalDependencies": 194
+  }
+}
+> cargo audit --db work/review-rustsec --no-fetch --json (cargo-audit 0.23.0)
+RustSec advisory-db revision bc59f0e1a3b483937cc168f612e1fee83e0216ec
+Vulnerabilities 0 in 510 locked packages
+RUSTSEC-2026-0543 chrono 0.4.46 chrono is unmaintained
+RUSTSEC-2024-0370 proc-macro-error 1.0.4 proc-macro-error is unmaintained
+RUSTSEC-2024-0429 glib 0.18.5 Unsoundness in `Iterator` and `DoubleEndedIterator` impls for `glib::VariantStrIter`
+> cargo tree --workspace --locked --all-features --target x86_64-pc-windows-msvc --prefix none --format "{p}"
+No affected package names from the three warnings on the target tree.
+Source SHA256
+C0E1A69A64F6A04999C2D47E71667369C7944E941003502996E135C8A8992113 .github/workflows/ci.yml
+8EE8EF80AA5A15CEC914DB5B160CBDECD60A6AEF8E2BC16E8E15D7D63FFD109A Cargo.lock
+EB755D82F2DCE5967E42E431C3FBD533CAF04914E24003B54C3351A7A4D0E6B0 Cargo.toml
+F587DE8BFAE92D12AD1F3FBDF4D319A41F671B6FC3FF87CE34C4C921D885397B apps/browser-extension/index.html
+9E2EDE2660A226E5C0533140B4E011E00845C79AFB0BCD98C7DC64C8608917FF apps/browser-extension/package.json
+7B7D99960533F36C9226D257A05B09264EB33D4D85C34E6E401C7D873BBF0A77 apps/browser-extension/public/manifest.json
+ABBD1A3BC72D3E8B71AA93224779865AA7F70B07947D8A4325385D92741562AD apps/browser-extension/src/popup.css
+20755DAB754D37CB0C453C867735FCBBF66AEACF9A3FA09C391652578EC46F50 apps/browser-extension/src/popup.ts
+8689D59664B38B46881D372D8D577ED6D9BE73E5F9FC022E8288A5A44AB04131 apps/browser-extension/tsconfig.json
+53019673E4287A9977BDF17A38ECFF54F68A19C71DA2D899A66631050561E8AB apps/desktop/index.html
+DF5DAE782CB9564A54566B41B1DDD7B4CF0111CC14FAF4964FA8882DACFBCED3 apps/desktop/package.json
+6FCE9DB0E313D54B53AD6AF2F91A3425190776D81E300FBECB3D896A253900BA apps/desktop/public/mark.svg
+B25054396C779F85A0A3612718C2838DC32E162DCE31D4F712A6B53292E524B4 apps/desktop/src-tauri/Cargo.toml
+487059EAF8A947B80F20A9AACAC038A5047B2AD69D2401B827376C67D6FE847F apps/desktop/src-tauri/build.rs
+1A35B998AFDB3034BBC73CDF1B66B772ABBA98512EF3A34122AD53D944840931 apps/desktop/src-tauri/icons/icon.ico
+6F1E941C062E6AA2C2738AA2F0D6BC007945D67E11476FB6603511C5FA402939 apps/desktop/src-tauri/src/main.rs
+277F757A2E62BF541E934DB898D1131363748EEFC1D672176775E41D5528120A apps/desktop/src-tauri/tauri.conf.json
+64E691265CD812DDC4FBF677703A443068378E0FDBF2FE08C9C90140CBB9A619 apps/desktop/src/components/ui/button.tsx
+8E330CC5EEF3507491F7D33B061E0922BA646072D8BD05209AB25EA127AF6DC9 apps/desktop/src/main.tsx
+EFDC0C728555BD82BA212F9D30BDB25BAA2992C1828505A8BD37DC4A8B10E72B apps/desktop/src/status.ts
+1A04CA3188FE1FAD583646B7B91FFE6123CF2FE3C32BBF57DBCF37DCF4B84C81 apps/desktop/src/style.css
+F7061B0805166C77D5D4781ABACDEB47F95E96BDF44AACD4F2EE4342115046CD apps/desktop/tsconfig.json
+2A7F7D8267904115D387D86175B1E5B90986DF85ADB084B3BE20BA8045AEE56D apps/desktop/vite.config.ts
+425CF22BED43D65BF1D4AA920BA68B8A831E60943449ACD3593F1F2B199CBABB benchmarks/README.md
+64D35EA8ABFFAE34F77553448E8AE536086154B1BF864C72B8F8469C958B471E benchmarks/fixture.mjs
+7A3AD57C0CE02FC0F9A1721C320791A4D8F0E2413B14E03F578FE0C012728F97 benchmarks/measure-memory.ps1
+73CE706FAFC1E9D85449725651CB239F2E476A95D6169311CCC6948205416599 benchmarks/workers.mjs
+DF4DBACB05533A723430BC461B560C739D8F11ADD5100615D3FBEFD306A76E26 crates/download-engine/Cargo.toml
+D7C8A21276779D34D653D6A44A5B23261BF17E2A6EE426C2C2912A477D778EE9 crates/download-engine/src/bin/velocitydm-cli.rs
+717D8E016735D1AFEB8516BC0925F80BD7053257381ED0300D60361B15CF3004 crates/download-engine/src/lib.rs
+226931C30AB9FFD0D512170F8E83F54582CE4E2FB1629E71000526141B8D37F3 crates/download-engine/src/transfer.rs
+7F828E71DD7B05A958C9746F1AFC054C8E72E2C693E99D087E6EC892D8F8E6F0 crates/download-engine/src/transfer/segments.rs
+7774771743DF02F9E6E444E1673BF5018785DA8696ECB925DB7274B48B26332B crates/download-engine/src/transfer/segments/scheduler.rs
+9C9B6EE7D365805287E9EA5CBB8376CBAAE7A082430B4A96ABC6143FCD91779D crates/download-engine/src/transfer/segments/scheduler/properties.rs
+0F7207D65284E0C3B05D7A58F1B0DB7EF85CA55575794C1A249D87E3155053DB crates/download-engine/tests/connections.rs
+143A6F3BA3F669079BCB87F37A727FDEE6D8D202DE76E329B2CDE971585A0BB3 crates/download-engine/tests/lifecycle.rs
+AEB9AE3EA4B0CCF37CACCB9CDEFCADFFCD50F4CB4D4A30D991051D3E2E23E819 crates/download-engine/tests/ranges.rs
+E60D3F58AFEBFC34BFDC8C4A1E510619C3820FA2056C81B410CA5C3C56D27786 crates/download-engine/tests/ranges/origin.rs
+1BFB8B9854D84C2F8B4D51829F59FC76DF62701506F63EE3A0BD7A1764656300 crates/download-engine/tests/support/mod.rs
+5CBAE31954992DB1113156C7B6DBD4B6692540E7C373233E15C78A00EBA0F284 crates/download-engine/tests/transfer.rs
+C115FEFCA68BB00F0E56FA8F3298EE17A52B2AA340E73C41BACABD31949E9AD9 crates/http-transport/Cargo.toml
+73118D70AF72A283BCBA68D91901C0751DEF1A817EF2B6FCA943AAEDB8925B6D crates/http-transport/src/filename.rs
+A7E6BEDFB81A23F3F08006E7D8B38C8F5AB9E785BD6DC00560B2FFEFCD877760 crates/http-transport/src/lib.rs
+83DFF7865C617475FC7FC871DC9D7AB607EE2D4309CAD7C8B3DC7291E0E724B3 crates/http-transport/src/manager.rs
+11EB425AF4FE3CC878778334EFAA0973B6CED015BFDFD652A5A84D4EC1175250 crates/http-transport/src/metrics.rs
+BCF88E21CC8A1DD1E1EEAA3840ED30DD43BE6000A3E9E5E72BBA58F4FF2BF363 crates/http-transport/src/ranges.rs
+C3256A2B62424F280F52EAA4B4F55226D4E02B5980F89872A36232270F3A2729 crates/shared-types/Cargo.toml
+7203C8360AF4F160169B0014D12D9B0EF89824E34BA4F9CFB5B877520449E349 crates/shared-types/src/lib.rs
+355CDB5C5AD8DE9C1D8450CB343B4D2EFCD0CB03CE6925D7C90D78DE46DA7905 package.json
+15FCBAF41293C06C88F318800B2333F3DF1967B311247A7AE28B6D93F2A4D9A0 pnpm-lock.yaml
+F2082DF668EB1438BAE366FC89B41081F85A6E141B3FBD6682BACEE3F5E5DDEA scripts/check-env.ps1
+1CF734BF419D2937A0D94DB0FFC4D185294A8C878B93A7D8FF297CAB0D77E1D3 scripts/environment.ps1
+AD3E9532492D4FED2DC853778D0DE9F39B40BB0EECB08F2C0A67596685E8B786 scripts/setup-dev.ps1
+1072D57C4E6B7EFD1F85E74A4AC6142CE35B8213266A421DEA1D7097CECB0C55 scripts/test-env.ps1
+E5565AD49CE4CB60FED2804C06535AA304195643BD92F38BDD92CD9F250B6583 tests/desktop.smoke.mts
+EBF9C6845045CFF87681FB88A58D08AFC7F91B53E33D1675DA9E7BD75D9AF4AB tests/manifest.test.mts
+2ABBEF23A4035675A5CB5A07E030D774C69C8D00406A9DB0FB16A765B67C939F tests/status.test.mts
+836A505DE3132D7158F283208F7807CF9F73762D795DDBF6A23B6325948D4104 tests/tsconfig.json

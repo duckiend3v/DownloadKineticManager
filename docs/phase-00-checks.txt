@@ -1,0 +1,64 @@
+Phase 00 final Windows verification
+WinGet Microsoft.VisualStudio.2022.BuildTools 17.14.47, verified installer hash, exit 0
+Components: Microsoft.VisualStudio.Workload.VCTools, Microsoft.VisualStudio.Component.VC.Tools.x86.x64, Microsoft.VisualStudio.Component.Windows11SDK.26100
+vswhere: 17.14.38010.16, isComplete=True, isRebootRequired=False
+Independent x64 SDK smoke test in a vcvars64.bat session:
+#include <windows.h>
+#include <cstdio>
+
+int main() {
+    SYSTEM_INFO info{};
+    GetNativeSystemInfo(&info);
+    if (sizeof(void*) != 8 || info.dwPageSize == 0) {
+        return 1;
+    }
+    std::puts("msvc-sdk-ok");
+    return 0;
+}
+cl.exe /nologo /W4 /WX /EHsc probe.cpp /Fe:probe.exe /link kernel32.lib
+probe.exe
+VCToolsVersion=14.44.35207
+WindowsSDKVersion=10.0.26100.0\
+probe.cpp
+msvc-sdk-ok
+Exit 0
+Windows 10.0.22631.0, x64 | pwsh 7.6.9 | 2026-12-25T00:43:36.2209766+07:00
+Invoke-ScriptAnalyzer -Path scripts -Recurse
+PASS: no diagnostics
+prettier --check docs/DEVELOPMENT.md docs/PROGRESS.md docs/ROADMAP.md .prettierrc.json
+Checking formatting...
+All matched files use Prettier code style!
+pwsh -NoProfile -File scripts/test-env.ps1
+PASS: 7 unit cases
+PASS: inventory, readiness exit code and default audit
+PASS: Node execution, Rust formatting, type check, lint and native binary smoke test
+pwsh -NoProfile -File scripts/check-env.ps1 -Json (paths omitted)
+PASS | Cargo | cargo 1.91.1 (ea2d97820 2025-10-10)
+PASS | cargo check | OK
+PASS | cargo clippy | OK
+PASS | cargo fmt | OK
+PASS | Clippy | clippy 0.1.91 (ed61e7d7e2 2025-11-07)
+PASS | FFmpeg | ffmpeg version 9.1-essentials_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers
+PASS | Git | git version 2.51.2.windows.1
+PASS | MSVC | 14.44.35230.0
+PASS | Node.js LTS | 26.15.0 Lithium x64 42
+PASS | pnpm | 11.25.0
+PASS | Rust | rustc 1.91.1 (ed61e7d7e 2025-11-07)
+PASS | Rust x86_64-pc-windows-msvc | rust-ok
+PASS | Rustfmt | rustfmt 1.8.0-stable (ed61e7d7e2 2025-11-07)
+PASS | Tauri CLI | tauri-cli 2.13.1
+PASS | WebView2 | 159.0.4402.78
+PASS | Windows SDK | 10.0.26100.0
+Readiness exit code: 0
+pwsh -NoProfile -File scripts/setup-dev.ps1 -InstallLocal -GnuProbe (repeat)
+PASS: 166 local files unchanged by name, timestamp and size. Readiness exit code: 0
+SHA-256
+BC015AB92D746409356F6E19D29A20EAF41C30CC9C7CA7EBD0D3E334D5333711 check-env.ps1
+BB66AFA3382660B54C383C1A1C8373A37C71AF1FA5F27C2AABF421A81DAAA053 environment.ps1
+AD3E9532492D4FED2DC853778D0DE9F39B40BB0EECB08F2C0A67596685E8B786 setup-dev.ps1
+5399F478B1880E45509115D3EE0F4B8C0F02B4FDE5A8E08C0B0F1033C61B20BC test-env.ps1
+730824D4E09D0ACA13BFF9F586228A8ECC0F8E9729168D4A52DA420EA7D2D9F0 .gitignore
+03B25D6782781B88E43723A56203718D3B86C6784E39C5AB85905EAB4CED30AF .editorconfig
+92F50AA8A0CA3BF100C125CE3BA9591A795F65BA821E33793BDBFD898738DC48 .prettierrc.json
+96FCC0EA41433938A0552D2FAB0A3ABC48DAC06C8FF3E62EB68548CE013827BF .prettierignore
+FD8FB94933E86631792C061531F47820E946D09705D3E006AE8199B85410AFF2 rustfmt.toml

@@ -1,0 +1,8 @@
+work/
+apps/desktop/src-tauri/gen/
+outputs/
+.dev-tools/
+target/
+node_modules/
+dist/
+pnpm-lock.yaml

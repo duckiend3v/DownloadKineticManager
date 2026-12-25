@@ -1,0 +1,313 @@
+Phase 09 Verification Log
+UTC: 2026-12-25T10:25:13.9895601Z
+Rust: rustc 1.91.1 (ed61e7d7e 2025-11-07)
+Cargo: cargo 1.91.1 (ea2d97820 2025-10-10)
+Node: v26.15.0
+pnpm: 11.25.0
+
+=== cargo fmt --all -- --check ===
+
+EXIT: 0
+
+=== cargo clippy --workspace --all-targets --all-features --locked -- -D warnings ===
+    Checking http-transport v0.1.0 (D:\Downloads\Documents\code\VelocityDM\crates\http-transport)
+   Compiling velocitydm v0.1.0 (D:\Downloads\Documents\code\VelocityDM\apps\desktop\src-tauri)
+    Checking download-engine v0.1.0 (D:\Downloads\Documents\code\VelocityDM\crates\download-engine)
+    Finished `dev` profile [unoptimized] target(s) in 5.42s
+EXIT: 0
+
+=== cargo test --workspace --locked ===
+   Compiling http-transport v0.1.0 (D:\Downloads\Documents\code\VelocityDM\crates\http-transport)
+   Compiling velocitydm v0.1.0 (D:\Downloads\Documents\code\VelocityDM\apps\desktop\src-tauri)
+   Compiling download-engine v0.1.0 (D:\Downloads\Documents\code\VelocityDM\crates\download-engine)
+    Finished `test` profile [unoptimized] target(s) in 9.52s
+     Running unittests src\lib.rs (target\debug\deps\download_engine-60690ae365e9db47.exe)
+
+running 20 tests
+test disk_bench::sample ... ignored, Run with benchmarks/disk.ps1
+test transfer::store::tests::crash_child ... ignored, Only the kill_and_recover parent launches this process
+test tests::check_every_state_pair ... ok
+test transfer::io::tests::rejects_invalid_capacity ... ok
+test transfer::io::tests::reservation_is_atomic_cancellable_and_released ... ok
+test transfer::segments::scheduler::properties::avoid_expensive_requests_and_slow_helpers ... ok
+test transfer::tests::real_rate_and_eta ... ok
+test transfer::tests::saturated_queue_cancels_without_advancing_the_cursor ... ok
+test transfer::segments::tests::partitions_cover_exactly_once ... ok
+test transfer::io::tests::windows_sharing_and_access_errors ... ok
+test transfer::io::tests::reservation_is_real_and_unknown_length_stays_empty ... ok
+test transfer::segments::scheduler::properties::stale_writer_boundaries_are_atomic ... ok
+test transfer::store::tests::identical_collision_does_not_claim_an_unrelated_file ... ok
+test disk_bench::full_queue_shutdown_preserves_cause_and_cleans_up ... ok
+test transfer::segments::scheduler::properties::exact_coverage_after_interleaved_splits ... ok
+test disk_bench::review_drop_before_commit_stops_writer ... ok
+test disk_bench::review_drop_after_collision_preserves_failure ... ok
+test disk_bench::review_drop_after_commit_preserves_status ... ok
+
+running 1 test
+test transfer::store::tests::disk_full_preserves_previous_commit ... ok
+
+running 1 test
+
+running 1 test
+
+running 1 test
+test transfer::store::tests::kill_and_recover ... ok
+
+test result: ok. 18 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 6.96s
+
+     Running unittests src\bin\velocitydm-cli.rs (target\debug\deps\velocitydm_cli-3fb1d5ce6c3433fc.exe)
+
+running 3 tests
+test benchmark_ca_rejects_non_loopback_hosts ... ok
+test dynamic_requires_valid_options ... ok
+test worker_options_match_library_limits ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\velocitydm-jobs.rs (target\debug\deps\velocitydm_jobs-06ba4dda327eaffd.exe)
+
+running 1 test
+test tests::digest_requires_hex_digits_in_every_position ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\connections.rs (target\debug\deps\connections-bea895d093404abb.exe)
+
+running 10 tests
+test compare_connections ... ignored, run explicitly in release mode without competing benchmarks
+test review_monitor_cannot_raise_network_limits ... ok
+test disabled_pool_and_eof_release ... ok
+test shared_retry_after_is_cancellable ... ok
+test connection_errors_exhaust_the_shared_budget ... ok
+test pool_reuse_and_config_isolation ... ok
+test verified_h2_multiplexes_over_one_tcp_connection ... ok
+test controller_respects_a_limited_origin ... ok
+test global_host_and_task_caps_cover_bodies ... ok
+test delay_budget_and_permanent_errors ... ok
+
+test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.30s
+
+     Running tests\lifecycle.rs (target\debug\deps\lifecycle-c1f9589f9e489113.exe)
+
+running 5 tests
+test cancellation_stops_retry ... ok
+test invalid_edges_and_exhaustion_are_atomic ... ok
+test pause_resume_and_verify ... ok
+test status_wire_format ... ok
+test rejects_invalid_input_without_disclosing_secrets ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\persistence.rs (target\debug\deps\persistence-58d795fe1376efed.exe)
+
+running 16 tests
+test migration_and_wal_reader_observe_only_committed_state ... ok
+test bad_expected_digest_cannot_mark_completed ... ok
+test cancel_keeps_or_removes_managed_data ... ok
+test dropped_network_resumes_from_durable_cursor ... ok
+test interrupted_publication_requires_consistent_durable_evidence ... ok
+test v1_upgrade_validates_and_resumes_existing_segments ... ok
+test replacement_during_transfer_cannot_be_published ... ok
+test signed_url_renewal_keeps_only_validated_bytes ... ok
+test first_stop_wins_and_unknown_jobs_leave_no_lock ... ok
+test invalid_probe_preserves_last_good_checkpoint ... ok
+test hard_link_cannot_redirect_partial_writes ... ok
+test replaced_partial_is_not_deleted_or_overwritten ... ok
+test cli_starts_and_reopens_without_disclosing_signed_url ... ok
+test changed_etag_modified_or_range_support_discards_old_bytes ... ok
+test resume_exact_suffixes_including_one_worker ... ok
+test missing_or_corrupt_partial_is_never_trusted ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.64s
+
+     Running tests\ranges.rs (target\debug\deps\ranges-acb8700d3a076d19.exe)
+
+running 18 tests
+test large_real_file ... ignored, explicitly run in release mode with more than 4 GiB free
+test cancellation_stops_active_and_waiting_workers ... ok
+test tiny_file_and_per_origin_cap ... ok
+test exhausted_retry_budget_removes_partial ... ok
+test review_dynamic_budget_uses_actual_pool_size ... ok
+test changed_etag_on_retry_discards_previous_bytes ... ok
+test bad_ranges_and_versions_never_publish ... ok
+test review_adaptive_admission_and_dynamic_handoff ... ok
+test preallocated_restart_overwrites_the_entire_object ... ok
+test interrupted_segment_requests_only_uncommitted_suffix ... ok
+test uneven_sizes_and_all_worker_settings ... ok
+test review_dynamic_planning_respects_manager_capacity ... ok
+test ignores_advertisement_and_requires_strong_validator ... ok
+test cancellation_during_handoff ... ok
+test handoff_preserves_validation_retry_and_fallback ... ok
+test budget_caps_active_producers_and_preserves_hashes ... ok
+test random_handoffs_preserve_bytes_and_progress ... ok
+test multiple_slow_owners_obey_cooldown_and_budget ... ok
+
+test result: ok. 17 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.73s
+
+     Running tests\transfer.rs (target\debug\deps\transfer-af12feee6b154875.exe)
+
+running 19 tests
+test locked_destination_survives ... ok
+test insufficient_space_fails_before_publication ... ok
+test cancel_in_flight_and_enforce_single_flight ... ok
+test review_no_cross_resource_filename ... ok
+test review_ambiguous_metadata_fails_closed ... ok
+test review_writer_leaves_blocking_capacity_for_resolver ... ok
+test head_redirect_and_metadata ... ok
+test no_clobber_bad_digest_and_missing_directory ... ok
+test cancel_before_headers ... ok
+test range_fallback_and_ignored_range_do_not_duplicate ... ok
+test review_serial_fallback_returns_surplus_slots ... ok
+test rejects_bad_http_without_publishing ... ok
+test unknown_length_raw_encoding_and_empty ... ok
+test review_initial_progress_does_not_block_tokio ... ok
+test measured_progress_is_monotonic ... ok
+test destination_created_during_download_survives ... ok
+test stalled_tls_handshake_uses_connect_deadline ... ok
+test timeouts_in_headers_and_body ... ok
+test https_trust_and_hostname_verification ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.28s
+
+     Running unittests src\lib.rs (target\debug\deps\http_transport-2c7e33054dfacf02.exe)
+
+running 6 tests
+test metrics::tests::ramp_cooldown_and_rollback ... ok
+test filename::tests::names_follow_precedence ... ok
+test manager::tests::retry_after_and_failure_policy ... ok
+test metrics::tests::ewma_is_smoothed ... ok
+test metrics::tests::plateau_at_ceiling_rolls_back ... ok
+test filename::tests::rejects_paths_devices_and_spoofing ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shared_types-8f4323cc6cd3c1e2.exe)
+
+running 3 tests
+test tests::distinguish_unknown_and_zero ... ok
+test tests::ranges_cannot_wrap ... ok
+test tests::reject_invalid_network_limits ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\velocitydm-30bd63cad822c767.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests download_engine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests http_transport
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shared_types
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT: 0
+
+=== cargo build --workspace --locked --all-features ===
+   Compiling velocitydm v0.1.0 (D:\Downloads\Documents\code\VelocityDM\apps\desktop\src-tauri)
+    Finished `dev` profile [unoptimized] target(s) in 4.58s
+EXIT: 0
+
+=== cargo build --release --locked -p download-engine --bin velocitydm-cli ===
+   Compiling download-engine v0.1.0 (D:\Downloads\Documents\code\VelocityDM\crates\download-engine)
+    Finished `release` profile [optimized] target(s) in 5.02s
+EXIT: 0
+
+=== pnpm.cmd format:check ===
+$ prettier --check apps tests package.json tsconfig.json eslint.config.js pnpm-workspace.yaml .github
+Checking formatting...
+All matched files use Prettier code style!
+EXIT: 0
+
+=== pnpm.cmd lint ===
+$ eslint apps tests
+EXIT: 0
+
+=== pnpm.cmd typecheck ===
+$ pnpm -r run typecheck && tsc -p tests
+Scope: 2 of 3 workspace projects
+apps/browser-extension typecheck$ tsc --noEmit
+apps/desktop typecheck$ tsc --noEmit
+apps/browser-extension typecheck: Done
+apps/desktop typecheck: Done
+EXIT: 0
+
+=== pnpm.cmd test ===
+$ node --experimental-strip-types --test tests/*.test.mts
+✔ bench-server enforces Range, If-Match 412, out-of-bounds 416, and deterministic SHA-256 (39.1032ms)
+✔ bench-server aggregate bandwidth cap limits concurrent downloads (463.0747ms)
+✔ bench-server integrates with velocitydm-cli for range-unsupported, slow-segment, 429/503, disconnects, and HTTP/2 (2091.4175ms)
+✔ summarize-benchmark computes stats honestly and gates p95 on n >= 5 (1.4423ms)
+✔ idm-import validates real manual entries and rejects placeholders or mismatched digests (2.1774ms)
+✔ storage analysis rejects incomplete, unverified and inconsistent measurements (305.3885ms)
+✔ MV3 popup does not request interception or native access (2.0095ms)
+✔ accepts startup and strips unknown fields (0.8965ms)
+✔ invalid responses never show a connected engine (0.2596ms)
+✔ duration never wraps after a day (0.1134ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2719.489
+EXIT: 0
+
+=== pnpm.cmd build ===
+$ pnpm -r run build
+Scope: 2 of 3 workspace projects
+apps/browser-extension build$ vite build
+apps/desktop build$ vite build
+apps/browser-extension build: [36mvite v8.4.5 [32mbuilding client environment for production...[36m[39m
+apps/browser-extension build: transforming...
+apps/browser-extension build: ✓ 5 modules transformed.
+apps/browser-extension build: rendering chunks...
+apps/browser-extension build: computing gzip size...
+apps/browser-extension build: dist/index.html                 0.46 kB │ gzip: 0.29 kB
+apps/browser-extension build: dist/assets/index-xg5R3Gv6.css  0.19 kB │ gzip: 0.17 kB
+apps/browser-extension build: dist/assets/index-k7IN0NGT.js   0.75 kB │ gzip: 0.43 kB
+apps/browser-extension build: [32m✓ built in 122ms[39m
+apps/browser-extension build: Done
+apps/desktop build: [36mvite v8.4.5 [32mbuilding client environment for production...[36m[39m
+apps/desktop build: transforming...
+apps/desktop build: ✓ 1736 modules transformed.
+apps/desktop build: rendering chunks...
+apps/desktop build: computing gzip size...
+apps/desktop build: dist/index.html                   0.39 kB │ gzip:  0.26 kB
+apps/desktop build: dist/assets/index-f9DuLdtj.css   10.12 kB │ gzip:  3.08 kB
+apps/desktop build: dist/assets/index-BMdAkzlf.js   258.04 kB │ gzip: 80.37 kB
+apps/desktop build: [32m✓ built in 519ms[39m
+apps/desktop build: Done
+EXIT: 0
+
+=== PowerShell parse check ===
+benchmarks/run-benchmark.ps1: 0 parse errors
+benchmarks/profile-windows.ps1: 0 parse errors
+
+=== SHA-256 of Phase 09 files ===
+0b34f5914db111cc64a35f4b0842b03eed4d31c4e6a4000a1c79a06fbd027dd4  crates/download-engine/src/transfer.rs
+d6d7dcf802789c8394f5830ef117f606e87e93f4e617f099723aecaae474866d  crates/download-engine/src/transfer/io.rs
+ba873214fdc1761f7ae0cce5f4e7d546dfa909e5a311eec5408ac833092482bb  crates/download-engine/src/bin/velocitydm-cli.rs
+c9d68129b4f2e17945870e69772b51342468b490425462e45b91e254a750d1c9  crates/http-transport/src/lib.rs
+608260207525291eb195a89e82ca106ea4dbdf33162fde9ae779cac96a819e85  crates/http-transport/src/ranges.rs
+ce64df45413e1936be463fa8b2a9c934118969504465254c737c95de0546577f  benchmarks/tls-cert.mjs
+ba8f5af2a3f5ec3c5932d282efca359f4fa6598be8b3aa01ab410427753904e6  benchmarks/bench-server.mjs
+55e82ca4b02534fa8bb6cbe75e93dee340b15a7ba81cdeadea38584bcfadf874  benchmarks/summarize-benchmark.mjs
+1cfa59539de17bf6b6ddadc8fb89e3856b4a61aadfd4ccff6e0b4138b0f74d6f  benchmarks/idm-import.mjs
+ed092163420393c237271b821a7a0f476dc376ef40506e85dd35c02ce8a84be9  benchmarks/idm-template.csv
+57ef01878767b3f149b4fdc7394f025a60e546db941cb276a62c926d59bd1a74  benchmarks/run-benchmark.ps1
+8468b9929c7b7eb952d8f35e931f2b9213b15477bf4607f169b86661144b624c  benchmarks/profile-windows.ps1
+96e8d26fc54b0ff9fefc741ef490fd747807ee5e59e33388d9aae3c85f04ca6f  tests/benchmark-suite.test.mts

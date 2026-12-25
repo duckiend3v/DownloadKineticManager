@@ -1,0 +1,252 @@
+# Architecture decisions
+
+## ADR-016 - User-scoped IPC and durable admission
+
+Use a bounded SQLite mailbox under a protected current-user ACL. This keeps
+the Rust workspace free of unsafe Windows calls and avoids a network listener.
+The trade-off is polling latency and one dedicated blocking consumer.
+Scope request IDs to the extension origin. Bind operation and payload before
+admission, then atomically attach the receipt to the queued task. Keep the
+receipt when users remove a task to prevent replay after restart.
+See [verification](phase-12-checks.txt).
+
+The accepted decisions below come from the initial project brief. They define
+constraints for future work. Implementation status lives in [Progress](PROGRESS.md).
+
+## ADR-001 - Independent Rust engine
+
+**Accepted.** Use stable Rust, Tokio and Reqwest. Cargo manages Rust packages.
+Keep transfer logic independent of Tauri and browser integrations. Exclude
+IDM, aria2c and other download managers from the engine.
+
+This makes headless verification possible and leaves VelocityDM responsible
+for HTTP behavior, scheduling, recovery and integrity.
+
+## ADR-002 - Windows desktop and persistence
+
+**Accepted.** Use Tauri 2, React, TypeScript, Vite, Tailwind CSS, shadcn/ui,
+Zustand, TanStack Query and pnpm. Use SQLite for persistence.
+
+The desktop must reflect actual engine activity. Persistence must support
+recovery without requiring the UI to stay open. The SQLite binding, migration
+strategy and durability settings require evaluation against recovery tests.
+
+## ADR-003 - Browser and media boundaries
+
+**Accepted.** Use Manifest V3 and Native Messaging for browser integration.
+Use FFmpeg for media processing. Keep network transfer ownership in Rust.
+
+This introduces external process boundaries. Validate inputs, handle process
+failure and test installation and cancellation on Windows.
+
+## ADR-004 - Evidence before completion
+
+**Accepted.** Require real test evidence for phase completion and matched
+benchmark conditions for performance comparisons. Record failures and
+limitations alongside successes to make results reproducible.
+
+## ADR-005 - Validate metadata at the response boundary
+
+**Accepted during the Phase 00–05 review.** A HEAD request and a GET
+may follow different redirect chains. Use the final resource URL as the
+boundary for inherited metadata. Reject ambiguous singleton headers,
+signed range totals and Content-Range on a full 200. Do not carry a
+suggested filename or entity tag from another URL. This may forgo a
+useful HEAD hint for rotating signed URLs. The GET remains authoritative.
+
+## ADR-006 - Isolate long-running file writers
+
+**Accepted during review.** A writer waiting for a bounded channel can
+occupy the last Tokio blocking slot needed by other operations. Use one
+named OS thread per admitted transfer and return its result by oneshot.
+Hold the existing job permit through cleanup. Keep the two-block queue
+and ordered boundary checks. Signal a private child token on writer error
+so network waits stop without cancelling a caller-owned token. The cost
+is a thread stack per admitted transfer. Size the job cap accordingly.
+
+## ADR-007 - Use one admission domain per task
+
+**Accepted during review.** A network monitor carries the request budget,
+the controller and its counters. Reject configuration mismatches and
+sharing a monitor between independent live notification domains. Each
+would otherwise have its own queue and could miss capacity released in
+the other. Include the manager's hard host cap when planning ranges.
+Do not initiate stealing while the current admission limits leave no
+slot. Recheck the actual limits at every request.
+
+The [review evidence](review-checks.txt) records the baseline failures,
+regression tests and resulting file hashes for these decisions.
+
+## ADR-008 - Reserve bounded pipelines and retain one file owner
+
+**Accepted for Phase 06.** Reserve whole pipelines with a fair semaphore
+before opening a network stream. This avoids holding a response while
+waiting for memory or deadlocking on partial reservations. A large job
+can delay smaller jobs. Keep a two-slot FIFO, a single writer per admitted
+task and the final durability boundary from ADR-006. The one-owner design
+preserves split and restart ordering without a shared seek cursor or a
+second merge pass. Use safe fs2 calls for volume and allocation operations.
+Keep preallocation opt-in because a declared length can be untrusted and
+filesystems differ. Default to 256 KiB and reuse assembly vectors. See
+[storage measurements](BENCHMARKS.md) for allocation and latency trade-offs.
+
+## ADR-009 - Fence abandoned downloads and release unused payload slots
+
+**Accepted during the Phase 06 review.** A queued Finish could outlive its
+caller during a slow write. Use a drop guard and a single atomic claim for
+abandonment versus publication. Never cancel a caller-owned token. Keep
+the filesystem move on its owner thread. Cancellation after the claim
+cannot reliably reverse a Windows rename. Store the result of a claimed
+move in a write-once cell. If the future is dropped at this boundary, task
+status still follows the actual move. Await completion for the receipt or
+detailed error. See the [review log](phase-06-review-checks.txt).
+
+Move the initial watch send to the writer after disk preparation. A reader
+can hold the watch lock, so sending on a current-thread executor can stall
+network timers. Reader discipline is still needed on the writer side.
+
+Keep atomic worst-case budget admission. Once the source and initial
+pool size are known, split off unused permits before sharing the buffer
+pool. This covers serial responses, short files and reduced dynamic pools.
+Do not grow a running pool beyond its reservation. Preserve FIFO ordering
+and the existing static partition count.
+
+## ADR-010 - SQLite checkpoints and publication intent
+
+**Accepted for Phase 07.** Use bundled SQLite with WAL, FULL synchronous
+commits and versioned transactional migrations. WAL permits readers to
+observe the previous commit during snapshot replacement. It still serializes
+writers and requires writable sidecar files on a local volume. The WAL test
+holds an uncommitted update on one connection and verifies a separate reader
+sees the old state. Process termination during replacement preserves the
+prior cursors. These are correctness results. No speed advantage is assumed.
+
+Keep the journal adjacent to the engine writer. It owns SQL snapshot logic
+and can only advance after file sync. No database transaction spans network
+waits, hashing or file sync. Use a short transaction for publication intent
+before rename because SQLite cannot atomically commit a filesystem move.
+Store per-span SHA-256 rather than serialized implementation-specific hasher
+state. Recovery rereads durable bytes at the cost of startup I/O.
+
+Protect credentials by omitting query-bearing and fragment-bearing source
+URLs from SQLite. Bind reuse to a digest of the resolved URL. Allow a rotated
+query on the same resolved path only with an expected SHA-256 and matching
+validators. Other changes trigger a clean restart. Do not use weak ETags
+or Last-Modified alone to authorize byte reuse. The CLI takes URLs on stdin.
+
+## ADR-011 - Bind durable jobs to local file identity
+
+**Accepted in the Phase 07 review.** A pathname and valid segment digests
+alone did not establish ownership for truncation, deletion or publication.
+Migration 2 adds a nullable file_key in the same transaction as the migration
+record and user_version update. Use the volume serial and file index on
+Windows via winapi-util. Require one link and reject reparse points. The
+Unix branch uses device and inode. Recheck identity on the writer handle
+and around publication. On mismatch, detach the old path and preserve its
+contents. A legacy resumable file must pass the prefix checks before adoption.
+Legacy publication intents use the recorded digest and length.
+
+Hold the verified file open through publication settlement. Recovery also
+checks the committed count and any independent expected SHA-256. Preserve
+the prior snapshot on probe failures. Discard unsafe snapshots on rejected
+producer data or failed integrity checks. Copy bounded segment metadata out
+of SQLite before hashing so that long reads do not pin a WAL snapshot.
+See [review evidence](phase-07-review-checks.txt).
+
+## ADR-012 - Phase 09 benchmark harness, CA isolation, and bounded verification reads
+
+**Accepted during the Phase 09 review.** Keep the benchmark suite
+independent of IDM automation and keep `unsafe_code = "forbid"` with zero
+new Cargo dependencies.
+
+- Restrict `--benchmark-ca` strictly to `https://127.0.0.1`, cap PEM input
+  at 64 KiB, and force `max_redirects = 0` whenever a custom benchmark CA
+  is supplied so a loopback server cannot redirect trust onto an external
+  origin.
+- Reuse the job's payload permit budget during final parallel verification:
+  `Buffers::take_verify_buffer()` clears remaining idle producer vectors
+  before resizing up to `min(block_bytes * 4, 1 MiB, reserved_bytes)`.
+- Track the writer's OS file offset with `Option<u64>` instead of assuming
+  offset `0` at startup. Durable resume can leave the reopened handle past
+  zero after prefix verification; unknown positions must always seek.
+- Retain `256 KiB` as the global default block size. `--block-kib 1024`
+  achieved 5/5 paired wins on 100 MB (+12.5%) and 1 GB (+23.0%) static
+  multi-connection transfers on NTFS, but regressed serial transfers
+  (-4.0% / -10.1%), so it remains a workload-specific tuning flag.
+- Revert inline Span-0 SHA-256 hashing, `multi_thread(4)`, `Body` chunk
+  coalescing, and 50 ms watch throttling after paired A/B trials showed
+  regressions on 1 GB total elapsed time.
+
+## ADR-013 - Event-driven desktop IPC, tray integration, and offline dependency boundaries
+
+**Accepted in Phase 10.** Keep `download-engine` independent of Tauri, keep
+`unsafe_code = "forbid"`, and avoid adding uncached Cargo dependencies to
+`Cargo.lock`.
+
+- Use `tauri = { version = "2", features = ["tray-icon"] }` with
+  `app.default_window_icon()` for the system tray instead of enabling
+  `image-ico` or `image-png` (which require uncached crates offline).
+- Keep `progress_loop` idle on `tokio::sync::Notify` and drive queue
+  replenishment from the same loop instead of recursive async calls between
+  `pump_queue` and `settle_run`.
+- Emit batched scalar snapshots and segment offsets at a user-configurable
+  4–10 Hz rate (`downloads:progress`). Never forward raw payload chunks or
+  poll continuously from the frontend.
+- Keep `Progress::eta_seconds` computed from cumulative average rate for
+  compatibility with Phase 02 monotonic progress contracts while exposing
+  `current_bytes_per_second` for live UI readouts.
+- Surface completion and failure notices via in-app toast banners
+  (`downloads:notification`) and tray tooltip state until an OS notification
+  plugin is approved and cached in `Cargo.lock`.
+
+## ADR-014 - Rebrand to DKM, bilingual EN/VI localization, and Phase 10 review fixes
+
+**Accepted during the Phase 10 review.** Keep `unsafe_code = "forbid"`,
+keep `download-engine` independent of Tauri, and leave `Cargo.lock`
+unchanged offline.
+
+- **Brand rename**: Rename the user-facing product, tray icon ID
+  (`dkm-tray`), app identifier (`app.dkm.desktop`), window titles, HTML
+  titles, MV3 popup metadata, and default executable (`[[bin]] name = "dkm"`,
+  `default-run = "dkm"`) to **DKM - Download Kinetic Manager**. Retain the
+  internal Cargo package name `velocitydm` and legacy `VELOCITYDM_DATA_DIR` /
+  `VELOCITYDM_DOWNLOAD_DIR` env fallbacks (plus fallback to existing
+  `velocitydm.sqlite` when `dkm.sqlite` does not yet exist) so `Cargo.lock`
+  remains locked offline and existing user data continues working.
+- **EN/VI localization**: Persist `language` (`"en"` default, validated
+  `"en" | "vi"`, backward-compatible via `#[serde(default)]`) in
+  `DesktopSettings`. Keep `apps/desktop/src/lib/i18n.ts` dependency-free so
+  Node tests enforce key parity. Broadcast `settings:changed` to keep main
+  and standalone details windows synchronized, and rebuild tray menus and
+  tooltips live on language change.
+- **Shared `Engine` budget & graceful shutdown**: Derive `Clone` on
+  `Budget` and `Engine` so concurrent downloads share one payload memory
+  budget, connection pool, and admission semaphore. Run graceful pause +
+  bounded wait (`3 s`) on `quit_app`, tray quit, and main window close
+  (when `close_to_tray` is disabled), and read `settings` before locking
+  `inner` in `progress_loop`.
+
+## ADR-015 - Browser ownership before a durable handoff
+
+**Accepted for the Phase 11 client.** Use DKM branding and keep automatic
+capture off until the user opts in. Chromium DownloadItem has no reliable
+HTTP method. Use optional per-site access and a short-lived attachment
+observation to gate offers. Never infer GET from the filename alone.
+Require desktop validation of the strong ETag and length before cancelling
+an existing browser download. Manual links require explicit review.
+
+Persist opaque recovery information before cancellation. A lost commit
+reply must be retried using the original ID and durable reservation. Prepare
+must return an opaque, restart-safe reservation; commit must bind to it and be
+idempotent. The client stores the reservation before cancelling a browser
+download, and only a confirmed USER_CANCELED state authorizes commit. Client
+protocol behavior is tested with injected host responses. End-to-end
+ownership guarantees require a separately implemented and registered Native
+Messaging host.
+
+## Changing a decision
+
+Document the problem, options, trade-offs, test plan and impact on existing
+work. Mark proposals as proposed until the user approves a change to the
+agreed architecture or stack. Preserve earlier entries and link superseding
+decisions. Update [Architecture](ARCHITECTURE.md) and affected plans together.

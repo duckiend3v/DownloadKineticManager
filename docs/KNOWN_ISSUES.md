@@ -1,0 +1,257 @@
+# Download Kinetic Manager known issues
+
+## Phase 12 integration boundaries
+
+- [Windows integration](NATIVE-MESSAGING.md) covers direct anonymous downloads.
+  Browser cancellation and task admission cannot share a transaction.
+  Chromium cannot distinguish every simultaneous user cancellation. A deleted
+  ticket or missing browser record can require manual reconciliation. The
+  1024 outstanding reservation limit can be reached after abandoned offers.
+- No automatic cleanup of orphaned reservations or request fingerprints.
+  Same-user processes share the IPC trust boundary. Other Windows accounts
+  were not exercised. Playwright can wait for a cold-launched desktop during
+  profile shutdown. The smoke test closes the isolated desktop first.
+- No Firefox, login replay, query URLs, redirects or segmented media support.
+  The tested executables are unsigned development builds.
+- The downloads and webRequest APIs expose different identifiers. URL,
+  timing and size correlation is conservative but cannot establish identity
+  by itself. Overlapping requests, late metadata, missing permissions,
+  unsupported methods and short downloads can stay with the browser.
+- Review batches are bounded to 100 eligible links.
+  Closing the UI stops unsent items. The automation used a test-only local
+  grant for page scans. Browser-owned permission prompts, context menu
+  clicks and Firefox support are outside automated coverage.
+
+## Phase 10 review
+
+The Phase 10 senior engineering review identified and closed ten defects
+(`VDM-21` through `VDM-30`) on Windows x64. See
+[review checks](phase-10-review-checks.txt) for exact test runs and hashes.
+
+| ID     | Severity | Finding and impact                                                                                                                                                                                                                                                                             | Fix and regression evidence                                                                                                                                                                                                                                                                                                                                                                      |
+| ------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| VDM-21 | High     | `DownloadManager::pump_queue` constructed a brand-new `Engine` per job, giving each concurrent download an isolated disk `Budget` and `active` semaphore instead of sharing one engine-wide memory budget.                                                                                     | Derived `Clone` on `Budget` and `Engine`; stored one shared `Arc<RwLock<Engine>>` in `DownloadManager` and cloned per job. See `engine_clone_shares_disk_budget_and_active_semaphore`.                                                                                                                                                                                                           |
+| VDM-22 | High     | `init`, `add_download`, and `reveal_in_folder` performed synchronous filesystem calls (`create_dir_all`, `exists`, `canonicalize`, `explorer.exe` spawn) directly on Tokio async runtime workers.                                                                                              | Moved all blocking filesystem and process spawn calls onto `tokio::task::spawn_blocking`.                                                                                                                                                                                                                                                                                                        |
+| VDM-23 | High     | Concurrent `add_download` calls could pick the same filename before `store.insert` completed, racing to a destination collision error.                                                                                                                                                         | Tracked `reserved_destinations` inside `Inner` (case-insensitive on Windows), checked both disk and reservations, and rolled back on failure. See `unique_destination_avoiding_existing_and_reserved_paths`.                                                                                                                                                                                     |
+| VDM-24 | High     | `quit_app` and tray `quit` called `app.exit(0)` immediately without pausing active downloads or flushing durable checkpoints; `progress_loop` held `inner` lock while awaiting `settings.read()` and slept without waking on `Notify`.                                                         | Added `shutdown_gracefully()` (pause + bounded 3 s wait via `Notify`), acquired `settings` before `inner`, and wrapped `sleep` in `tokio::select!` with `notify.notified()`.                                                                                                                                                                                                                     |
+| VDM-25 | Medium   | Cancelling an active download with `delete_partial = true` did not clear `written` and `segments` in the UI snapshot on settlement, leaving stale progress displayed.                                                                                                                          | Recorded `delete_on_cancel` on `ActiveRun` and cleared `written`, `segments`, and destination reservation on `DownloadError::Cancelled`.                                                                                                                                                                                                                                                         |
+| VDM-26 | Medium   | `write_stream` divided by `elapsed.as_secs_f64().max(f64::EPSILON)` on zero elapsed time, and unknown-length transfers completing in `< 100 ms` could skip their final `segments_tx` update.                                                                                                   | Guarded instantaneous rate with `written > baseline && !elapsed.is_zero()` and emitted one final segment snapshot after the write loop. See `progress_zero_elapsed_and_unknown_length_segments`.                                                                                                                                                                                                 |
+| VDM-27 | Medium   | `save_settings` did not `sync_all()` before atomic rename; `add_download` skipped validating `max_retries <= 20`; `progress_loop` cloned all `DownloadSnapshot` entries every tick solely to update the tray tooltip.                                                                          | Added `file.sync_all()` before rename, `validate_max_retries()`, and scalar `update_tray_tooltip(lang, active, bps)`. See `validates_max_retries_bounds` and `legacy_settings_default_language_and_roundtrip`.                                                                                                                                                                                   |
+| VDM-28 | Medium   | `getAggregateHistory` and `onNotification` lacked strict runtime validation; standalone details windows lacked dark `background_color` and live `settings:changed` sync; `settings.language` did not exist.                                                                                    | Added `parseSpeedPoints`, `parseDownloadNotification`, `ipcParsers.ts`, `settings:changed` listener in both windows, `Color(11, 15, 25, 255)`, and bilingual `en`/`vi` sync. See `tests/desktop-ui.test.mts`.                                                                                                                                                                                    |
+| VDM-29 | Low      | `ToastHost` reset all toast timers on every list change and could select `id = 0`; `DownloadTable` could stay scrolled past filtered list bounds; `ThroughputChart` showed last active speed as `Now` when idle; `ContextMenu` lacked min-edge clamping; dead `ui/button.tsx` remained unused. | Switched to per-key timer `Map`, guarded `item.id > 0`, clamped `scrollTop`, added `liveBps` to `ThroughputChart`, clamped context menu to `>= 8px`, and deleted `ui/button.tsx`.                                                                                                                                                                                                                |
+| VDM-30 | Low      | Tests covered happy-path formatting/filtering only without validating `ipc` parsers, `i18n` key parity, `settings.json` persistence, destination reservation, or tray localization.                                                                                                            | Added Rust unit tests (`engine_clone_shares_disk_budget_and_active_semaphore`, `progress_zero_elapsed_and_unknown_length_segments`, `validates_max_retries_bounds`, `unique_destination_avoids_existing_and_reserved_paths`, `legacy_settings_default_language_and_roundtrip`, `formats_bilingual_tray_tooltips`), Node tests (`i18n`, `ipcParsers`), and WebView2 E2E EN/VI persistence checks. |
+
+## Phase 10 desktop UI limits
+
+- The desktop binary is a local unsigned debug build (`target/debug/dkm.exe`);
+  installer packaging, code signing, and auto-update flows are deferred.
+- `Cargo.toml` retains internal crate name `velocitydm` (with
+  `[[bin]] name = "dkm"` and `default-run = "dkm"`) and fallback env/SQLite
+  compatibility to avoid mutating the offline `Cargo.lock` or stranding
+  earlier data directories.
+- `reveal_in_folder` targets Windows (`explorer.exe /select,`). Non-Windows
+  desktop hosts are untested.
+- System tray integration uses `app.default_window_icon()` under Tauri's
+  `tray-icon` feature without `image-ico`/`image-png`, keeping `Cargo.lock`
+  unchanged offline.
+- Completion and error notifications render as in-app toasts and tray status
+  updates because `tauri-plugin-notification` is not in the offline lockfile.
+  Already-emitted toast banners retain the locale active when they fired.
+- Browser extension Native Messaging, FFmpeg media processing, and Phase 08
+  evaluation remain outside Phase 10.
+
+## Phase 09 review
+
+The Phase 09 engineering review identified and closed seven defects
+(`VDM-14` through `VDM-20`) on Windows x64. See
+[review checks](phase-09-review-checks.txt) for exact test runs and file
+hashes.
+
+| ID     | Severity | Finding and impact                                                                                                                                                                                                                                                                             | Fix and regression evidence                                                                                                                                                                                                                 |
+| ------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| VDM-14 | High     | `write_stream` initialized `file_pos = 0` instead of `None`. Resuming a durable multi-range job after prefix hashing could leave the OS handle past offset `0`, causing Span 0 to skip `seek` and write at the wrong offset.                                                                   | Track `file_pos: Option<u64>`, reset to `Some(0)` only after `rewind()`, and guard durable serial starts. See `resume_with_span0_at_zero_and_nonzero_other_span_seeks_correctly`.                                                           |
+| VDM-15 | Medium   | The 1 MiB verify buffer resized one vector without releasing idle producer spares, briefly exceeding `reserved_bytes` on tight budgets.                                                                                                                                                        | Added `Buffers::take_verify_buffer()` to clear spares and clamp to `min(block_bytes * 4, 1 MiB, reserved_bytes)`. See `verify_buffer_respects_reserved_budget_and_drops_spares`.                                                            |
+| VDM-16 | Medium   | `--benchmark-ca` accepted plain `http://127.0.0.1`, unbounded PEM files, and allowed redirects while trusting the custom CA.                                                                                                                                                                   | Require `https://127.0.0.1`, cap PEM at 64 KiB, and force `max_redirects = 0`. See `benchmark_ca_enforces_loopback_https_size_and_no_redirects`.                                                                                            |
+| VDM-17 | Medium   | `bench-server.mjs` allowed arbitrary `filename` in `Content-Disposition`, unbounded control bodies, non-constant-time token checks, untracked HTTP/2 sessions on `close()`, missing `res.on('error')`, silent disconnect skips on small segments, and cumulative burst stats.                  | Added strict filename regex, 64 KiB body cap (`413`), `timingSafeEqual`, tracked HTTP/2 session teardown, error handlers, adaptive disconnect trigger, validated `--serve` args, and per-burst reset. See `tests/benchmark-suite.test.mts`. |
+| VDM-18 | Medium   | `run-benchmark.ps1` and `profile-windows.ps1` did not drain child stderr asynchronously (pipe deadlock risk), lacked profiler timeouts, picked the first physical disk instead of the destination volume's disk, silently allowed `peakRam = 0`, and had 21 `PSScriptAnalyzer` warnings.       | Drained stderr asynchronously, added profiler timeouts, resolved disk via `Get-Partition \| Get-Disk`, enforced `peakRam > 0`, and achieved 0 `PSScriptAnalyzer` warnings.                                                                  |
+| VDM-19 | Low      | `summarize-benchmark.mjs` merged `baseline`/`candidate` variants into one group and omitted effective `connections`; `idm-import.mjs` did not validate required CSV headers, extra columns, placeholder IDs/drives, or missing flag values, and assumed 8 connections for `range-unsupported`. | Keyed groups by `experiment`, `variant`, `scenario`, `size_bytes`, `mode`; exported `connections` from `workers_effective`; tightened CSV/CLI validation in `idm-import.mjs`. See `tests/benchmark-suite.test.mts`.                         |
+| VDM-20 | Low      | `tls-cert.mjs` always emitted X.509 `UTCTime`, which is invalid for years >= 2050 per RFC 5280.                                                                                                                                                                                                | Emit `UTCTime` for `1950..=2049` and `GeneralizedTime` otherwise.                                                                                                                                                                           |
+
+## Phase 09 benchmark and profiling limits
+
+- Loopback benchmarks exclude real WAN latency, packet loss, DNS, and TLS
+  proxy behavior. Windows page caching affects NVMe read/write timing and
+  increases variance across repeated 100 MB–10 GB runs.
+- Multi-connection downloads (>= 1 GB) show a 6–9x slower NTFS write phase
+  than single-connection sequential writes (`28,160 ms` vs `3,113 ms` on
+  10 GB) due to interleaved multi-offset writes inside one file handle.
+  `--preallocate` did not eliminate this penalty; `--block-kib 1024`
+  improved 100 MB/1 GB static throughput by 12.5–23.0% (5/5 pairs each)
+  while slightly regressing serial mode.
+- WPR/ETW kernel trace capture requires an elevated Administrator shell;
+  non-elevated runs record Rust tracing phase timings and Windows `.NET`
+  process CPU/memory counters only.
+- Short transfers (<= 40 ms) can report `0.00%` process CPU due to Windows
+  scheduler tick resolution.
+- IDM is installed locally, but automated UI benchmarking is out of scope;
+  matched comparison requires manual execution per
+  [IDM-BENCHMARK-GUIDE.md](IDM-BENCHMARK-GUIDE.md). No IDM performance
+  claim is made without imported verified measurements.
+- `disconnects / single` fails (0/3) as designed because a partially
+  consumed serial HTTP stream cannot be safely resumed mid-body.
+
+## Phase 07 boundaries
+
+- Schema 2 requires an updated client. Stop older processes before opening
+  the database and back it up with SQLite backup tooling. Schema 1 clients
+  reject the new version. Unverified legacy partials and files that change
+  identity or acquire additional links may remain on disk for manual review.
+- File identity checks cover replacements observed at the tested boundaries.
+  Publication and deletion still use pathname operations. A process able to
+  modify the private directory during the final check and filesystem call
+  remains a risk. Keep the directory private. The Unix branch was not tested.
+- The local RustSec snapshot dated 2026-12-24 raised maintenance warnings
+  for chrono and proc-macro-error and an unsoundness warning for glib.
+  None appeared in the Windows x64 all-features dependency tree. Recheck
+  the advisories before targeting other platforms.
+
+- Use a private, trusted directory on local storage for the database,
+  lock files and downloads. Database paths and ordinary source URLs are
+  plaintext. Do not use URLs containing secrets in the path. Query URLs
+  require fresh input on restart. Treat the database and its WAL as a unit.
+- Opening the store hashes completed files and resumable prefixes. A run
+  revalidates prefixes under the reopened handle. Large libraries can
+  incur substantial startup reads. A locked or inaccessible file may
+  require resolving the OS error before reopening.
+- Full restart is required without a strong validator or reliable ranges.
+  Without a trusted digest, remote integrity depends on correct HTTP
+  validators. Supply the source SHA-256 when available. A changed signed
+  query also requires a trusted digest to preserve progress.
+- A conflicting file during publication is never overwritten. Move the
+  conflicting destination away and reopen to retry a valid Finalizing
+  intent. File locks and sync calls can delay a stop. A kill before the
+  initial partial path commit can leave an empty unreferenced partial.
+- Process termination was exercised on Windows x64 NTFS. No physical
+  power cut, real reboot or volume exhaustion was induced. Disk full was
+  injected in the writer. The headless CLI and Store perform recovery.
+  Desktop download controls are deferred.
+
+## Phase 06 review
+
+The [review log](phase-06-review-checks.txt) identifies the delivered
+baseline, reproductions and corrected file set. The following items
+are closed in the tested Windows x64 scope.
+
+| ID     | Severity | Reproduction and impact                                                                                                                    | Fix and evidence                                                                                                                                          |
+| ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| VDM-09 | High     | Drop a transfer after EOF while a delayed write holds a queued Finish. A completed file appeared after abandonment.                        | The drop guard and writer arbitrate publication. See review_drop_before_commit_stops_writer.                                                              |
+| VDM-10 | High     | A progress read lock blocked the initial synchronous watch update on the single Tokio thread. A 150 ms timer missed a one-second deadline. | Only the writer sends progress. See review_initial_progress_does_not_block_tokio.                                                                         |
+| VDM-11 | Medium   | An eight-slot reservation for a serial fallback held four unused slots. A second serial transfer timed out.                                | Return excess slots after probing. See review_serial_fallback_returns_surplus_slots and review_dynamic_budget_uses_actual_pool_size.                      |
+| VDM-12 | Medium   | The summary accepted warm-up alone and printed nonfinite results. An equally truncated set could pass group-size checks.                   | Record planned rounds, verify exact coverage and metrics before output. See disk-summary.test.mts. The driver also bounds child execution to 120 seconds. |
+| VDM-13 | Medium   | When the writer published before the last poll, dropping the future left the task Verifying.                                               | A detached task observes the actual move outcome. See review_drop_after_commit_preserves_status and review_drop_after_collision_preserves_failure.        |
+
+Drop watch borrows before awaiting the writer. Dropping the transfer future
+requests shutdown but does not wait for cleanup. Once publication has been
+claimed, status remains Verifying only until the move settles. Use the
+cancellation token and await the result to receive the receipt or error.
+
+## Phase 06 storage limits
+
+- In the [review comparison](phase-06-review-cli.jsonl) against the original
+  P06 executable, single-worker median throughput was 667.21 versus 795.84
+  MiB/s. The wide ranges overlap. Recheck on an isolated host before drawing
+  performance conclusions.
+
+- The [CLI comparison](BENCHMARKS.md) recorded lower single-worker median
+  rates than the reviewed CLI in both batches. P06 won 4 of 10 serial
+  pairs and 9 of 10 eight-worker pairs. Repeat serial profiles with longer
+  transfers and controlled background activity. Short-run CPU tick
+  resolution also limits resource comparisons.
+
+- A free-space check races external writers and quotas. Preallocation is
+  optional. A failed reservation aborts the job. Unknown lengths can exhaust
+  space during streaming. Tests cover real insufficient capacity at admission
+  and injected failure after a successful write. No volume was filled.
+- Synchronous writes and sync can delay cancellation until the OS returns.
+  Use a trusted directory. Delete sharing is required for the Windows move.
+  A privileged or hostile directory writer can rename files externally.
+- The budget limits application payload buffers across one engine. Process
+  memory includes transport frames, stacks and metadata. Fair, whole-job
+  admission can leave a fraction of the budget unused.
+- Only local NVMe/NTFS was available. Delayed writes model backpressure.
+  HDD, SATA SSD, removable and network storage performance is unknown.
+
+## Phase 00–05 review
+
+The baseline is the Phase 05 archive. The [review log](review-checks.txt)
+identifies the corrected revision by source hashes and includes failing
+observations before the fixes. All rows below are closed on Windows x64.
+
+| ID     | Severity | Reproduction and impact                                                                                                              | Correction and regression evidence                                                                                                       |
+| ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| VDM-01 | High     | HEAD supplied an unrelated executable name when GET redirected to a different file.                                                  | Inherit metadata only for matching final URLs. See review_no_cross_resource_filename.                                                    |
+| VDM-02 | High     | Duplicate ETags, signed 206 and 416 lengths or a 200 HEAD with Content-Range allowed publication.                                    | Reject these responses before publication. See review_ambiguous_metadata_fails_closed.                                                   |
+| VDM-03 | High     | With one Tokio blocking slot, a waiting disk writer prevented a second blocking job from running within 500 ms.                      | Isolate writers under the job limit. See review_writer_leaves_blocking_capacity_for_resolver.                                            |
+| VDM-04 | High     | The public transport constructor accepted a monitor with a higher limit than the supplied network configuration.                     | Bind the monitor to its configuration and wake-up domain. See review_monitor_cannot_raise_network_limits.                                |
+| VDM-05 | Medium   | A one-slot manager planned six ranges for a file of 6 MiB plus seven bytes. The old request gate still serialized them.              | Use the manager cap before probing and splitting. See review_dynamic_planning_respects_manager_capacity.                                 |
+| VDM-06 | Medium   | The environment check accepted Node 20 and tested an edition 2021 crate despite the newer workspace requirements.                    | Check x64 Node LTS 24 or newer, compare Rust and Cargo against the manifest and compile an edition 2024 probe. See scripts/test-env.ps1. |
+| VDM-07 | Medium   | After Phase 05, spreading CLI fields into a benchmark row replaced the server payload count with the total including HEAD and probe. | Record payloadRequests separately and assert the two counts reconcile on every trial. See [corrected rows](review-split.jsonl).          |
+| VDM-08 | Low      | A successful memory run left an empty GUID directory in work.                                                                        | Delete only the empty directory created by that run. Keep nonempty failure evidence.                                                     |
+
+## Scope and remaining risks
+
+The [paired release benchmarks](BENCHMARKS.md) showed lower single-worker
+median throughput in both batches. Paired differences were inconsistent.
+Repeat on an isolated host with longer transfers before claiming parity.
+
+The lockfile advisory check reported unmaintained chrono and
+proc-macro-error plus an unsoundness warning for glib. None occurs in
+the Windows x64 all-features dependency tree checked here. Recheck the
+dependency graph before enabling other targets. The scan is a point-in-time
+check of known advisories and cannot rule out application-level issues.
+
+No unresolved defect was observed in the Phase 01 checks. The desktop smoke
+test targets x64 WebView2 on Windows. The MV3 popup has build and manifest
+coverage only. The hosted CI runner and browser installation remain unverified.
+
+### Risks to verify
+
+- Phase 02 cannot distinguish an intentional EOF from a clean premature
+  connection close when neither a length, chunk framing nor a trusted hash
+  establishes the expected end. Supply a trusted SHA-256 for such sources.
+- Unexpected process termination or OS cleanup failure can leave a random
+  .part file in transient mode. Durable jobs use Phase 07 recovery.
+- Multi-connection mode depends on a truthful strong ETag and validated
+  intervals. A server that reuses an ETag for different content can defeat
+  validator checks. Provide a trusted SHA-256 for independent verification.
+- A full restart after ignored ranges resets progress. A partially consumed
+  serial response fails on interruption. Long server pauses can end the
+  current task. Retry-After deadlines live only in the shared manager.
+  Persistent resume is opt-in. UI download control remains deferred.
+- Adaptive admission trades initial throughput for a lower overload risk.
+  Short, unconstrained transfers can finish faster at a known fixed cap.
+  Rate history is per transfer. Admission is not a TCP socket quota.
+  HTTP/3 requires an experimental build of the locked transport.
+- Dynamic scheduling estimates future rates from earlier assignments.
+  A replacement can use a different connection. Extra requests and discarded
+  in-flight data can offset the benefit on metered or high-latency networks.
+  A segment with no measured progress cannot be stolen until a rate is
+  available. Normal read timeouts and retry limits still apply.
+
+These are design risks. They are not confirmed defects.
+
+| Risk                                        | Verification                                                                         |
+| ------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Remote representation changes during resume | Change the validator and content between requests and check the final digest.        |
+| SQLite and partial files diverge            | Interrupt the process around each durability boundary and restart.                   |
+| Disk exhaustion or Windows file locks       | Force write and rename failures and check that existing files survive.               |
+| Resource growth under load                  | Saturate queues, slow consumers and measure peak resources and cancellation latency. |
+| Untrusted IPC or media arguments            | Reject malformed, oversized or unauthorized requests before side effects.            |
+
+## Issue lifecycle
+
+Assign a stable ID to each reproduced issue. Record affected revision,
+environment, severity, impact, reproduction steps, expected and observed
+behavior, sanitized evidence and any verified workaround. Link the affected
+phase in [Progress](PROGRESS.md). Close an issue only after recording the fix
+revision and a passing regression test that exercises the original failure.

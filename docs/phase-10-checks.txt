@@ -1,0 +1,103 @@
+Phase 10 Production Desktop UI/UX - Verification Log
+Date: 2026-12-25
+Environment:
+  OS: Microsoft Windows NT 10.0.22631.0 (x64)
+  PowerShell: 7.6.11
+  Rust: rustc 1.91.1 (ed61e7d7e 2025-11-07)
+  Cargo: cargo 1.91.1 (ea2d97820 2025-10-10)
+  Node: v26.15.0
+  pnpm: 11.25.0
+  Desktop framework: Tauri 2 (features: tray-icon; zero new crates in Cargo.lock)
+
+Verification commands and outcomes:
+1. pnpm.cmd format
+   PASS - All matched files formatted with Prettier.
+2. pnpm.cmd format:check
+   PASS - All matched files use Prettier code style.
+3. pnpm.cmd lint
+   PASS - eslint apps tests exited with code 0.
+4. pnpm.cmd typecheck
+   PASS - apps/browser-extension, apps/desktop, and tests passed tsc --noEmit / tsc -p tests.
+5. pnpm.cmd test
+   PASS - 17/17 Node/TypeScript tests passed (0 failed, 0 skipped), including:
+     - formatters handle zero, unknown, decimal units, and URL redaction
+     - computeVirtualRange bounds large lists accurately
+     - filterAndSortDownloads filters sections, search queries, and sorts correctly
+     - All Phase 01/06/09 regression tests
+6. pnpm.cmd build
+   PASS - apps/browser-extension and apps/desktop Vite production builds succeeded.
+   apps/desktop dist/assets/index-CUoMp1zD.css (23.31 kB), index-D23J6uZc.js (343.99 kB).
+7. pnpm.cmd desktop build --debug --no-bundle -- --offline
+   PASS - target/debug/velocitydm.exe built cleanly offline.
+8. cargo fmt --all -- --check
+   PASS - exit code 0.
+9. cargo clippy --workspace --all-targets --all-features --offline -- -D warnings
+   PASS - exit code 0.
+10. cargo test --workspace --offline
+    PASS - 104 passed, 0 failed, 4 ignored (opt-in release/large-file/crash-helper tests):
+      - download-engine unit/integration: 21 + 3 + 1 + 9 + 5 + 17 + 17 + 19 = 92 passed
+      - http-transport unit: 6 passed
+      - shared-types unit: 3 passed
+      - velocitydm (desktop backend) unit: 3 passed
+11. pnpm.cmd smoke:desktop (WebView2 E2E on real Windows desktop binary + bench-server.mjs)
+    Env: VELOCITYDM_DETAILS_SCREENSHOT=work/phase10-details.png
+         VELOCITYDM_SCREENSHOT=work/phase10-overview.png
+    PASS - "PASS: WebView2 verified dark UI, engine IPC, secret redaction, live download SHA-256, failure flow, settings, and command palette"
+    Verified flows:
+      - Dark navy background rgb(11, 15, 25) (#0B0F19)
+      - Engine diagnostics IPC (2 distinct Rust JSON trace responses with monotonic uptime_ms)
+      - Settings persistence (progressHz saved to 8 Hz)
+      - Real 4 MB paced download (4 workers) with query secret (?token=supersecretvalue) redacted in DOM (token=***) and stdout
+      - Real SHA-256 verification on downloaded file matching bench-server.mjs digest
+      - 404 failure flow surfaced under Failed view
+      - Command Palette open (Ctrl+K) and close (Escape)
+    Screenshots retained and visually verified:
+      - docs/phase-10-details.png (zero horizontal clipping, full progress text, crisp 1:1 SVG chart labels, single-line 4-segment table)
+      - docs/phase-10-overview.png (KPI cards, aggregate throughput chart, completed 4-segment bar, failed 404 details panel, toast notifications)
+
+Skipped / out-of-scope checks:
+- Release installer packaging / code signing (deferred).
+- Native OS toast banners via tauri-plugin-notification (not present in offline Cargo.lock; in-app toasts + tray tooltip implemented instead).
+- Browser extension Native Messaging & FFmpeg media processing (deferred).
+- Phase 08 reliability and performance evaluation (remains Not started).
+
+SHA-256 hashes (Phase 10 files and evidence):
+853581e5ce4acf7c1e6180bb9c2c2349340059d763d043164fb0ca52004de0ce  crates/download-engine/src/lib.rs
+548cd4a2cb286e2fe90b8d1d74525d08d5bb140826265a58333cc83672c6727d  crates/download-engine/src/transfer.rs
+dd98b5f83006c4fc449152ac9200491831f781ccdd9f765addac4434531c4843  crates/download-engine/src/transfer/store.rs
+c671f9ec3029fbd3f8bd6babb304e95e118a4c56fbbe6e42ad0833fa9ae29104  crates/download-engine/src/transfer/store/tests.rs
+0d9593072b2071b1e63ba8acd473494ae1959139ec07a15964bb24c9bf37d8c2  apps/desktop/src-tauri/Cargo.toml
+e807a73c7fdfc0e1180966d97c5071c2a680c20b599907b4375e9e845645084e  apps/desktop/src-tauri/tauri.conf.json
+d5284e0229b662f0f318d42bda29c4dda17c3033efb7cba92f648d4750f416d6  apps/desktop/src-tauri/capabilities/default.json
+81de13d35a60ec50a9f72a2235fa8bf1052bc782b107d0962c0917506fffe382  apps/desktop/src-tauri/src/settings.rs
+3f9cfc6dd303940a163d9ca348d111b697321e72e22e5d602e885b22eee96822  apps/desktop/src-tauri/src/manager.rs
+4da5590d70e05f49c1c148d7505df5b5a561d4ee8eaedb057c8ff8a951384aa5  apps/desktop/src-tauri/src/commands.rs
+582839ef3c156b518ed8ecd80a0633dc707fc05e6092771db158caa60abf588d  apps/desktop/src-tauri/src/tray.rs
+d32d666f1dfb7a64ef89e365b2df4b3022c83e2280dd30ed0e22f1784ffa7309  apps/desktop/src-tauri/src/main.rs
+b6a2550573477991b910d96f10728c9e9409f0f727c26d7f5ad4461f101a20d6  apps/desktop/package.json
+8ffed98e18326dc3ccff36912b338f1a19c07b0a675d42fbef415865cba930de  apps/desktop/src/style.css
+9f5f5a2d79edda10150c54ce2b7fc29a4cb7aa54e9512ba09aff2ac65b569538  apps/desktop/src/main.tsx
+0d9040f1f0c7f1ae831513ada694c211bdd80dfba2ac1f094cecbccda449c4b5  apps/desktop/src/lib/format.ts
+31b8fd4b796e60f7b8874a3dabcba9d44315a722d8d143a586cc63bf0ccf3f94  apps/desktop/src/lib/virtual.ts
+7a8fbd58548151027247eb81ae2caa2922014be2a0ceb1ac59790766d2805f9e  apps/desktop/src/lib/filter.ts
+cbf10134e6c803e62855782a25bf4057584105c8eac2c95a067cef156b6b1215  apps/desktop/src/lib/ipc.ts
+ceba3ccb8529ebeb7481a9cec7a8700c48aab247ca0d4aba94464b9be349c7e7  apps/desktop/src/store/useAppStore.ts
+9d1e12eca1197c6b8872fc3bfc0506c9b521cdc03639dff149f591af13d3e4b8  apps/desktop/src/components/ui/primitives.tsx
+838704f86c3a504d72435533bf93a11e3e8743f710a59ae3ee827934dae68c3e  apps/desktop/src/components/TitleBar.tsx
+bb07da8a431d6756734327c659aadeb69e7a5a930a06bb8fe077035419cbdeca  apps/desktop/src/components/Sidebar.tsx
+76a6cd9eb30249491ac73286ea2226b0e98983a7f92fc1ce53becf9ab7f32558  apps/desktop/src/components/ThroughputChart.tsx
+4b1bb8ae577e5c80abf20b615a7b0b9a9002e917741d86931c0dd3b151d9bc52  apps/desktop/src/components/SegmentBar.tsx
+7e474b32e6d21e36c9080e2865e5263462276ba9e4752eaf57ce34c2eff86b4a  apps/desktop/src/components/ToastHost.tsx
+3f6800d947a419dd7fe7058af870d2ade3661e9ca40cfab9da28b7e4f188baae  apps/desktop/src/components/ContextMenu.tsx
+7188ceb68fb19c171856734370ee4f19f587578bc62fbc754722af40243cd5d8  apps/desktop/src/components/DownloadTable.tsx
+931f32a59a2ba8a3f426ba09e2649ddbaafbc5072a2b6b2fe6eea59cd366d248  apps/desktop/src/components/DownloadDetails.tsx
+f190e1ede0e23e4b2cb990f0925e85f5153d8f94f649d2702a2712e2be5d217a  apps/desktop/src/components/OverviewView.tsx
+26fb5a67bfbc7f10cef8b8cbeafa1818f89d1dff5c74c250b5f80be64e38472c  apps/desktop/src/components/QueueView.tsx
+0058b6bbdce4c7d875fc7899bb7653ce1583e62e7810aaf1dfd72c2d11eaf594  apps/desktop/src/components/NewDownloadDialog.tsx
+993c9dc51b56b67579fadceb5d19ea54fb4f085540230d3e052179570ff09cec  apps/desktop/src/components/RenewUrlDialog.tsx
+96393bd4ae866183133c189e4fd8732b6acebd113dc6a4238a1be220f222ccdb  apps/desktop/src/components/SettingsView.tsx
+9ae20ad49c320ccb5314bcacb9744251450860a7b7e60495db7972acc0ed8833  apps/desktop/src/components/CommandPalette.tsx
+de6cb8d1b9bc0b855a7abca367ce9312180e17080c6ce02bf55315fd258a21a5  tests/desktop-ui.test.mts
+081efb18d3f9ce191b4e02568374dc5d9bced81b85058f4d05350bd99614c42a  tests/desktop.smoke.mts
+2bde0ecac48dc5db25532c57ae9978fe8a4f81466ebc902d5aeef72df806b68a  docs/phase-10-overview.png
+761e27fbab0053a5c27f505d5a58ecb0a838953a31597a300c3dd8ceb781d445  docs/phase-10-details.png

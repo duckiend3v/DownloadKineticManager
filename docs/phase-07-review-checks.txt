@@ -1,0 +1,530 @@
+Phase 07 implementation review, 2026-12-25 Windows x64. Original release source archive SHA-256 FD3FE2DDBC7AABE866C610A39772C1F3A8D2553FA7E26928DD6EEF0827297B63
+Before corrections. cargo test --locked -p download-engine --test persistence -- replaced_partial hard_link invalid_probe
+   Compiling download-engine v0.1.0 (<repo>\crates\download-engine)
+    Finished `test` profile [unoptimized] target(s) in 2.39s
+     Running tests\persistence.rs (target\debug\deps\persistence-d90c81c0f9d47eac.exe)
+
+running 3 tests
+test replaced_partial_is_not_deleted_or_overwritten ... FAILED
+test invalid_probe_preserves_last_good_checkpoint ... FAILED
+test hard_link_cannot_redirect_partial_writes ... FAILED
+
+failures:
+
+---- replaced_partial_is_not_deleted_or_overwritten stdout ----
+
+thread 'replaced_partial_is_not_deleted_or_overwritten' (5444) panicked at crates\download-engine\tests\persistence.rs:168:48:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "The system cannot find the file specified." }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- invalid_probe_preserves_last_good_checkpoint stdout ----
+
+thread 'invalid_probe_preserves_last_good_checkpoint' (10032) panicked at crates\download-engine\tests\persistence.rs:191:5:
+assertion `left == right` failed
+  left: 0
+ right: 262144
+
+---- hard_link_cannot_redirect_partial_writes stdout ----
+
+thread 'hard_link_cannot_redirect_partial_writes' (12968) panicked at crates\download-engine\tests\persistence.rs:181:5:
+assertion `left == right` failed
+  left: [99, 82, 94, 37, 248, 99, 122, 187, 188, 38, 107, 102, 169, 253, 118, 182, 175, 31, 23, 154, 168, 249, 89, 78, 180, 18, 188, 149, 171, 4, 197, 121]
+ right: [132, 29, 16, 11, 124, 181, 94, 24, 48, 127, 201, 94, 67, 190, 195, 2, 78, 57, 179, 178, 241, 80, 25, 167, 214, 152, 103, 225, 245, 30, 107, 180]
+
+
+failures:
+    hard_link_cannot_redirect_partial_writes
+    invalid_probe_preserves_last_good_checkpoint
+    replaced_partial_is_not_deleted_or_overwritten
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.99s
+
+error: test failed, to rerun pass `-p download-engine --test persistence`
+
+After corrections. Workspace checks and explicit release regressions.
+Windows x64 Phase 07 review
+> rustc -Vv
+rustc 1.91.1 (ed61e7d7e 2025-11-07)
+binary: rustc
+commit-hash: ed61e7d7e242494fb7057f2657300d9e77bb4fcb
+commit-date: 2025-11-07
+host: x86_64-pc-windows-msvc
+release: 1.91.1
+LLVM version: 21.1.2
+> cargo --version
+cargo 1.91.1 (ea2d97820 2025-10-10)
+> pnpm.cmd -v
+11.25.0
+> node -v
+v26.15.0
+> cargo fmt --all -- --check
+> cargo check --workspace --all-targets --locked
+    Checking download-engine v0.1.0 (<repo>\crates\download-engine)
+   Compiling velocitydm v0.1.0 (<repo>\apps\desktop\src-tauri)
+    Finished `dev` profile [unoptimized] target(s) in 2.04s
+> cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+    Checking download-engine v0.1.0 (<repo>\crates\download-engine)
+   Compiling velocitydm v0.1.0 (<repo>\apps\desktop\src-tauri)
+    Finished `dev` profile [unoptimized] target(s) in 2.25s
+> cargo test --workspace --locked
+   Compiling download-engine v0.1.0 (<repo>\crates\download-engine)
+   Compiling velocitydm v0.1.0 (<repo>\apps\desktop\src-tauri)
+    Finished `test` profile [unoptimized] target(s) in 6.77s
+     Running unittests src\lib.rs (target\debug\deps\download_engine-60690ae365e9db47.exe)
+
+running 20 tests
+test disk_bench::sample ... ignored, Run with benchmarks/disk.ps1
+test transfer::store::tests::crash_child ... ignored, Only the kill_and_recover parent launches this process
+test tests::check_every_state_pair ... ok
+test transfer::io::tests::rejects_invalid_capacity ... ok
+test transfer::segments::scheduler::properties::avoid_expensive_requests_and_slow_helpers ... ok
+test transfer::tests::real_rate_and_eta ... ok
+test transfer::tests::saturated_queue_cancels_without_advancing_the_cursor ... ok
+test transfer::io::tests::reservation_is_atomic_cancellable_and_released ... ok
+test transfer::segments::tests::partitions_cover_exactly_once ... ok
+test transfer::io::tests::windows_sharing_and_access_errors ... ok
+test transfer::segments::scheduler::properties::stale_writer_boundaries_are_atomic ... ok
+test transfer::io::tests::reservation_is_real_and_unknown_length_stays_empty ... ok
+test transfer::store::tests::identical_collision_does_not_claim_an_unrelated_file ... ok
+test transfer::segments::scheduler::properties::exact_coverage_after_interleaved_splits ... ok
+test disk_bench::full_queue_shutdown_preserves_cause_and_cleans_up ... ok
+
+running 1 test
+test disk_bench::review_drop_before_commit_stops_writer ... ok
+test disk_bench::review_drop_after_collision_preserves_failure ... ok
+test disk_bench::review_drop_after_commit_preserves_status ... ok
+test transfer::store::tests::disk_full_preserves_previous_commit ... ok
+
+running 1 test
+
+running 1 test
+
+running 1 test
+test transfer::store::tests::kill_and_recover ... ok
+
+test result: ok. 18 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 4.32s
+
+     Running unittests src\bin\velocitydm-cli.rs (target\debug\deps\velocitydm_cli-3fb1d5ce6c3433fc.exe)
+
+running 2 tests
+test dynamic_requires_valid_options ... ok
+test worker_options_match_library_limits ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\velocitydm-jobs.rs (target\debug\deps\velocitydm_jobs-06ba4dda327eaffd.exe)
+
+running 1 test
+test tests::digest_requires_hex_digits_in_every_position ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\connections.rs (target\debug\deps\connections-bea895d093404abb.exe)
+
+running 10 tests
+test compare_connections ... ignored, run explicitly in release mode without competing benchmarks
+test review_monitor_cannot_raise_network_limits ... ok
+test disabled_pool_and_eof_release ... ok
+test shared_retry_after_is_cancellable ... ok
+test pool_reuse_and_config_isolation ... ok
+test connection_errors_exhaust_the_shared_budget ... ok
+test verified_h2_multiplexes_over_one_tcp_connection ... ok
+test controller_respects_a_limited_origin ... ok
+test global_host_and_task_caps_cover_bodies ... ok
+test delay_budget_and_permanent_errors ... ok
+
+test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.30s
+
+     Running tests\lifecycle.rs (target\debug\deps\lifecycle-c1f9589f9e489113.exe)
+
+running 5 tests
+test rejects_invalid_input_without_disclosing_secrets ... ok
+test pause_resume_and_verify ... ok
+test cancellation_stops_retry ... ok
+test invalid_edges_and_exhaustion_are_atomic ... ok
+test status_wire_format ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\persistence.rs (target\debug\deps\persistence-58d795fe1376efed.exe)
+
+running 16 tests
+test migration_and_wal_reader_observe_only_committed_state ... ok
+test bad_expected_digest_cannot_mark_completed ... ok
+test dropped_network_resumes_from_durable_cursor ... ok
+test interrupted_publication_requires_consistent_durable_evidence ... ok
+test cancel_keeps_or_removes_managed_data ... ok
+test v1_upgrade_validates_and_resumes_existing_segments ... ok
+test signed_url_renewal_keeps_only_validated_bytes ... ok
+test replacement_during_transfer_cannot_be_published ... ok
+test first_stop_wins_and_unknown_jobs_leave_no_lock ... ok
+test invalid_probe_preserves_last_good_checkpoint ... ok
+test hard_link_cannot_redirect_partial_writes ... ok
+test cli_starts_and_reopens_without_disclosing_signed_url ... ok
+test replaced_partial_is_not_deleted_or_overwritten ... ok
+test changed_etag_modified_or_range_support_discards_old_bytes ... ok
+test resume_exact_suffixes_including_one_worker ... ok
+test missing_or_corrupt_partial_is_never_trusted ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.32s
+
+     Running tests\ranges.rs (target\debug\deps\ranges-acb8700d3a076d19.exe)
+
+running 18 tests
+test large_real_file ... ignored, explicitly run in release mode with more than 4 GiB free
+test cancellation_stops_active_and_waiting_workers ... ok
+test tiny_file_and_per_origin_cap ... ok
+test review_dynamic_budget_uses_actual_pool_size ... ok
+test exhausted_retry_budget_removes_partial ... ok
+test changed_etag_on_retry_discards_previous_bytes ... ok
+test review_adaptive_admission_and_dynamic_handoff ... ok
+test preallocated_restart_overwrites_the_entire_object ... ok
+test bad_ranges_and_versions_never_publish ... ok
+test interrupted_segment_requests_only_uncommitted_suffix ... ok
+test review_dynamic_planning_respects_manager_capacity ... ok
+test ignores_advertisement_and_requires_strong_validator ... ok
+test uneven_sizes_and_all_worker_settings ... ok
+test cancellation_during_handoff ... ok
+test handoff_preserves_validation_retry_and_fallback ... ok
+test budget_caps_active_producers_and_preserves_hashes ... ok
+test random_handoffs_preserve_bytes_and_progress ... ok
+test multiple_slow_owners_obey_cooldown_and_budget ... ok
+
+test result: ok. 17 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 4.83s
+
+     Running tests\transfer.rs (target\debug\deps\transfer-af12feee6b154875.exe)
+
+running 19 tests
+test locked_destination_survives ... ok
+test insufficient_space_fails_before_publication ... ok
+test review_ambiguous_metadata_fails_closed ... ok
+test cancel_in_flight_and_enforce_single_flight ... ok
+test head_redirect_and_metadata ... ok
+test cancel_before_headers ... ok
+test review_no_cross_resource_filename ... ok
+test range_fallback_and_ignored_range_do_not_duplicate ... ok
+test review_writer_leaves_blocking_capacity_for_resolver ... ok
+test no_clobber_bad_digest_and_missing_directory ... ok
+test review_serial_fallback_returns_surplus_slots ... ok
+test unknown_length_raw_encoding_and_empty ... ok
+test rejects_bad_http_without_publishing ... ok
+test review_initial_progress_does_not_block_tokio ... ok
+test stalled_tls_handshake_uses_connect_deadline ... ok
+test measured_progress_is_monotonic ... ok
+test destination_created_during_download_survives ... ok
+test timeouts_in_headers_and_body ... ok
+test https_trust_and_hostname_verification ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.31s
+
+     Running unittests src\lib.rs (target\debug\deps\http_transport-2c7e33054dfacf02.exe)
+
+running 6 tests
+test filename::tests::rejects_paths_devices_and_spoofing ... ok
+test filename::tests::names_follow_precedence ... ok
+test metrics::tests::ewma_is_smoothed ... ok
+test metrics::tests::ramp_cooldown_and_rollback ... ok
+test metrics::tests::plateau_at_ceiling_rolls_back ... ok
+test manager::tests::retry_after_and_failure_policy ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\shared_types-8f4323cc6cd3c1e2.exe)
+
+running 3 tests
+test tests::ranges_cannot_wrap ... ok
+test tests::distinguish_unknown_and_zero ... ok
+test tests::reject_invalid_network_limits ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\velocitydm-30bd63cad822c767.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests download_engine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests http_transport
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests shared_types
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+> cargo build --workspace --all-features --locked
+   Compiling velocitydm v0.1.0 (<repo>\apps\desktop\src-tauri)
+    Finished `dev` profile [unoptimized] target(s) in 4.09s
+> cargo build --release --locked -p download-engine --bins
+   Compiling windows-sys v0.61.2
+   Compiling mio v1.2.6
+   Compiling socket2 v0.6.7
+   Compiling nu-ansi-term v0.50.3
+   Compiling winapi-util v0.1.11
+   Compiling tracing-subscriber v0.3.24
+   Compiling tempfile v3.27.0
+   Compiling tokio v1.55.0
+   Compiling tokio-util v0.7.20
+   Compiling tokio-rustls v0.26.6
+   Compiling tower v0.5.3
+   Compiling tower-http v0.6.11
+   Compiling h2 v0.4.21
+   Compiling hyper v1.13.1
+   Compiling hyper-util v0.1.22
+   Compiling hyper-rustls v0.27.11
+   Compiling reqwest v0.12.28
+   Compiling http-transport v0.1.0 (<repo>\crates\http-transport)
+   Compiling download-engine v0.1.0 (<repo>\crates\download-engine)
+    Finished `release` profile [optimized] target(s) in 23.30s
+> pnpm.cmd format:check
+$ prettier --check apps tests package.json tsconfig.json eslint.config.js pnpm-workspace.yaml .github
+Checking formatting...
+All matched files use Prettier code style!
+> pnpm.cmd lint
+$ eslint apps tests
+> pnpm.cmd typecheck
+$ pnpm -r run typecheck && tsc -p tests
+Scope: 2 of 3 workspace projects
+apps/browser-extension typecheck$ tsc --noEmit
+apps/desktop typecheck$ tsc --noEmit
+apps/browser-extension typecheck: Done
+apps/desktop typecheck: Done
+> pnpm.cmd test
+$ node --experimental-strip-types --test tests/*.test.mts
+✔ storage analysis rejects incomplete, unverified and inconsistent measurements (281.059ms)
+✔ MV3 popup does not request interception or native access (1.8753ms)
+✔ accepts startup and strips unknown fields (0.9516ms)
+✔ invalid responses never show a connected engine (0.2695ms)
+✔ duration never wraps after a day (0.1129ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 366.7502
+> pnpm.cmd build
+$ pnpm -r run build
+Scope: 2 of 3 workspace projects
+apps/browser-extension build$ vite build
+apps/desktop build$ vite build
+apps/browser-extension build: vite v8.4.5 building client environment for production...
+apps/browser-extension build: transforming...
+apps/browser-extension build: ✓ 5 modules transformed.
+apps/browser-extension build: rendering chunks...
+apps/browser-extension build: computing gzip size...
+apps/browser-extension build: dist/index.html                 0.46 kB │ gzip: 0.29 kB
+apps/browser-extension build: dist/assets/index-xg5R3Gv6.css  0.19 kB │ gzip: 0.17 kB
+apps/browser-extension build: dist/assets/index-k7IN0NGT.js   0.75 kB │ gzip: 0.43 kB
+apps/browser-extension build: ✓ built in 73ms
+apps/browser-extension build: Done
+apps/desktop build: vite v8.4.5 building client environment for production...
+apps/desktop build: transforming...
+apps/desktop build: ✓ 1736 modules transformed.
+apps/desktop build: rendering chunks...
+apps/desktop build: computing gzip size...
+apps/desktop build: dist/index.html                   0.39 kB │ gzip:  0.26 kB
+apps/desktop build: dist/assets/index-f9DuLdtj.css   10.12 kB │ gzip:  3.08 kB
+apps/desktop build: dist/assets/index-BMdAkzlf.js   258.04 kB │ gzip: 80.37 kB
+apps/desktop build: ✓ built in 283ms
+apps/desktop build: Done
+> pnpm.cmd exec eslint benchmarks/*.mjs
+> pnpm.cmd exec prettier --check benchmarks/*.mjs
+Checking formatting...
+All matched files use Prettier code style!
+PASS Analyzer and formatter check-env.ps1
+PASS Analyzer and formatter environment.ps1
+PASS Analyzer and formatter setup-dev.ps1
+PASS Analyzer and formatter test-env.ps1
+PASS Analyzer and formatter disk.ps1
+PASS Analyzer and formatter measure-memory.ps1
+> cargo test --release --locked -p download-engine --lib transfer::store::tests -- --nocapture
+   Compiling download-engine v0.1.0 (<repo>\crates\download-engine)
+    Finished `release` profile [optimized] target(s) in 10.29s
+     Running unittests src\lib.rs (target\release\deps\download_engine-8f27d52d0edc18b6.exe)
+
+running 4 tests
+test transfer::store::tests::crash_child ... ignored, Only the kill_and_recover parent launches this process
+test transfer::store::tests::identical_collision_does_not_claim_an_unrelated_file ... ok
+
+running 1 test
+killed=download persisted=Running recovered=Paused bytes=4194304
+test transfer::store::tests::disk_full_preserves_previous_commit ... ok
+
+running 1 test
+killed=checkpoint persisted=Running recovered=Paused bytes=4194304
+
+running 1 test
+killed=intent persisted=Finalizing recovered=Completed bytes=12583043
+
+running 1 test
+killed=renamed persisted=Finalizing recovered=Completed bytes=12583043
+test transfer::store::tests::kill_and_recover ... ok
+
+test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 16 filtered out; finished in 0.64s
+
+> cargo test --release --locked -p download-engine --test persistence
+   Compiling download-engine v0.1.0 (<repo>\crates\download-engine)
+    Finished `release` profile [optimized] target(s) in 5.17s
+     Running tests\persistence.rs (target\release\deps\persistence-8fb3887b483b2dd7.exe)
+
+running 16 tests
+test migration_and_wal_reader_observe_only_committed_state ... ok
+test bad_expected_digest_cannot_mark_completed ... ok
+test dropped_network_resumes_from_durable_cursor ... ok
+test interrupted_publication_requires_consistent_durable_evidence ... ok
+test cancel_keeps_or_removes_managed_data ... ok
+test cli_starts_and_reopens_without_disclosing_signed_url ... ok
+test signed_url_renewal_keeps_only_validated_bytes ... ok
+test v1_upgrade_validates_and_resumes_existing_segments ... ok
+test replacement_during_transfer_cannot_be_published ... ok
+test first_stop_wins_and_unknown_jobs_leave_no_lock ... ok
+test invalid_probe_preserves_last_good_checkpoint ... ok
+test hard_link_cannot_redirect_partial_writes ... ok
+test replaced_partial_is_not_deleted_or_overwritten ... ok
+test changed_etag_modified_or_range_support_discards_old_bytes ... ok
+test resume_exact_suffixes_including_one_worker ... ok
+test missing_or_corrupt_partial_is_never_trusted ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.04s
+
+> cargo test --release --locked -p download-engine --test ranges large_real_file -- --ignored --exact --nocapture
+   Compiling download-engine v0.1.0 (<repo>\crates\download-engine)
+    Finished `release` profile [optimized] target(s) in 4.41s
+     Running tests\ranges.rs (target\release\deps\ranges-bccaf9454b36e2cc.exe)
+
+running 1 test
+verified bytes=4295032835 sha256=547375d0ca351dd6efab60bee7e7d1cbc670e978914fd0e439912f0e3915b40e
+test large_real_file ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 18.96s
+
+> cargo test --release --locked -p download-engine --test connections compare_connections -- --ignored --exact --nocapture
+   Compiling download-engine v0.1.0 (<repo>\crates\download-engine)
+    Finished `release` profile [optimized] target(s) in 4.60s
+     Running tests\connections.rs (target\release\deps\connections-287c3a6a451bea3a.exe)
+
+running 1 test
+{"accepted_peak":8,"bytes":8388608,"down":0,"header_ms":0.7340910565888004,"idle_profile":false,"limit":8,"ms":319.2858,"observations":10,"peak":8,"profile":"open","rejected":0,"requests":10,"retries":0,"reuse":2,"round":0,"tcp":8,"ttfb_ms":16.087899999999998,"up":0,"variant":"fixed","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":0,"header_ms":1.4383298928640003,"idle_profile":false,"limit":4,"ms":824.7866,"observations":10,"peak":3,"profile":"open","rejected":0,"requests":10,"retries":0,"reuse":7,"round":0,"tcp":3,"ttfb_ms":12.728299999999999,"up":2,"variant":"adaptive","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":0,"header_ms":0.25393704924160015,"idle_profile":false,"limit":4,"ms":844.5439,"observations":10,"peak":3,"profile":"open","rejected":0,"requests":10,"retries":0,"reuse":7,"round":1,"tcp":3,"ttfb_ms":5.5578,"up":2,"variant":"adaptive","verified":true}
+{"accepted_peak":8,"bytes":8388608,"down":0,"header_ms":0.8215781042688002,"idle_profile":false,"limit":8,"ms":285.9927,"observations":10,"peak":8,"profile":"open","rejected":0,"requests":10,"retries":0,"reuse":2,"round":1,"tcp":8,"ttfb_ms":8.2433,"up":0,"variant":"fixed","verified":true}
+{"accepted_peak":8,"bytes":8388608,"down":0,"header_ms":0.6955398217216002,"idle_profile":false,"limit":8,"ms":287.4249,"observations":10,"peak":8,"profile":"open","rejected":0,"requests":10,"retries":0,"reuse":2,"round":2,"tcp":8,"ttfb_ms":7.1854,"up":0,"variant":"fixed","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":0,"header_ms":0.2699517004800001,"idle_profile":false,"limit":4,"ms":804.3239,"observations":10,"peak":3,"profile":"open","rejected":0,"requests":10,"retries":0,"reuse":7,"round":2,"tcp":3,"ttfb_ms":20.0851,"up":2,"variant":"adaptive","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":0,"header_ms":0.21221355545600007,"idle_profile":false,"limit":4,"ms":800.1418,"observations":10,"peak":3,"profile":"open","rejected":0,"requests":10,"retries":0,"reuse":7,"round":3,"tcp":3,"ttfb_ms":17.0514,"up":2,"variant":"adaptive","verified":true}
+{"accepted_peak":8,"bytes":8388608,"down":0,"header_ms":0.7418443171840002,"idle_profile":false,"limit":8,"ms":281.812,"observations":10,"peak":8,"profile":"open","rejected":0,"requests":10,"retries":0,"reuse":2,"round":3,"tcp":8,"ttfb_ms":16.2337,"up":0,"variant":"fixed","verified":true}
+{"accepted_peak":8,"bytes":8388608,"down":0,"header_ms":0.9431979326976003,"idle_profile":false,"limit":8,"ms":284.9092,"observations":10,"peak":8,"profile":"open","rejected":0,"requests":10,"retries":0,"reuse":2,"round":4,"tcp":8,"ttfb_ms":16.273200000000003,"up":0,"variant":"fixed","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":0,"header_ms":0.2463483807744001,"idle_profile":false,"limit":4,"ms":811.1023,"observations":10,"peak":3,"profile":"open","rejected":0,"requests":10,"retries":0,"reuse":7,"round":4,"tcp":3,"ttfb_ms":13.9121,"up":2,"variant":"adaptive","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":0,"header_ms":0.20650092272640005,"idle_profile":false,"limit":4,"ms":786.4127,"observations":10,"peak":3,"profile":"open","rejected":0,"requests":10,"retries":0,"reuse":7,"round":5,"tcp":3,"ttfb_ms":18.5473,"up":2,"variant":"adaptive","verified":true}
+{"accepted_peak":8,"bytes":8388608,"down":0,"header_ms":0.6558689400320001,"idle_profile":false,"limit":8,"ms":280.6807,"observations":10,"peak":8,"profile":"open","rejected":0,"requests":10,"retries":0,"reuse":2,"round":5,"tcp":8,"ttfb_ms":17.0345,"up":0,"variant":"fixed","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":3,"header_ms":0.3063805013616723,"idle_profile":false,"limit":1,"ms":2347.8858,"observations":15,"peak":8,"profile":"limited","rejected":5,"requests":15,"retries":5,"reuse":7,"round":0,"tcp":8,"ttfb_ms":17.8718,"up":0,"variant":"fixed","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":0,"header_ms":0.2381855003648001,"idle_profile":false,"limit":4,"ms":807.1708,"observations":10,"peak":3,"profile":"limited","rejected":0,"requests":10,"retries":0,"reuse":7,"round":0,"tcp":3,"ttfb_ms":7.991699999999999,"up":2,"variant":"adaptive","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":0,"header_ms":0.23758903567360007,"idle_profile":false,"limit":4,"ms":791.4639999999999,"observations":10,"peak":3,"profile":"limited","rejected":0,"requests":10,"retries":0,"reuse":7,"round":1,"tcp":3,"ttfb_ms":16.938200000000002,"up":2,"variant":"adaptive","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":3,"header_ms":0.3493494153387706,"idle_profile":false,"limit":1,"ms":2335.5218,"observations":15,"peak":8,"profile":"limited","rejected":5,"requests":15,"retries":5,"reuse":7,"round":1,"tcp":8,"ttfb_ms":19.4085,"up":0,"variant":"fixed","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":3,"header_ms":0.28393156523936985,"idle_profile":false,"limit":1,"ms":2309.4978,"observations":15,"peak":8,"profile":"limited","rejected":5,"requests":15,"retries":5,"reuse":7,"round":2,"tcp":8,"ttfb_ms":8.226799999999999,"up":0,"variant":"fixed","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":0,"header_ms":0.22527038238720004,"idle_profile":false,"limit":4,"ms":782.9649,"observations":10,"peak":3,"profile":"limited","rejected":0,"requests":10,"retries":0,"reuse":7,"round":2,"tcp":3,"ttfb_ms":20.3135,"up":2,"variant":"adaptive","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":0,"header_ms":0.23380491407360005,"idle_profile":false,"limit":4,"ms":784.9984,"observations":10,"peak":3,"profile":"limited","rejected":0,"requests":10,"retries":0,"reuse":7,"round":3,"tcp":3,"ttfb_ms":18.865,"up":2,"variant":"adaptive","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":3,"header_ms":0.29674454786770543,"idle_profile":false,"limit":1,"ms":2331.8602,"observations":15,"peak":8,"profile":"limited","rejected":5,"requests":15,"retries":5,"reuse":7,"round":3,"tcp":8,"ttfb_ms":15.4845,"up":0,"variant":"fixed","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":3,"header_ms":0.2933103310121043,"idle_profile":false,"limit":1,"ms":2339.9763,"observations":15,"peak":8,"profile":"limited","rejected":5,"requests":15,"retries":5,"reuse":7,"round":4,"tcp":8,"ttfb_ms":19.965400000000002,"up":0,"variant":"fixed","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":0,"header_ms":0.23221124956160008,"idle_profile":false,"limit":4,"ms":786.8008,"observations":10,"peak":3,"profile":"limited","rejected":0,"requests":10,"retries":0,"reuse":7,"round":4,"tcp":3,"ttfb_ms":19.9447,"up":2,"variant":"adaptive","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":0,"header_ms":1.2377092677632002,"idle_profile":false,"limit":4,"ms":799.3004,"observations":10,"peak":3,"profile":"limited","rejected":0,"requests":10,"retries":0,"reuse":7,"round":5,"tcp":3,"ttfb_ms":16.2345,"up":2,"variant":"adaptive","verified":true}
+{"accepted_peak":3,"bytes":8388608,"down":3,"header_ms":0.2919892344692573,"idle_profile":false,"limit":1,"ms":2334.2039,"observations":15,"peak":8,"profile":"limited","rejected":5,"requests":15,"retries":5,"reuse":7,"round":5,"tcp":8,"ttfb_ms":17.281299999999998,"up":0,"variant":"fixed","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":24.91602,"idle_profile":true,"limit":1,"ms":35.5736,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":1,"round":0,"tcp":2,"ttfb_ms":0.2816,"up":0,"variant":"expire","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":0.11442000000000001,"idle_profile":true,"limit":1,"ms":6.0847,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":2,"round":0,"tcp":1,"ttfb_ms":0.15339999999999998,"up":0,"variant":"reuse","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":0.1063,"idle_profile":true,"limit":1,"ms":4.8556,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":2,"round":0,"tcp":1,"ttfb_ms":0.1252,"up":0,"variant":"no_probes","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":0.10848000000000001,"idle_profile":true,"limit":1,"ms":4.5085999999999995,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":2,"round":1,"tcp":1,"ttfb_ms":0.116,"up":0,"variant":"no_probes","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":0.12216,"idle_profile":true,"limit":1,"ms":4.728000000000001,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":2,"round":1,"tcp":1,"ttfb_ms":0.1425,"up":0,"variant":"reuse","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":25.056079999999998,"idle_profile":true,"limit":1,"ms":35.8181,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":1,"round":1,"tcp":2,"ttfb_ms":0.1401,"up":0,"variant":"expire","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":26.19744,"idle_profile":true,"limit":1,"ms":39.5468,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":1,"round":2,"tcp":2,"ttfb_ms":0.17149999999999999,"up":0,"variant":"expire","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":0.11710000000000001,"idle_profile":true,"limit":1,"ms":5.666799999999999,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":2,"round":2,"tcp":1,"ttfb_ms":0.1459,"up":0,"variant":"reuse","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":0.10550000000000001,"idle_profile":true,"limit":1,"ms":7.1537,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":2,"round":2,"tcp":1,"ttfb_ms":0.1224,"up":0,"variant":"no_probes","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":0.13102000000000003,"idle_profile":true,"limit":1,"ms":5.9503,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":2,"round":3,"tcp":1,"ttfb_ms":0.1503,"up":0,"variant":"no_probes","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":0.18490000000000004,"idle_profile":true,"limit":1,"ms":6.3252,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":2,"round":3,"tcp":1,"ttfb_ms":0.1641,"up":0,"variant":"reuse","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":24.451800000000002,"idle_profile":true,"limit":1,"ms":36.4027,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":1,"round":3,"tcp":2,"ttfb_ms":0.1617,"up":0,"variant":"expire","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":23.86342,"idle_profile":true,"limit":1,"ms":35.4725,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":1,"round":4,"tcp":2,"ttfb_ms":0.1858,"up":0,"variant":"expire","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":0.11918000000000001,"idle_profile":true,"limit":1,"ms":6.384,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":2,"round":4,"tcp":1,"ttfb_ms":0.1531,"up":0,"variant":"reuse","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":0.11668,"idle_profile":true,"limit":1,"ms":5.7891,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":2,"round":4,"tcp":1,"ttfb_ms":0.1484,"up":0,"variant":"no_probes","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":0.10606,"idle_profile":true,"limit":1,"ms":5.5987,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":2,"round":5,"tcp":1,"ttfb_ms":0.15430000000000002,"up":0,"variant":"no_probes","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":0.10836,"idle_profile":true,"limit":1,"ms":9.0106,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":2,"round":5,"tcp":1,"ttfb_ms":0.1436,"up":0,"variant":"reuse","verified":true}
+{"accepted_peak":1,"bytes":16384,"down":0,"header_ms":26.467920000000007,"idle_profile":true,"limit":1,"ms":38.0238,"observations":2,"peak":1,"profile":"pool","rejected":0,"requests":4,"retries":0,"reuse":1,"round":5,"tcp":2,"ttfb_ms":0.2215,"up":0,"variant":"expire","verified":true}
+test compare_connections ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 28.61s
+
+
+> pnpm.cmd smoke:desktop
+$ node --experimental-strip-types tests/desktop.smoke.mts
+PASS: WebView2 rendered two Rust responses [{"message":"engine status requested","uptime_ms":615,"version":"0.1.0"},{"message":"engine status requested","uptime_ms":1964,"version":"0.1.0"}]
+Desktop exit 0
+> ./scripts/test-env.ps1
+PASS: 8 unit cases
+PASS: inventory, readiness exit code and default audit
+PASS: Node execution, Rust formatting, type check, lint and native binary smoke test
+
+Original Phase 07 CLI creates an empty v1 store. Review CLI opens and upgrades it twice. Legacy CLI must reject v2.
+outputs/velocitydm-jobs.exe --db <temporary> list
+[]
+exit 0
+target/release/velocitydm-jobs.exe --db <temporary> list
+[]
+exit 0
+target/release/velocitydm-jobs.exe --db <temporary> list
+[]
+exit 0
+outputs/velocitydm-jobs.exe --db <temporary> list
+storage failure during unsupported schema
+exit 1
+
+> cargo audit --db work/review-rustsec --no-fetch --json (summary)
+bc59f0e1a3b483937cc168f612e1fee83e0216ec 2026-12-24
+Dependencies 519, vulnerabilities 0
+RUSTSEC-2026-0543 chrono 0.4.46 unmaintained
+RUSTSEC-2024-0370 proc-macro-error 1.0.4 unmaintained
+RUSTSEC-2024-0429 glib 0.18.5 unsound
+> cargo tree --workspace --locked --all-features --target x86_64-pc-windows-msvc
+chrono, proc-macro-error or glib matches = 0
+SHA-256
+5D7758AF2B216398BBEC80C276E2C571B0218FFD86884FAFB7C46A9D752EA8FB  outputs/velocitydm-jobs.exe
+6903B85D10DB9CCE0B1D2A25A30EEBD6348F8B1389F9A32CDD9529D608E16C2C  target/release/velocitydm-jobs.exe
+A566595174409C0BA309E6987FD6475B95CFFFC070FF8C9B3A399D4D367B8A54  target/release/velocitydm-cli.exe
+D75B40F62C4598DEBF5816CCD27EAF665AFF0E16191B17C9FF451329F38533AA  Cargo.lock
+EB755D82F2DCE5967E42E431C3FBD533CAF04914E24003B54C3351A7A4D0E6B0  Cargo.toml
+43782AA4ED5A05FACA98E0B1B9EF2319DB0E63EC8FDC5675CAFC97E5A9CF2440  crates/download-engine/Cargo.toml
+8A5F208614EA39FEC9C8079B048137BB57D1D75E30E9130D8FF1584040CDC4FD  crates/download-engine/src/bin/velocitydm-cli.rs
+2645553419746C97E5D2F72748796BC4161BD27FF41227775808C536338027C8  crates/download-engine/src/bin/velocitydm-jobs.rs
+B24616AD1902052E26528EAA0EB547502C0D0E2A2F293DA0ADA4727516CAB831  crates/download-engine/src/disk_bench.rs
+3CB2E220E27D720BD16BB7BD3BD2AF166172DEF19F778149CFA08CCB94F530BC  crates/download-engine/src/lib.rs
+BC34E469D0CE9681092ACC7124F913D4657873598139674A638ED1FEDBAC821C  crates/download-engine/src/transfer.rs
+62290F4CE750F0EA3289DFD168AC10BB7DD9D0C6F16A7EC327D5F2767C220EE6  crates/download-engine/src/transfer/io.rs
+FCF93DE0CF4EB4B834F8FE89C5D0FD93AEC66B7AD4ADA3527FF5A5176C30D556  crates/download-engine/src/transfer/schema.sql
+AA8A0A4CBC925ADE6AF152C6697D12C953BE3F61978DDBBDDC361220D6D06F60  crates/download-engine/src/transfer/segments.rs
+81FE83D285942DB5468854539B3DC8421FF98C5F63B48BF1DCCFAAF588046D3D  crates/download-engine/src/transfer/segments/scheduler.rs
+0E166006E749E6C3EB8313078C91A5B0BFCF6E3CDD97E949E54A3FD4689EDCE5  crates/download-engine/src/transfer/segments/scheduler/properties.rs
+77E7CD45D46ED6B561CEAE706EE251F13C75C68873DC65DE19F5F3D965B4516A  crates/download-engine/src/transfer/store.rs
+7851155441D694B873DA8282DE553530BE4AF91C1FA8BC7D6D8DEB9F3617BCAE  crates/download-engine/src/transfer/store/tests.rs
+0F7207D65284E0C3B05D7A58F1B0DB7EF85CA55575794C1A249D87E3155053DB  crates/download-engine/tests/connections.rs
+143A6F3BA3F669079BCB87F37A727FDEE6D8D202DE76E329B2CDE971585A0BB3  crates/download-engine/tests/lifecycle.rs
+E3C668F37A5AAF5F2D4FE5B6ADD8B1AF88F85392D013C42FEEB584DEDBB6D071  crates/download-engine/tests/persistence.rs
+4CB38BBCD4D43F24052AA41080952C4B5395EFB7E8BAE12A4860B9BF6D52D2B4  crates/download-engine/tests/ranges.rs
+C398062EDE5668DA26272ECA8A8CA5D72F9DD520B5A99133DF430413A3A895A1  crates/download-engine/tests/ranges/origin.rs
+4FB8ADC61B953FDFAFB59C02FD39A6E0536B87479D48227B8C064F376DD47431  crates/download-engine/tests/support/mod.rs
+73ED6E61367C82E2913DDD255FDD2D830CEAB109B6F00A9C8AFD2D6F99863D6C  crates/download-engine/tests/transfer.rs
+C115FEFCA68BB00F0E56FA8F3298EE17A52B2AA340E73C41BACABD31949E9AD9  crates/http-transport/Cargo.toml
+73118D70AF72A283BCBA68D91901C0751DEF1A817EF2B6FCA943AAEDB8925B6D  crates/http-transport/src/filename.rs
+A7E6BEDFB81A23F3F08006E7D8B38C8F5AB9E785BD6DC00560B2FFEFCD877760  crates/http-transport/src/lib.rs
+83DFF7865C617475FC7FC871DC9D7AB607EE2D4309CAD7C8B3DC7291E0E724B3  crates/http-transport/src/manager.rs
+11EB425AF4FE3CC878778334EFAA0973B6CED015BFDFD652A5A84D4EC1175250  crates/http-transport/src/metrics.rs
+FE13CDBFDC944CC1DD9D495F9FFE94704F1F20241A289D82FFA605256E675F3D  crates/http-transport/src/ranges.rs
+C3256A2B62424F280F52EAA4B4F55226D4E02B5980F89872A36232270F3A2729  crates/shared-types/Cargo.toml
+AE98388846B0E0508483B089BD75D136E9ED1213C8C177AB8C3D8A8B4CC84BED  crates/shared-types/src/lib.rs

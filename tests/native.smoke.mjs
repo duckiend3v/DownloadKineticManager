@@ -1,0 +1,295 @@
+/* global process, Buffer, chrome, URL, console */
+import { DatabaseSync } from 'node:sqlite';
+import { chromium } from 'playwright-core';
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, writeFile, cp, rm, mkdir } from 'node:fs/promises';
+
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { once } from 'node:events';
+import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const dir = await mkdtemp(join(tmpdir(), 'dkm-live-'));
+const bin = join(dir, 'bin'),
+  ext = join(dir, 'ext'),
+  downloads = join(dir, 'downloads');
+const register = (...args) =>
+  execFileSync('pwsh', ['-NoProfile', '-File', 'scripts/native-host.ps1', ...args], { env });
+await mkdir(bin);
+for (const file of ['dkm.exe', 'dkm-native.exe'])
+  await cp(resolve('target/debug', file), join(bin, file));
+await cp('apps/browser-extension/dist', ext, { recursive: true });
+const workerPath = join(ext, 'worker.js');
+const source = await readFile(workerPath, 'utf8');
+assert.ok(source.includes('app.dkm.desktop'));
+await writeFile(workerPath, source.replaceAll('app.dkm.desktop', 'app.dkm.desktop.isolated'));
+const mf = join(ext, 'manifest.json');
+await writeFile(
+  mf,
+  JSON.stringify({
+    ...JSON.parse(await readFile(mf, 'utf8')),
+    host_permissions: ['http://127.0.0.1/*'],
+  }),
+);
+const bytes = Buffer.alloc(524288, 37);
+const hash = (b) => createHash('sha256').update(b).digest('hex');
+let stripTag = false;
+const server = createServer(async (req, res) => {
+  if (req.url === '/timeout.zip') return;
+  if (req.url === '/') {
+    res.setHeader('Content-Type', 'text/html');
+    res.end(
+      '<a href="/capture.zip">Download</a><form method="post" action="/post.zip"><button>POST</button></form>',
+    );
+    return;
+  }
+  if (req.url === '/missing.zip') {
+    res.writeHead(404).end();
+    return;
+  }
+  res.writeHead(200, {
+    'Content-Length': bytes.length,
+    'Content-Type': req.url.endsWith('.mp4') ? 'video/mp4' : 'application/zip',
+    'Content-Disposition': 'attachment; filename="item.zip"',
+    ...(stripTag && req.url === '/pinned.zip' && req.method === 'GET' ? {} : { ETag: '"stable"' }),
+  });
+  if (req.method !== 'HEAD') {
+    res.write(bytes.subarray(0, 1024));
+    await sleep(1400);
+    res.end(bytes.subarray(1024));
+  } else res.end();
+});
+server.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const url = 'http://127.0.0.1:' + server.address().port;
+const env = {
+  ...process.env,
+  DKM_DATA_DIR: join(dir, 'data'),
+  DKM_DOWNLOAD_DIR: downloads,
+  WEBVIEW2_USER_DATA_FOLDER: join(dir, 'webview'),
+};
+const exe = process.env.DKM_BROWSER;
+const google = exe.includes('Google');
+let ctx,
+  registered = false;
+const stop = () =>
+  execFileSync(
+    'pwsh',
+    [
+      '-NoProfile',
+      '-Command',
+      'Get-Process dkm -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:DKM_TEST_EXE } | Stop-Process -Force\nexit 0',
+    ],
+    { env: { ...env, DKM_TEST_EXE: join(bin, 'dkm.exe') } },
+  );
+async function verify(name) {
+  for (let i = 0; ; i++) {
+    try {
+      assert.equal(hash(await readFile(join(downloads, name))), hash(bytes));
+      break;
+    } catch (e) {
+      if (i >= 160 || !['ENOENT', 'EBUSY'].includes(e.code)) throw e;
+      await sleep(100);
+    }
+  }
+  console.log('SHA256 OK', name, hash(bytes));
+}
+try {
+  ctx = await chromium.launchPersistentContext(join(dir, 'profile'), {
+    env,
+    executablePath: exe,
+    headless: true,
+    acceptDownloads: true,
+    ignoreDefaultArgs: ['--disable-extensions'],
+    args: google
+      ? ['--enable-unsafe-extension-debugging', '--no-first-run']
+      : ['--disable-extensions-except=' + ext, '--load-extension=' + ext, '--no-first-run'],
+  });
+  ctx.setDefaultTimeout(10000);
+  if (google) {
+    const c = await ctx.browser().newBrowserCDPSession();
+    await c.send('Extensions.loadUnpacked', { path: ext });
+    await c.detach();
+  }
+  const worker =
+    ctx.serviceWorkers().find((w) => w.url().endsWith('/worker.js')) ??
+    (await ctx.waitForEvent('serviceworker', { predicate: (w) => w.url().endsWith('/worker.js') }));
+  const id = new URL(worker.url()).host;
+  console.log(ctx.browser().version(), id);
+  register('-ExtensionId', id, '-BinDir', bin);
+  registered = true;
+  const bad = execFileSync(
+    join(bin, 'dkm-native.exe'),
+    ['chrome-extension://' + 'a'.repeat(32) + '/'],
+    { env, input: Buffer.from([2, 0, 0, 0, 123, 125]) },
+  );
+  assert.equal(bad.readUInt32LE(), bad.length - 4);
+  assert.equal(JSON.parse(bad.subarray(4)).code, 'origin');
+  const popup = await ctx.newPage();
+  await popup.goto('chrome-extension://' + id + '/index.html');
+  const send = (op, args = {}, id = randomUUID()) =>
+    popup.evaluate(
+      async (msg) => chrome.runtime.sendNativeMessage('app.dkm.desktop.isolated', msg),
+      {
+        v: 1,
+        id,
+        op,
+        ...args,
+      },
+    );
+  await popup.getByText('Desktop connected', { exact: true }).waitFor();
+  await sleep(400);
+  assert.equal((await send('handshake')).status, 'accepted');
+  await popup.locator('#url').fill(url + '/manual.zip');
+  await popup.locator('#manual button').click();
+  await popup.locator('#send').click();
+  await popup.getByText(/Accepted by DKM/).waitFor();
+  await verify('manual.zip');
+  const tray = execFileSync(
+    'pwsh',
+    [
+      '-NoProfile',
+      '-Command',
+      `
+$exe = $env:DKM_TEST_EXE
+$first = Get-Process dkm | Where-Object { $_.Path -eq $exe }
+Add-Type -Name Visibility -Namespace Test -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr hwnd);'
+$handle = $first.MainWindowHandle
+if (!$first.CloseMainWindow()) { throw 'Window not found' }
+Start-Sleep -Milliseconds 550
+$first.Refresh()
+if ($first.HasExited -or [Test.Visibility]::IsWindowVisible($handle)) { throw "Tray failed $($first.HasExited) $($first.MainWindowHandle) $($first.MainWindowTitle)" }
+$second = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden
+if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second instance' }
+'PASS tray and single instance'
+`,
+    ],
+    { env: { ...env, DKM_TEST_EXE: join(bin, 'dkm.exe') } },
+  );
+  console.log(tray.toString());
+  await popup.locator('summary').click();
+  await popup.locator('#auto').click();
+  await sleep(400);
+  const page = await ctx.newPage();
+  await page.goto(url);
+  async function download(selector) {
+    const [d] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator(selector).click({ noWaitAfter: true }),
+    ]);
+    return d;
+  }
+  const d = await download('a');
+  console.log('capture', await d.failure());
+  assert.ok(await d.failure());
+  await verify('capture.zip');
+  const post = await download('button');
+  assert.equal(await post.failure(), null);
+  assert.equal(hash(await readFile(await post.path())), hash(bytes));
+  const transaction = randomUUID();
+  const args = { url: url + '/once.zip' };
+  const [first, duplicate] = await Promise.all([
+    send('addDownload', args, transaction),
+    send('addDownload', args, transaction),
+  ]);
+  assert.deepEqual(duplicate, first);
+  assert.equal(first.status, 'accepted');
+  assert.deepEqual(await send('addDownload', args, transaction), first);
+  await verify('once.zip');
+  assert.equal(
+    (await send('addDownload', { url: url + '/other.zip' }, transaction)).code,
+    'conflict',
+  );
+  assert.equal((await send('prepare', { url: url + '/timeout.zip' })).code, 'timeout');
+  assert.equal((await send('ping')).status, 'online');
+  const pin = randomUUID();
+  const pinned = { url: url + '/pinned.zip', expectedBytes: bytes.length, etag: '"stable"' };
+  const ready = await send('prepare', pinned, pin);
+  assert.equal(ready.status, 'ready');
+  stripTag = true;
+  assert.equal((await send('prepare', pinned, pin)).code, 'changed');
+  assert.equal((await send('commit', { reservation: ready.reservation }, pin)).status, 'accepted');
+  for (let i = 0; i < 50; i++) {
+    if ((await send('getDownloadStatus', {}, pin)).download.state === 'Failed') break;
+    await sleep(100);
+  }
+  assert.equal((await send('getDownloadStatus', {}, pin)).download.state, 'Failed');
+  assert.equal(existsSync(join(downloads, 'pinned.zip')), false);
+  const released = randomUUID();
+  const token = await send('prepare', { url: url + '/discard.zip' }, released);
+  assert.equal(
+    (await send('release', { reservation: token.reservation }, released)).status,
+    'accepted',
+  );
+  assert.equal(
+    (await send('commit', { reservation: token.reservation }, released)).code,
+    'missing',
+  );
+  const mixed = await send('addBatchDownloads', {
+    urls: [url + '/mixed.zip', url + '/missing.zip'],
+  });
+  assert.equal(mixed.status, 'partial');
+  assert.equal(mixed.results[1].error, 'representation');
+  await verify('mixed.zip');
+  console.log('PASS stale prepare, missing GET validator, release, partial batch');
+  const pending = randomUUID();
+  const prepared = await send('prepare', { url: url + '/retry.zip' }, pending);
+  assert.equal(prepared.status, 'ready');
+  assert.equal((await send('commit', { reservation: randomUUID() }, pending)).code, 'token');
+  assert.equal((await send('getDownloadStatus', {}, pending)).download.state, 'Reserved');
+  assert.equal(
+    (
+      await send('prepare', {
+        url: url + '/changed.zip',
+        expectedBytes: bytes.length,
+        etag: '"changed"',
+      })
+    ).code,
+    'changed',
+  );
+  assert.equal((await send('prepare', { url: url + '/login?key=secret' })).code, 'url');
+  assert.equal((await send('getDownloadStatus', {}, transaction)).download.state, 'Completed');
+  assert.equal((await send('addDownload', { ...args, headers: {} })).code, 'schema');
+  assert.equal((await send('captureMedia', { url: url + '/video.mp4' })).status, 'accepted');
+  assert.equal(
+    (await send('addBatchDownloads', { urls: [url + '/a.zip', url + '/b.zip'] })).results.length,
+    2,
+  );
+  for (const name of ['video.mp4', 'a.zip', 'b.zip']) await verify(name);
+  stop();
+  await sleep(500);
+  assert.deepEqual(await send('addDownload', args, transaction), first);
+  const retry = () => send('commit', { reservation: prepared.reservation }, pending);
+  assert.equal((await retry()).status, 'accepted');
+  assert.equal((await retry()).status, 'accepted');
+  await verify('retry.zip');
+  const db = new DatabaseSync(join(env.DKM_DATA_DIR, 'dkm.sqlite'), { readOnly: true });
+  try {
+    for (const name of ['once.zip', 'retry.zip', 'capture.zip']) {
+      const record = db
+        .prepare('SELECT count(*) AS n FROM tasks WHERE source=?')
+        .get(url + '/' + name);
+      assert.equal(record.n, 1);
+    }
+    assert.equal(
+      db.prepare('SELECT count(*) AS n FROM tasks WHERE source=?').get(url + '/discard.zip').n,
+      0,
+    );
+  } finally {
+    db.close();
+  }
+  console.log(
+    'PASS cold launch, browser capture, POST fallback, manual, batch, media, durable replay',
+  );
+} finally {
+  stop();
+  if (registered) register('-Unregister');
+  await ctx?.close();
+  server.closeAllConnections();
+  server.close();
+  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+}

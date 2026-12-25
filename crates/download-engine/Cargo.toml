@@ -1,0 +1,39 @@
+[package]
+name = "download-engine"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+http-transport = { path = "../http-transport" }
+tokio = { workspace = true, features = ["signal","fs"] }
+tokio-util.workspace = true
+tempfile = "3"
+sha2 = "0.10"
+clap = { version = "4", features = ["derive"] }
+tracing-subscriber = { version = "0.3", features = ["json"] }
+url = "2"
+shared-types.workspace = true
+tracing.workspace = true
+serde.workspace = true
+fs2 = "0.4"
+rusqlite = { version = "0.44.0", features = ["bundled","fallible_uint"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1"
+
+[dev-dependencies]
+h2 = "0.4"
+http = "1"
+rcgen = "0.13"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio = { workspace = true, features = ["net"] }
+proptest = { version = "1", default-features = false, features = ["std"] }
