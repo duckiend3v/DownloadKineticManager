@@ -12,6 +12,16 @@ import {
 } from './policy.ts';
 import { connectedToDesktop, host, settle, transfer, type Ticket, type Result } from './handoff.ts';
 import { safeLabel } from './policy.ts';
+import {
+  catalog,
+  classify,
+  mediaUrl,
+  options,
+  ordered,
+  reasons,
+  rememberMedia,
+  type Candidate,
+} from './media.ts';
 
 const { local, session } = chrome.storage;
 const config = async () => settings((await local.get('settings')).settings);
@@ -287,6 +297,7 @@ async function initialize() {
   await local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   await chrome.alarms.create('cleanup', { periodInMinutes: 1 });
   await menus();
+  await mediaScripts();
 }
 chrome.runtime.onInstalled.addListener(() => event(initialize));
 chrome.runtime.onStartup.addListener(() => event(initialize));
@@ -313,6 +324,7 @@ async function dispatch(m: Record<string, unknown>) {
       await session.remove(['headers', 'seen', 'review']);
       await setStatus('idle');
       await menus();
+      await mediaScripts();
       return true;
     }
     case 'status': {
@@ -362,6 +374,12 @@ async function dispatch(m: Record<string, unknown>) {
       if (!url) return 'filtered';
       return submit(url, undefined, m.op === 'browser');
     }
+    case 'media': {
+      // Called from the popup only after chrome.permissions.request succeeded.
+      await local.set({ settings: { ...s, media: m.value === true } });
+      await mediaScripts();
+      return true;
+    }
     case 'retry': {
       const t = (await tickets()).find((row) => row.id === m.id);
       if (!s.enabled || !t) return 'filtered';
@@ -371,6 +389,22 @@ async function dispatch(m: Record<string, unknown>) {
   throw Error('invalid command');
 }
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  const tab = sender.tab?.id;
+  if (
+    sender.id === chrome.runtime.id &&
+    tab !== undefined &&
+    sender.frameId === 0 &&
+    !sender.tab?.incognito &&
+    message &&
+    typeof message.op === 'string' &&
+    message.op.startsWith('media')
+  ) {
+    void serialMedia(() => page(tab, message)).then(
+      (value) => reply({ value }),
+      (e: Error) => reply({ error: reasons[e.message] ?? 'Request failed.' }),
+    );
+    return true;
+  }
   if (
     sender.id !== chrome.runtime.id ||
     sender.url?.split('#')[0] !== chrome.runtime.getURL('index.html') ||
@@ -384,3 +418,156 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   );
   return true;
 });
+
+// ---- Media detection (opt-in, needs access to all sites) ----
+const allSites = ['http://*/*', 'https://*/*'];
+const everywhere = () => chrome.permissions.contains({ origins: allSites });
+async function mediaOn() {
+  const s = await config();
+  return s.enabled && s.media && (await everywhere());
+}
+async function mediaScripts() {
+  const on = await mediaOn();
+  const present = (await chrome.scripting.getRegisteredContentScripts({ ids: ['dkm-media'] }))
+    .length;
+  if (on && !present)
+    await chrome.scripting.registerContentScripts([
+      {
+        id: 'dkm-media',
+        js: ['content.js'],
+        matches: allSites,
+        runAt: 'document_idle',
+        persistAcrossSessions: true,
+      },
+    ]);
+  if (!on) {
+    if (present) await chrome.scripting.unregisterContentScripts({ ids: ['dkm-media'] });
+    await session.remove('media');
+  }
+}
+chrome.permissions.onRemoved.addListener(() => event(mediaScripts));
+type MediaTabs = Record<string, Candidate[]>;
+const tabsMedia = async () => ((await session.get('media')).media ?? {}) as MediaTabs;
+// Media updates use their own queue so a slow inspect never blocks capture.
+let mediaQueue = Promise.resolve(),
+  mediaDepth = 0;
+function serialMedia<T>(action: () => Promise<T>) {
+  if (mediaDepth >= 16) return Promise.reject(Error('busy'));
+  mediaDepth++;
+  const next = mediaQueue.then(action);
+  mediaQueue = next
+    .then(
+      () => {},
+      () => {},
+    )
+    .finally(() => {
+      mediaDepth--;
+    });
+  return next;
+}
+chrome.webRequest.onHeadersReceived.addListener(
+  (d): undefined => {
+    if (d.tabId < 0 || d.method !== 'GET') return;
+    const url = mediaUrl(d.url);
+    const type = (d.responseHeaders ?? []).find((h) => h.name.toLowerCase() === 'content-type');
+    const kind = url && classify(url, type?.value ?? '', d.statusCode);
+    if (!url || !kind) return;
+    // Only the URL, its kind and the time are kept, per tab, in session storage.
+    void serialMedia(async () => {
+      if (!(await mediaOn()) || !allowed(new URL(url), await config())) return;
+      const all = await tabsMedia();
+      all[d.tabId] = rememberMedia(all[d.tabId] ?? [], { url, kind, time: Date.now() }, Date.now());
+      await session.set({ media: all });
+    }).catch(() => {});
+  },
+  { urls: allSites, types: ['media', 'xmlhttprequest', 'other'] },
+  ['responseHeaders'],
+);
+const forget = (tabId: number) =>
+  void serialMedia(async () => {
+    const all = await tabsMedia();
+    if (all[tabId]) {
+      delete all[tabId];
+      await session.set({ media: all });
+    }
+  }).catch(() => {});
+chrome.tabs.onRemoved.addListener(forget);
+chrome.tabs.onUpdated.addListener((id, change) => {
+  if (change.url) forget(id);
+});
+const label = (c: Candidate) =>
+  ({ hls: 'HLS stream', dash: 'DASH stream', direct: 'Media file' })[c.kind] +
+  ' · ' +
+  safeLabel(c.url);
+async function native(op: string, extra: object, ms: number) {
+  const id = crypto.randomUUID();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    const r = (await request({ ...extra, v: 1, id, op }, controller.signal)) as Record<
+      string,
+      unknown
+    > | null;
+    if (!r || r.v !== 1 || r.id !== id) throw Error('timeout');
+    if (r.status !== 'accepted') throw Error(typeof r.code === 'string' ? r.code : 'failed');
+    return r;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+type Inspected = { key: string; options: ReturnType<typeof options>; time: number };
+async function page(tabId: number, m: Record<string, unknown>) {
+  if (!(await mediaOn())) throw Error('off');
+  const list = ordered((await tabsMedia())[tabId] ?? []);
+  const key = (c: Candidate) => digest(c.url).then((h) => h.slice(0, 16));
+  if (m.op === 'mediaList')
+    return Promise.all(
+      list.map(async (c) => ({ key: await key(c), kind: c.kind, label: label(c) })),
+    );
+  // Content scripts name candidates by key; a page cannot supply its own URL.
+  let found: Candidate | undefined;
+  for (const c of list) if ((await key(c)) === m.key) found = c;
+  if (!found) throw Error('unsupported');
+  const { url } = found;
+  if (m.op === 'mediaDirect') {
+    await native('captureMedia', { url }, 8000);
+    return 'Sent to DKM.';
+  }
+  if (m.op === 'mediaInspect') {
+    const r = await native('inspectMedia', { url }, 8000);
+    const c = catalog(r.media);
+    if (!c) throw Error('unsupported');
+    const opts = options(c);
+    await session.set({ inspected: { key: m.key, options: opts, time: Date.now() } as Inspected });
+    return opts.map((o, index) => ({ label: o.label, index }));
+  }
+  if (m.op === 'mediaAdd') {
+    const { inspected } = (await session.get('inspected')) as { inspected?: Inspected };
+    if (!inspected || inspected.key !== m.key || Date.now() - inspected.time > 600000)
+      throw Error('unsupported');
+    const chosen = Number.isSafeInteger(m.index) ? inspected.options[m.index as number] : undefined;
+    if (!chosen) throw Error('unsupported');
+    const title =
+      typeof m.title === 'string'
+        ? m.title
+            .replace(/\p{Cc}/gu, ' ')
+            .trim()
+            .slice(0, 200)
+        : '';
+    await native(
+      'addMedia',
+      {
+        url,
+        selection: {
+          ...(chosen.video ? { video: chosen.video } : {}),
+          ...(chosen.audio ? { audio: chosen.audio } : {}),
+          audioOnly: !!chosen.audioOnly,
+        },
+        ...(title ? { title } : {}),
+      },
+      30000,
+    );
+    return 'Sent to DKM: ' + chosen.label;
+  }
+  throw Error('unsupported');
+}

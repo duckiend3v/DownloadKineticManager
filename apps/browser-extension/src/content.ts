@@ -1,0 +1,121 @@
+// Floating "Download Video" button. Runs only after the user turned on
+// media detection. Reads no page text; it only sees whether audio or video
+// elements exist and talks to the extension worker.
+(() => {
+  type Item = { key: string; kind: string; label: string };
+  type Option = { label: string; index: number };
+  const send = <T>(message: object) =>
+    new Promise<{ value?: T; error?: string }>((resolve) =>
+      chrome.runtime.sendMessage(message, (reply) => {
+        void chrome.runtime.lastError;
+        resolve(reply ?? { error: 'offline' });
+      }),
+    );
+  const hostEl = document.createElement('dkm-media');
+  const root = hostEl.attachShadow({ mode: 'closed' });
+  root.innerHTML = `<style>
+  :host{all:initial}
+  .b{position:fixed;z-index:2147483647;font:600 12px system-ui,sans-serif;background:#2854dc;color:#fff;border:0;border-radius:6px;padding:6px 10px;cursor:pointer;box-shadow:0 2px 8px #0006}
+  .p{position:fixed;z-index:2147483647;width:280px;max-height:320px;overflow:auto;font:12px system-ui,sans-serif;background:#111827;color:#e5e7eb;border:1px solid #263244;border-radius:8px;padding:8px;box-shadow:0 4px 16px #0008}
+  .p button{display:block;width:100%;text-align:left;margin:2px 0;padding:6px;background:#0d1320;color:#e5e7eb;border:1px solid #263244;border-radius:4px;cursor:pointer}
+  .p button:hover{border-color:#2854dc}.m{color:#94a3b8;margin:4px 2px}.x{float:right;width:auto!important;display:inline!important}
+  </style><button class="b" hidden>Download Video</button><div class="p" hidden></div>`;
+  const button = root.querySelector('.b') as HTMLButtonElement;
+  const panel = root.querySelector('.p') as HTMLDivElement;
+  let items: Item[] = [];
+  let target: HTMLMediaElement | null = null;
+
+  function largest() {
+    let best: HTMLMediaElement | null = null,
+      area = 0;
+    for (const el of Array.from(document.querySelectorAll<HTMLMediaElement>('video, audio'))) {
+      const r = el.getBoundingClientRect();
+      const a = el instanceof HTMLAudioElement ? 1 : r.width * r.height;
+      if (a > area && (el instanceof HTMLAudioElement || (r.width >= 120 && r.height >= 68))) {
+        best = el;
+        area = a;
+      }
+    }
+    return best;
+  }
+  function place() {
+    if (!target || !target.isConnected) return hide();
+    const r = target.getBoundingClientRect();
+    const top = Math.max(4, Math.min(innerHeight - 40, r.top + 8));
+    const left = Math.max(4, Math.min(innerWidth - 140, r.right - 140));
+    button.style.top = top + 'px';
+    button.style.left = left + 'px';
+    panel.style.top = Math.min(innerHeight - 330, top + 34) + 'px';
+    panel.style.left = Math.max(4, Math.min(innerWidth - 290, r.right - 290)) + 'px';
+  }
+  function hide() {
+    button.hidden = true;
+    panel.hidden = true;
+  }
+  async function refresh() {
+    target = largest();
+    if (!target) return hide();
+    const reply = await send<Item[]>({ op: 'mediaList' });
+    items = Array.isArray(reply.value) ? reply.value : [];
+    // No valid media from the network: no download option.
+    if (!items.length) return hide();
+    if (!hostEl.isConnected) document.documentElement.append(hostEl);
+    button.hidden = false;
+    place();
+  }
+  function row(text: string, action?: () => void) {
+    const el = document.createElement(action ? 'button' : 'div');
+    el.textContent = text;
+    if (action) el.addEventListener('click', (e) => e.isTrusted && action());
+    else el.className = 'm';
+    panel.append(el);
+    return el;
+  }
+  function heading(text: string) {
+    panel.replaceChildren();
+    const close = row('✕', () => (panel.hidden = true));
+    close.className = 'x';
+    row(text);
+  }
+  async function choose(item: Item) {
+    heading('Reading ' + item.label + '…');
+    if (item.kind === 'direct') {
+      const r = await send<string>({ op: 'mediaDirect', key: item.key });
+      return heading(r.value ?? r.error ?? 'Failed');
+    }
+    const r = await send<Option[]>({ op: 'mediaInspect', key: item.key });
+    if (!r.value) return heading(r.error ?? 'Failed');
+    heading(r.value.length ? 'Choose a quality' : 'No downloadable streams.');
+    for (const o of r.value)
+      row(o.label, async () => {
+        heading('Sending ' + o.label + '…');
+        const res = await send<string>({
+          op: 'mediaAdd',
+          key: item.key,
+          index: o.index,
+          title: document.title.slice(0, 200),
+        });
+        heading(res.value ?? res.error ?? 'Failed');
+      });
+  }
+  button.addEventListener('click', (e) => {
+    if (!e.isTrusted) return;
+    if (!panel.hidden) return void (panel.hidden = true);
+    panel.hidden = false;
+    if (items.length === 1) return void choose(items[0]!);
+    heading('Detected media');
+    for (const item of items) row(item.label, () => void choose(item));
+  });
+  let pending = 0;
+  const later = () => {
+    clearTimeout(pending);
+    pending = window.setTimeout(() => void refresh(), 800);
+  };
+  // Media requests usually start after playback begins.
+  document.addEventListener('play', later, true);
+  document.addEventListener('loadedmetadata', later, true);
+  new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true });
+  addEventListener('scroll', () => requestAnimationFrame(place), { passive: true });
+  addEventListener('resize', () => requestAnimationFrame(place));
+  later();
+})();

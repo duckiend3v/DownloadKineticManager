@@ -263,6 +263,64 @@ A failure leaves the old behavior and does not block admission.
 `crates/native-host/tests/handles.rs` launches a fake desktop that outlives
 the host. It failed at 15.5 s without the change and passes at 4.8 s.
 
+## ADR-017 - External FFmpeg, not bundled
+
+Status: approved by the user for Phase 13.
+
+Media merging and verification need FFmpeg and FFprobe. The Windows builds
+used in development (gyan.dev "essentials" 9.1) are GPLv3 because they
+enable GPL components such as libx264 and libx265. Bundling them would make
+the DKM distribution subject to GPLv3 terms. An LGPL-only build would need
+its own build and audit.
+
+DKM does not ship FFmpeg. The desktop looks for `ffmpeg` and `ffprobe` in
+the folder set in Settings (`ffmpegDir`, which must be absolute), or else on
+PATH. It runs them as separate processes, so DKM is not linked to them. A
+missing tool is reported as `ffmpegMissing`. Only stream copy is used, so no
+encoder is needed.
+
+New Rust dependencies are permissive: quick-xml (MIT), rusqlite and bundled
+SQLite (MIT and public domain), and windows-sys (MIT or Apache-2.0).
+Revisit before packaging an installer.
+
+## ADR-018 - Query strings are allowed for media requests only
+
+Status: approved by the user for Phase 13.
+
+Streaming CDNs sign manifest and segment URLs in the query. Without a query
+almost no real HLS or DASH source works. `captureMedia`, `inspectMedia` and
+`addMedia` accept a query. Fragments, credentials and non-HTTP schemes are
+still refused. Ordinary downloads keep the Phase 12 rule of no query.
+
+- The desktop stores the full URL in `media.sqlite` so a job can resume.
+- Logs, snapshots and the UI show it through `redact`, which replaces the
+  query with `?…`.
+- The extension sends no cookies or headers.
+- Redirects may not leave HTTPS and must pass the same URL check.
+
+A token that has expired fails a resume with `status`. The user must start
+the job again from the page.
+
+## ADR-019 - Media detection asks for all-site access once
+
+Status: approved by the user for Phase 13.
+
+Showing a button on any video page requires seeing that page's media
+responses and injecting a content script. Detection is off by default. The
+popup switch calls `chrome.permissions.request` for `http://*/*` and
+`https://*/*` inside the click. Only then does the worker register the
+`dkm-media` content script.
+
+- The worker keeps at most 20 candidates per tab, in session storage, for
+  30 minutes. A candidate is only a URL, its kind and a time.
+- Candidates are only GET responses with an HLS, DASH or whole audio/video
+  content type. Segments, pages and other requests are ignored.
+- Candidates are cleared when the tab navigates or closes.
+- Content scripts refer to candidates by an opaque key. A page cannot make
+  DKM fetch a URL of its choosing.
+- Turning detection off unregisters the script and clears candidates.
+  Revoking the permission does the same.
+
 ## Changing a decision
 
 Document the problem, options, trade-offs, test plan and impact on existing

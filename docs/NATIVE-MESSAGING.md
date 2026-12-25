@@ -55,6 +55,13 @@ frames. Only framed responses go to stdout.
 | addBatchDownloads | urls array of 1 to 24 unique URLs | accepted with ordered task or error per item |
 | captureMedia | direct audio or video url | accepted with task |
 | getDownloadStatus | original single request id | accepted with download state and task |
+| inspectMedia | HLS or DASH manifest url | accepted with media catalog (protocol, duration, up to 48 choices) |
+| addMedia | manifest url, selection {video?, audio?, audioOnly}, optional title of up to 200 characters | accepted with task |
+
+Media operations (`captureMedia`, `inspectMedia`, `addMedia`) accept a URL
+query; see ADR-018. Choice IDs are 1 to 8 lowercase letters or digits.
+Errors include `protected`, `live`, `unsupported`, `ffmpegMissing`,
+`selection` and `timeout`.
 
 The popup uses prepare and commit per reviewed link to keep retry ownership
 independent. Single-step operations serve explicit requests only. The same

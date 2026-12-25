@@ -117,10 +117,17 @@ minimum proposed scenarios. Add failure cases as implementation details emerge.
 - Integration tests: installed extension and Native Messaging host on Windows,
   duplicate delivery, malformed input and unavailable desktop host.
 
-## P13 - Not yet defined
+## P13 - Video and audio download engine
 
-Phase 13 scope must be agreed before work starts. Open candidates are P08,
-Windows desktop controls and media processing.
+[Phase 13 plan](PHASE-13.md) and [Windows checks](phase-13-checks.txt).
+
+- Acceptance: non-DRM HLS, static DASH and direct media download with
+  quality selection, ordered segments, retries, resume, FFmpeg stream copy
+  and FFprobe verification. Protected and live streams are refused.
+- Unit tests: playlist and MPD parsing, URL rules, selection, extension
+  candidate rules and protocol validation.
+- Integration tests: local HLS/DASH fixtures served over HTTP with failures,
+  cancel and resume, verified against source packet hashes.
 
 ## Deferred - Media processing
 

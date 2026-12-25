@@ -1,0 +1,39 @@
+Phase 13 - Video and audio download engine: Windows checks
+Date: 2026-12-25
+Environment: Windows 11 Pro 10.0.22631 x64; rustc 1.91.1 (ed61e7d7e 2025-11-07); node v26.15.0; pnpm 11.25.0
+FFmpeg: ffmpeg version 9.1-essentials_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers (external, .dev-tools, not bundled; ADR-017)
+FFprobe: ffprobe version 9.1-essentials_build-www.gyan.dev Copyright (c) 2007-2026 the FFmpeg developers (Gyan essentials archive, SHA-256 b9bbbb3a...58fd verified)
+Base revision: 2fd847b plus the Phase 13 extension and documentation change set
+
+Rust (DKM_REQUIRE_FFMPEG=1)
+- cargo fmt --all -- --check: pass
+- cargo clippy --workspace --all-targets --all-features --locked -- -D warnings: pass
+- cargo test --workspace --locked: 148 passed, 0 failed, 4 ignored (pre-existing ignored benchmarks)
+  - media-engine lib: 16 passed (HLS/DASH parsing, URL rules, selection, sniffing)
+  - velocitydm media::tests: persistence, interrupted->Paused, query redaction, cancel/remove
+  - dkm-native protocol: media URL query, selection, title validation
+
+media-engine pipeline against local HTTP fixtures (FFmpeg-synthesized, no third-party media):
+test protected_live_and_non_manifest_resources_are_refused ... ok
+test transient_errors_are_retried_and_permanent_ones_fail_cleanly ... ok
+test hls_byte_ranges_with_map_and_audio_only_extraction ... ok
+test hls_separate_audio_is_merged_in_order_by_stream_copy ... ok
+test cancelled_job_resumes_without_refetching_completed_segments ... ok
+test dash_timeline_and_number_templates_with_quality_selection ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.21s
+
+Frontend
+- pnpm format:check: pass
+- pnpm lint: pass
+- pnpm typecheck: pass
+- pnpm test: 38 passed, 0 failed (5 new in tests/media.test.mts)
+
+- pnpm build and extension:build: pass; dist/content.js is a classic script with no imports
+
+Regression
+- extension:smoke on Chrome 160.0.8195.44 (DKM_BROWSER): pass
+
+Not automated
+- A12 floating button and popup switch: the all-site permission prompt cannot be
+  accepted by the smoke harness. Manual check required; see KNOWN_ISSUES.md.
+- Real-site HLS/DASH: not tested; fixtures only.

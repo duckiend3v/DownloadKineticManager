@@ -519,3 +519,23 @@ shell commands. Pass validated arguments to FFmpeg, handle cancellation and
 exit failures, and retain source files until output validation succeeds.
 
 FFmpeg distribution remains open.
+
+## Phase 13 media engine
+
+`crates/media-engine` is independent of Tauri and `download-engine`. It
+depends on Tokio, Reqwest with rustls, quick-xml and url.
+
+- `hls` and `dash` turn a manifest into a `Catalog` of choices.
+- `job::plan` resolves the selected choices into tracks of ordered segments.
+- `job::run` downloads segments with a bounded `JoinSet` and writes each one
+  through `.part` and rename. It concatenates them on a blocking thread and
+  calls external `ffmpeg`/`ffprobe` through `tools`.
+- Progress uses a `watch` channel and cancellation a `CancellationToken`.
+
+Ownership direction: `apps/desktop/src-tauri` -> `crates/media-engine`. The
+desktop's `MediaJobs` owns persistence in `media.sqlite` and a two-slot
+semaphore. `DownloadManager` merges media snapshots into its list and
+progress batches, and routes commands by ID. One ID allocator serves both
+kinds, so IDs never collide. The extension reaches media through
+`inspectMedia` and `addMedia` (see [Native Messaging](NATIVE-MESSAGING.md),
+ADR-017 to ADR-019).

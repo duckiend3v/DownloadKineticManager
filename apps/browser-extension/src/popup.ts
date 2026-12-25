@@ -97,6 +97,7 @@ async function refresh() {
   input('enabled').disabled = false;
   controls.disabled = !config.enabled;
   input('auto').checked = config.auto;
+  input('media').checked = config.media;
   input('extensions').value = config.extensions.join(', ');
   input('excluded').value = config.excluded.join(', ');
   input('minimum').value = String(config.minimum / 1024);
@@ -179,6 +180,19 @@ async function send(op: 'send' | 'browser') {
 action('refresh', refresh);
 for (const field of ['enabled', 'auto'])
   input(field).onchange = () => void run(() => save({ ...config, [field]: input(field).checked }));
+input('media').onchange = () =>
+  void run(async () => {
+    const on = input('media').checked;
+    // The request must stay inside the click's user gesture.
+    if (on && !(await chrome.permissions.request({ origins: ['http://*/*', 'https://*/*'] }))) {
+      input('media').checked = false;
+      note('Access to all sites was declined. Media detection stays off.');
+      return;
+    }
+    await call('media', { value: on });
+    config = { ...config, media: on };
+    note(on ? 'Media detection on. Reload pages to show the button.' : 'Media detection off.');
+  });
 action('allow', async () => {
   if (await chrome.permissions.request({ origins: [origin] })) {
     await grants();

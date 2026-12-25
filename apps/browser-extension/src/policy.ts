@@ -4,6 +4,8 @@ export type Settings = {
   extensions: string[];
   excluded: string[];
   minimum: number;
+  /** Detect page media and show the floating button. Needs all-site access. */
+  media: boolean;
 };
 export const defaults: Settings = {
   enabled: true,
@@ -11,6 +13,7 @@ export const defaults: Settings = {
   extensions: [],
   excluded: [],
   minimum: 0,
+  media: false,
 };
 export const limit = 100;
 export function http(value: unknown): URL | null {
@@ -62,13 +65,15 @@ export function settings(value: unknown): Settings {
     typeof s.enabled !== 'boolean' ||
     typeof s.auto !== 'boolean' ||
     !Number.isSafeInteger(s.minimum) ||
-    s.minimum < 0
+    s.minimum < 0 ||
+    (s.media !== undefined && typeof s.media !== 'boolean')
   )
     throw Error('settings');
   return {
     enabled: s.enabled,
     auto: s.auto,
     minimum: s.minimum,
+    media: s.media === true,
     extensions: entries(s.extensions, false),
     excluded: entries(s.excluded, true),
   };

@@ -1,0 +1,146 @@
+// Media candidate rules shared by the worker and tests. Only response
+// metadata of media-like requests is examined; nothing else is stored.
+export type MediaKind = 'hls' | 'dash' | 'direct';
+export type Candidate = { url: string; kind: MediaKind; time: number };
+export const perTab = 20;
+export const maxAge = 30 * 60 * 1000;
+
+/** Like `http` in policy.ts, but a query is kept: CDNs sign media URLs. */
+export function mediaUrl(value: unknown): string | null {
+  if (
+    typeof value !== 'string' ||
+    value.length > 8192 ||
+    [...value].some((c) => c.charCodeAt(0) <= 32 || c === '\\') ||
+    !/^https?:\/\//i.test(value)
+  )
+    return null;
+  try {
+    const u = new URL(value);
+    if (u.username || u.password) return null;
+    u.hash = '';
+    return u.href.length <= 8192 ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+const hlsTypes = /^(?:application\/(?:vnd\.apple\.mpegurl|x-mpegurl)|audio\/(?:x-)?mpegurl)$/;
+const dashTypes = /^application\/dash\+xml$/;
+// Byte streams that DKM can save as a file. MP2T is excluded: those are
+// segments of a playlist, not a complete recording.
+const directTypes =
+  /^(?:video\/(?:mp4|webm|ogg|quicktime|x-matroska)|audio\/(?:mp4|mpeg|ogg|webm|aac|flac|wav|x-m4a))$/;
+
+export function classify(url: string, contentType: string, status: number): MediaKind | null {
+  if (status !== 200 && status !== 206) return null;
+  const type = contentType.split(';')[0]!.trim().toLowerCase();
+  const path = new URL(url).pathname.toLowerCase();
+  if (
+    hlsTypes.test(type) ||
+    (path.endsWith('.m3u8') && /^(?:|text\/plain|application\/octet-stream)$/.test(type))
+  )
+    return 'hls';
+  if (
+    dashTypes.test(type) ||
+    (path.endsWith('.mpd') &&
+      /^(?:|text\/xml|application\/xml|application\/octet-stream)$/.test(type))
+  )
+    return 'dash';
+  // Fragmented-MP4 segments of a stream are not whole files.
+  if (directTypes.test(type) && !/\.(?:m4s|ts|cmfv|cmfa)$/.test(path)) return 'direct';
+  return null;
+}
+
+/** Add a candidate, newest last, dropping stale and duplicate entries. */
+export function rememberMedia(list: Candidate[], next: Candidate, now: number): Candidate[] {
+  const kept = list.filter((c) => c.url !== next.url && now - c.time < maxAge);
+  return [...kept, next].slice(-perTab);
+}
+
+/** HLS media playlists referenced by a master are found again by inspect;
+ * show manifests first, then direct files. */
+export function ordered(list: Candidate[]): Candidate[] {
+  const rank = { hls: 0, dash: 0, direct: 1 };
+  return [...list].sort((a, b) => rank[a.kind] - rank[b.kind] || b.time - a.time);
+}
+
+export type Choice = {
+  id: string;
+  kind: 'muxed' | 'video' | 'audio';
+  bandwidth?: number;
+  width?: number;
+  height?: number;
+  codecs?: string;
+  language?: string;
+  name?: string;
+  audioGroup?: string;
+  group?: string;
+};
+export type Catalog = { protocol: 'hls' | 'dash'; duration?: number; choices: Choice[] };
+const str = (v: unknown, max = 200) => typeof v === 'string' && v.length <= max;
+const num = (v: unknown) =>
+  v === undefined || v === null || (Number.isSafeInteger(v) && (v as number) >= 0);
+const opt = (v: unknown) => v === undefined || v === null || str(v);
+
+/** Accept only a well-formed inspect reply. */
+export function catalog(value: unknown): Catalog | null {
+  const c = value as Catalog | null;
+  if (
+    !c ||
+    typeof c !== 'object' ||
+    (c.protocol !== 'hls' && c.protocol !== 'dash') ||
+    !Array.isArray(c.choices) ||
+    c.choices.length > 48
+  )
+    return null;
+  for (const x of c.choices as unknown[]) {
+    const o = x as Record<string, unknown>;
+    if (
+      !o ||
+      !str(o.id, 8) ||
+      !/^[a-z0-9]{1,8}$/.test(o.id as string) ||
+      !['muxed', 'video', 'audio'].includes(o.kind as string) ||
+      ![o.bandwidth, o.width, o.height].every(num) ||
+      ![o.codecs, o.language, o.name, o.audioGroup, o.group].every(opt)
+    )
+      return null;
+  }
+  return c;
+}
+
+export type Option = { label: string; video?: string; audio?: string; audioOnly?: boolean };
+
+/** Offer each video quality with its default audio, plus audio-only. */
+export function options(c: Catalog): Option[] {
+  const audio = c.choices.filter((x) => x.kind === 'audio');
+  const bestAudio = [...audio].sort((a, b) => (b.bandwidth ?? 0) - (a.bandwidth ?? 0))[0];
+  const visual = c.choices
+    .filter((x) => x.kind !== 'audio')
+    .sort((a, b) => (b.height ?? 0) - (a.height ?? 0) || (b.bandwidth ?? 0) - (a.bandwidth ?? 0));
+  const rate = (b?: number) => (b ? ' · ' + Math.round(b / 1000) + ' kbps' : '');
+  const out: Option[] = visual.map((v) => ({
+    label:
+      (v.height ? v.height + 'p' : v.kind === 'muxed' ? 'Video' : 'Video only') + rate(v.bandwidth),
+    video: v.id,
+    // HLS picks the group's default rendition; DASH needs one named.
+    audio: c.protocol === 'dash' && v.kind === 'video' && bestAudio ? bestAudio.id : undefined,
+  }));
+  if (bestAudio) out.push({ label: 'Audio only' + rate(bestAudio.bandwidth), audio: bestAudio.id });
+  else {
+    const muxed = visual.find(
+      (v) => v.kind === 'muxed' && v.codecs && /mp4a|opus|vorbis|ac-3|ec-3/.test(v.codecs),
+    );
+    if (muxed) out.push({ label: 'Audio only', video: muxed.id, audioOnly: true });
+  }
+  return out;
+}
+
+/** Human-readable explanation for a desktop error code. */
+export const reasons: Record<string, string> = {
+  protected: 'This stream is DRM-protected or encrypted. DKM does not download protected media.',
+  live: 'Live streams are not supported.',
+  unsupported: 'This media format is not supported.',
+  ffmpegMissing: 'FFmpeg was not found. Set the FFmpeg folder in DKM settings.',
+  timeout: 'The desktop app did not answer in time.',
+  status: 'The server refused the media request.',
+};

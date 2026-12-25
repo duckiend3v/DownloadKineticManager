@@ -1,5 +1,25 @@
 # Download Kinetic Manager known issues
 
+## Phase 13 media limits
+
+- The floating button and the popup switch were built and type-checked but
+  not driven by an automated browser test. Granting all-site access needs a
+  real permission prompt. Check them by hand: turn on detection, play a
+  non-DRM HLS page, press Download Video and pick a quality.
+- DASH `$Number$` templates follow the declared segment duration. The last
+  audio segment may extend a few milliseconds past the declared end, as the
+  specification allows.
+- Unsupported: multi-period MPDs, SegmentBase index parsing, live streams,
+  encrypted streams, subtitles and re-encoding. If stream copy fails for
+  every container, the job fails and keeps its segments.
+- `addMedia` plans the selected streams before it replies. A very large
+  playlist on a slow server can exceed the 6.5 s reply deadline. The client
+  then sees `timeout`, and the job may still have been created.
+- A media URL's signed query can expire. A resume after expiry fails with
+  `status`, and the user must start again from the page.
+- The desktop counts media progress in segments. The byte total is unknown
+  until all segments are downloaded.
+
 ## Phase 12 integration boundaries
 
 - [Windows integration](NATIVE-MESSAGING.md) covers direct anonymous downloads.
