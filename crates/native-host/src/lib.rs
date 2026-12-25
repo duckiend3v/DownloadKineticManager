@@ -7,6 +7,8 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
+mod inherit;
+pub use inherit::disinherit_stdio;
 pub const LIMIT: usize = 65536;
 pub type Result<T> = std::result::Result<T, &'static str>;
 pub fn read_frame(mut input: impl Read) -> Result<Option<Vec<u8>>> {

@@ -5,8 +5,10 @@ version.workspace=true
 rust-version.workspace=true
 publish.workspace=true
 
-[lints]
-workspace=true
+# Same as the workspace, except unsafe_code is deny so that the single
+# documented Windows FFI call in src/inherit.rs can opt in locally.
+[lints.rust]
+unsafe_code="deny"
 
 [dependencies]
 dirs="7"
@@ -15,3 +17,6 @@ serde_json="1"
 url="2"
 uuid={version="1",features=["v4"]}
 rusqlite={version="0.44",features=["bundled"]}
+
+[target.'cfg(windows)'.dependencies]
+windows-sys={version="0.61",features=["Win32_Foundation"]}

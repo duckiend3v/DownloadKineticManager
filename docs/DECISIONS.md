@@ -244,6 +244,25 @@ protocol behavior is tested with injected host responses. End-to-end
 ownership guarantees require a separately implemented and registered Native
 Messaging host.
 
+## ADR-016 - Native host stdio handles are not inherited by the desktop
+
+**Accepted 2026-12-25 with user approval.** Chromium starts `dkm-native.exe`
+with inheritable stdio pipe handles. Rust's `Command` on Windows creates
+children with handle inheritance enabled, so a cold-launched `dkm.exe` kept
+the browser's pipes open for its whole lifetime after the host exited.
+
+Before launching the desktop, the host clears `HANDLE_FLAG_INHERIT` on its
+own stdin, stdout and stderr with `SetHandleInformation` from `windows-sys`
+0.61, which was already in the lockfile. This is the workspace's only
+`unsafe` block. `crates/native-host` sets `unsafe_code = "deny"` instead of
+the workspace `forbid`, and only `src/inherit.rs` allows it. The safety
+argument is in that file. Safe alternatives are insufficient: std has no
+stable API for handle inheritance, and `raw_attribute` is nightly-only.
+A failure leaves the old behavior and does not block admission.
+
+`crates/native-host/tests/handles.rs` launches a fake desktop that outlives
+the host. It failed at 15.5 s without the change and passes at 4.8 s.
+
 ## Changing a decision
 
 Document the problem, options, trade-offs, test plan and impact on existing

@@ -8,6 +8,9 @@ fn launch() -> Result<()> {
     let exe = std::env::current_exe()
         .map_err(|_| "desktop")?
         .with_file_name("dkm.exe");
+    // A failure here must not block admission; the launch still works and
+    // only the browser pipe would stay referenced.
+    let _ = disinherit_stdio();
     let mut cmd = Command::new(exe);
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())

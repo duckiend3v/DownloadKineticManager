@@ -13,6 +13,8 @@
   profile shutdown. The smoke test closes the isolated desktop first.
 - No Firefox, login replay, query URLs, redirects or segmented media support.
   The tested executables are unsigned development builds.
+- Fixed 2026-12-25: a desktop cold-launched by the host inherited the
+  browser's stdio pipes and held them open. See ADR-016.
 - The downloads and webRequest APIs expose different identifiers. URL,
   timing and size correlation is conservative but cannot establish identity
   by itself. Overlapping requests, late metadata, missing permissions,
