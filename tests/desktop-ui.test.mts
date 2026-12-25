@@ -202,6 +202,12 @@ test('ipcParsers validate snapshots, settings, batches, speed points, and notifi
     language: 'vi',
   };
   assert.equal(parseSettings(validSettings).language, 'vi');
+  assert.equal(parseSettings(validSettings).ffmpegDir, null);
+  assert.equal(
+    parseSettings({ ...validSettings, ffmpegDir: 'C:\\ffmpeg\\bin' }).ffmpegDir,
+    'C:\\ffmpeg\\bin',
+  );
+  assert.throws(() => parseSettings({ ...validSettings, ffmpegDir: 5 }));
   assert.throws(() => parseSettings({ ...validSettings, language: 'jp' }));
   assert.throws(() => parseSettings({ ...validSettings, progressHz: 20 }));
   assert.throws(() => parseSettings(null));

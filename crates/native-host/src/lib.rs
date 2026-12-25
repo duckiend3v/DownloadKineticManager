@@ -55,6 +55,21 @@ pub struct Request {
     pub reservation: Option<String>,
     #[serde(default, deserialize_with = "present")]
     pub urls: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "present")]
+    pub selection: Option<MediaSelection>,
+    #[serde(default, deserialize_with = "present")]
+    pub title: Option<String>,
+}
+/// Stream choice for `addMedia`, using IDs from `inspectMedia`.
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct MediaSelection {
+    #[serde(default, deserialize_with = "present")]
+    pub video: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub audio: Option<String>,
+    #[serde(default)]
+    pub audio_only: bool,
 }
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -68,6 +83,8 @@ pub enum Op {
     AddBatchDownloads,
     CaptureMedia,
     GetDownloadStatus,
+    InspectMedia,
+    AddMedia,
 }
 pub fn valid_url(s: &str) -> bool {
     if s.len() > 4096
@@ -84,6 +101,29 @@ pub fn valid_url(s: &str) -> bool {
             && u.as_str() == s
     })
 }
+/// Media URLs may carry a query, which streaming CDNs use for access
+/// tokens. Desktop logs and UI show them redacted. Fragments, credentials
+/// and non-HTTP schemes are still refused.
+pub fn valid_media_url(s: &str) -> bool {
+    if s.len() > 8192
+        || s.contains(['\\', '#'])
+        || s.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return false;
+    }
+    url::Url::parse(s).is_ok_and(|u| {
+        matches!(u.scheme(), "http" | "https")
+            && u.has_host()
+            && u.username().is_empty()
+            && u.password().is_none()
+            && u.as_str() == s
+    })
+}
+fn valid_choice(s: &str) -> bool {
+    (1..=8).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
 pub fn valid_id(s: &str) -> bool {
     Uuid::parse_str(s).is_ok_and(|u| !u.is_nil() && u.to_string() == s)
 }
@@ -99,15 +139,40 @@ pub fn decode(data: &[u8]) -> Result<Request> {
     if !valid_id(&r.id) {
         return Err("id");
     }
-    let single = matches!(r.op, Prepare | AddDownload | CaptureMedia);
+    let single = matches!(
+        r.op,
+        Prepare | AddDownload | CaptureMedia | InspectMedia | AddMedia
+    );
     if single != r.url.is_some()
+        || (r.op == AddMedia) != r.selection.is_some()
+        || (r.title.is_some() && r.op != AddMedia)
         || matches!(r.op, Commit | Release) != r.reservation.is_some()
         || (r.op == AddBatchDownloads) != r.urls.is_some()
     {
         return Err("schema");
     }
-    if r.url.as_deref().is_some_and(|s| !valid_url(s)) {
+    let media = matches!(r.op, CaptureMedia | InspectMedia | AddMedia);
+    if r.url.as_deref().is_some_and(|s| {
+        if media {
+            !valid_media_url(s)
+        } else {
+            !valid_url(s)
+        }
+    }) {
         return Err("url");
+    }
+    if let Some(sel) = &r.selection
+        && (sel.video.iter().chain(&sel.audio).any(|c| !valid_choice(c))
+            || (sel.video.is_none() && sel.audio.is_none())
+            || (sel.audio_only && (sel.video.is_none() || sel.audio.is_some())))
+    {
+        return Err("selection");
+    }
+    if r.title
+        .as_deref()
+        .is_some_and(|t| t.chars().count() > 200 || t.chars().any(char::is_control))
+    {
+        return Err("title");
     }
     if let Some(urls) = &r.urls
         && (!(1..=24).contains(&urls.len())

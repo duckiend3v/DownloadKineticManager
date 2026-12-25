@@ -67,6 +67,8 @@ export interface DesktopSettings {
   notifyOnComplete: boolean;
   maxRetries: number;
   language: Locale;
+  /** Folder with ffmpeg and ffprobe; null searches PATH. */
+  ffmpegDir: string | null;
 }
 
 function isFiniteNonNeg(v: unknown): v is number {
@@ -183,7 +185,8 @@ export function parseSettings(value: unknown): DesktopSettings {
     typeof s.closeToTray !== 'boolean' ||
     typeof s.notifyOnComplete !== 'boolean' ||
     !isFiniteNonNeg(s.maxRetries) ||
-    !isLocale(s.language)
+    !isLocale(s.language) ||
+    (s.ffmpegDir !== undefined && s.ffmpegDir !== null && typeof s.ffmpegDir !== 'string')
   ) {
     throw new Error('Malformed settings fields');
   }
@@ -201,6 +204,7 @@ export function parseSettings(value: unknown): DesktopSettings {
     notifyOnComplete: s.notifyOnComplete,
     maxRetries: s.maxRetries,
     language: s.language,
+    ffmpegDir: typeof s.ffmpegDir === 'string' ? s.ffmpegDir : null,
   };
 }
 

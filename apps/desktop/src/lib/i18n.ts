@@ -151,6 +151,9 @@ export interface Messages {
   languageDesc: string;
   transfersStorageHeading: string;
   defaultDownloadDir: string;
+  ffmpegDirLabel: string;
+  ffmpegDirPlaceholder: string;
+  ffmpegDirDesc: string;
   concurrentDownloadsLabel: string;
   defaultWorkersLabel: string;
   defaultRetriesLabel: string;
@@ -345,6 +348,10 @@ export const MESSAGES: Record<Locale, Messages> = {
     languageDesc: 'Switch interface and system tray language between English and Vietnamese.',
     transfersStorageHeading: 'Transfers & storage',
     defaultDownloadDir: 'Default download directory',
+    ffmpegDirLabel: 'FFmpeg folder',
+    ffmpegDirPlaceholder: 'Search PATH',
+    ffmpegDirDesc:
+      'Folder containing ffmpeg.exe and ffprobe.exe, used to merge and verify video and audio streams. DKM does not bundle FFmpeg.',
     concurrentDownloadsLabel: 'Concurrent downloads (1–8)',
     defaultWorkersLabel: 'Default workers (1–64)',
     defaultRetriesLabel: 'Default retries (0–20)',
@@ -534,6 +541,10 @@ export const MESSAGES: Record<Locale, Messages> = {
     languageDesc: 'Chuyển đổi giao diện và menu khay hệ thống giữa Tiếng Anh và Tiếng Việt.',
     transfersStorageHeading: 'Tải xuống & lưu trữ',
     defaultDownloadDir: 'Thư mục tải xuống mặc định',
+    ffmpegDirLabel: 'Thư mục FFmpeg',
+    ffmpegDirPlaceholder: 'Tìm trong PATH',
+    ffmpegDirDesc:
+      'Thư mục chứa ffmpeg.exe và ffprobe.exe, dùng để ghép và kiểm tra luồng video, âm thanh. DKM không kèm sẵn FFmpeg.',
     concurrentDownloadsLabel: 'Tải đồng thời (1–8)',
     defaultWorkersLabel: 'Số luồng mặc định (1–64)',
     defaultRetriesLabel: 'Thử lại mặc định (0–20)',

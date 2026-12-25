@@ -1,4 +1,5 @@
 use crate::{
+    media::MediaJobs,
     settings::{self, DesktopSettings},
     tray,
 };
@@ -130,6 +131,7 @@ pub struct DownloadManager {
     notify: Arc<Notify>,
     app: AppHandle,
     quitting: Arc<AtomicBool>,
+    pub(crate) media: MediaJobs,
 }
 
 fn now_ms() -> u64 {
@@ -334,7 +336,9 @@ impl DownloadManager {
 
         let mut jobs = HashMap::new();
         let mut reserved_destinations = HashSet::new();
-        let mut next_id = store.last_reserved_id().await.map_err(|e| e.to_string())? + 1;
+        let media = MediaJobs::open(data_dir.join("media.sqlite")).await?;
+        let mut next_id = (store.last_reserved_id().await.map_err(|e| e.to_string())? + 1)
+            .max(media.max_id().await + 1);
         for d in details {
             next_id = next_id.max(d.id + 1);
             let snap = from_details(d);
@@ -373,7 +377,17 @@ impl DownloadManager {
             notify: Arc::new(Notify::new()),
             app,
             quitting: Arc::new(AtomicBool::new(false)),
+            media,
         };
+
+        let watcher = manager.clone();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                watcher.media.changed().await;
+                watcher.emit_changed().await;
+                watcher.notify.notify_waiters();
+            }
+        });
 
         let broadcaster = manager.clone();
         tauri::async_runtime::spawn(async move {
@@ -409,7 +423,7 @@ impl DownloadManager {
                 .values()
                 .filter(|j| j.active.is_some())
                 .count();
-            if active == 0 {
+            if active + self.media.running().await == 0 {
                 break;
             }
             if tokio::time::timeout_at(deadline, notified).await.is_err() {
@@ -418,6 +432,17 @@ impl DownloadManager {
             }
         }
         self.app.exit(0);
+    }
+
+    pub(crate) async fn ffmpeg_dir(&self) -> Option<PathBuf> {
+        self.get_settings().await.ffmpeg_dir.map(PathBuf::from)
+    }
+
+    pub(crate) async fn allocate_id(&self) -> u64 {
+        let mut inner = self.inner.lock().await;
+        let id = inner.next_id;
+        inner.next_id += 1;
+        id
     }
 
     pub async fn get_settings(&self) -> DesktopSettings {
@@ -475,6 +500,8 @@ impl DownloadManager {
         let inner = self.inner.lock().await;
         let mut items: Vec<DownloadSnapshot> =
             inner.jobs.values().map(|j| j.snapshot.clone()).collect();
+        drop(inner);
+        items.extend(self.media.snapshots().await);
         items.sort_by(|a, b| b.id.cmp(&a.id));
         items
     }
@@ -490,6 +517,9 @@ impl DownloadManager {
     }
 
     pub async fn get_details(&self, id: u64) -> Result<DownloadSnapshot, String> {
+        if let Some(s) = self.media.get(id).await {
+            return Ok(s);
+        }
         let inner = self.inner.lock().await;
         inner
             .jobs
@@ -671,6 +701,9 @@ impl DownloadManager {
     }
 
     pub async fn pause(&self, id: u64) -> Result<(), String> {
+        if self.media.owns(id).await {
+            return self.media.pause(id).await;
+        }
         let mut changed = false;
         {
             let mut inner = self.inner.lock().await;
@@ -705,6 +738,9 @@ impl DownloadManager {
     }
 
     pub async fn resume(&self, id: u64, url: Option<String>) -> Result<(), String> {
+        if self.media.owns(id).await {
+            return self.media.resume(id, self.ffmpeg_dir().await).await;
+        }
         let clean_url = url.map(|u| u.trim().to_owned()).filter(|u| !u.is_empty());
         if let Some(u) = &clean_url {
             let parsed = Url::parse(u).map_err(|_| "Enter a valid HTTP or HTTPS URL")?;
@@ -745,6 +781,10 @@ impl DownloadManager {
     }
 
     pub async fn cancel(&self, id: u64, delete_partial: bool) -> Result<(), String> {
+        if self.media.owns(id).await {
+            // Media temporaries are useless without the job, so they always go.
+            return self.media.cancel(id).await;
+        }
         let was_active = {
             let mut inner = self.inner.lock().await;
             let job = inner.jobs.get_mut(&id).ok_or("Download not found")?;
@@ -787,6 +827,9 @@ impl DownloadManager {
     }
 
     pub async fn remove(&self, id: u64) -> Result<(), String> {
+        if self.media.owns(id).await {
+            return self.media.remove(id).await;
+        }
         {
             let inner = self.inner.lock().await;
             let job = inner.jobs.get(&id).ok_or("Download not found")?;
@@ -817,6 +860,7 @@ impl DownloadManager {
     }
 
     pub async fn pause_all(&self) -> Result<(), String> {
+        self.media.pause_all().await;
         let ids: Vec<u64> = {
             let mut inner = self.inner.lock().await;
             let mut list = Vec::new();
@@ -1143,7 +1187,7 @@ impl DownloadManager {
                 let inner = self.inner.lock().await;
                 let active = inner.jobs.values().filter(|j| j.active.is_some()).count();
                 (
-                    active > 0,
+                    active > 0 || self.media.running().await > 0,
                     !self.is_quitting() && !inner.queue.is_empty() && active < cap,
                 )
             };
@@ -1167,11 +1211,12 @@ impl DownloadManager {
             }
 
             let ts_ms = now_ms();
+            let media = self.media.tick(ts_ms).await;
             let (batch, active_count, aggregate_bps) = {
                 let mut inner = self.inner.lock().await;
-                let mut changed = Vec::new();
-                let mut aggregate_bps = 0.0;
-                let mut active_count = 0usize;
+                let mut aggregate_bps: f64 = media.iter().filter_map(|m| m.current_bps).sum();
+                let mut active_count = media.len();
+                let mut changed = media;
                 for job in inner.jobs.values_mut() {
                     let Some(active) = job.active.as_ref() else {
                         continue;

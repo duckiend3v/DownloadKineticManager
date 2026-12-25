@@ -219,6 +219,74 @@ async fn one(
     };
     Ok(json!(task))
 }
+/// Most choices one reply carries, keeping frames well under the limit.
+const MAX_CHOICES: usize = 48;
+
+async fn catalog(m: &DownloadManager, d: &Delivery, r: &Request) -> Result<media_engine::Catalog> {
+    let url = url::Url::parse(r.url.as_deref().ok_or("url")?).map_err(|_| "url")?;
+    let cancel = tokio_util::sync::CancellationToken::new();
+    match tokio::time::timeout(d.remaining(), m.media.inspect(&url, &cancel)).await {
+        Ok(Ok(c)) => Ok(c),
+        Ok(Err(e)) => Err(e.code()),
+        Err(_) => {
+            cancel.cancel();
+            Err("timeout")
+        }
+    }
+}
+
+async fn inspect_media(m: &DownloadManager, d: &Delivery, r: &Request) -> Result<Value> {
+    let mut c = catalog(m, d, r).await?;
+    c.choices.truncate(MAX_CHOICES);
+    serde_json::to_value(&c).map_err(|_| "media")
+}
+
+async fn add_media(m: &DownloadManager, d: &Delivery, r: &Request, key: String) -> Result<u64> {
+    if let Some(task) = m.media.task_for(&key).await {
+        return Ok(task);
+    }
+    let c = catalog(m, d, r).await?;
+    let sel = r.selection.clone().ok_or("selection")?;
+    let selection = media_engine::Selection {
+        video: sel.video,
+        audio: sel.audio,
+        audio_only: sel.audio_only,
+    };
+    c.select(&selection).map_err(|e| e.code())?;
+    let url = url::Url::parse(r.url.as_deref().ok_or("url")?).map_err(|_| "url")?;
+    if d.expired() || m.is_quitting() {
+        return Err("timeout");
+    }
+    let settings = m.get_settings().await;
+    let dest = std::path::PathBuf::from(&settings.download_dir);
+    if !dest.is_absolute() {
+        return Err("destination");
+    }
+    let title = r
+        .title
+        .as_deref()
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or("media");
+    let id = m.allocate_id().await;
+    let cancel = tokio_util::sync::CancellationToken::new();
+    // Planning may outlive the reply deadline; a retried request with the
+    // same ID then finds the job through its request key.
+    m.media
+        .add(
+            id,
+            Some(key),
+            &url,
+            &c,
+            selection,
+            title,
+            &dest,
+            settings.ffmpeg_dir.as_deref().map(std::path::Path::new),
+            &cancel,
+        )
+        .await
+        .map_err(|e| e.code())
+}
+
 async fn dispatch(
     m: &DownloadManager,
     client: &reqwest::Client,
@@ -231,14 +299,16 @@ async fn dispatch(
     let key = format!("{}{}", d.origin, r.id);
     if matches!(
         r.op,
-        Op::Prepare | Op::AddDownload | Op::AddBatchDownloads | Op::CaptureMedia
+        Op::Prepare | Op::AddDownload | Op::AddBatchDownloads | Op::CaptureMedia | Op::AddMedia
     ) {
         let payload = json!([
             format!("{:?}", r.op),
             r.url,
             r.urls,
             r.etag,
-            r.expected_bytes
+            r.expected_bytes,
+            r.selection,
+            r.title
         ])
         .to_string();
         if !m
@@ -259,6 +329,8 @@ async fn dispatch(
                 .map_err(|_| "storage")?;
         }
         Op::Ping => ack["status"] = json!("online"),
+        Op::InspectMedia => ack["media"] = inspect_media(m, d, r).await?,
+        Op::AddMedia => ack["task"] = json!(add_media(m, d, r, key).await?),
         Op::Handshake => {
             ack["capabilities"] = json!([
                 "prepare",
@@ -267,7 +339,9 @@ async fn dispatch(
                 "addDownload",
                 "addBatchDownloads",
                 "captureMedia",
-                "getDownloadStatus"
+                "getDownloadStatus",
+                "inspectMedia",
+                "addMedia"
             ])
         }
         Op::AddBatchDownloads => {

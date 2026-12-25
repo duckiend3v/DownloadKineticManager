@@ -2,6 +2,7 @@
 mod browser;
 mod commands;
 mod manager;
+mod media;
 mod settings;
 mod tray;
 

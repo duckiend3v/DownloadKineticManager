@@ -26,6 +26,9 @@ pub struct DesktopSettings {
     pub max_retries: u16,
     #[serde(default = "default_language")]
     pub language: String,
+    /// Folder containing ffmpeg and ffprobe. PATH is searched when unset.
+    #[serde(default)]
+    pub ffmpeg_dir: Option<String>,
 }
 
 impl DesktopSettings {
@@ -44,6 +47,7 @@ impl DesktopSettings {
             notify_on_complete: true,
             max_retries: 2,
             language: default_language(),
+            ffmpeg_dir: None,
         }
     }
 
@@ -75,6 +79,11 @@ impl DesktopSettings {
         }
         if self.max_retries > 20 {
             return Err("Max retries must be between 0 and 20".into());
+        }
+        if let Some(d) = &self.ffmpeg_dir
+            && (d.trim().is_empty() || !Path::new(d).is_absolute())
+        {
+            return Err("FFmpeg folder must be an absolute path".into());
         }
         if !matches!(self.language.as_str(), "en" | "vi") {
             return Err("Language must be 'en' or 'vi'".into());

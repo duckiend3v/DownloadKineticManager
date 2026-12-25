@@ -138,6 +138,22 @@ export function SettingsView({
               />
             </div>
 
+            <div>
+              <label
+                htmlFor="set-ffmpeg"
+                className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]"
+              >
+                {t.ffmpegDirLabel}
+              </label>
+              <Input
+                id="set-ffmpeg"
+                value={form.ffmpegDir ?? ''}
+                placeholder={t.ffmpegDirPlaceholder}
+                onChange={(e) => setForm({ ...form, ffmpegDir: e.target.value.trim() || null })}
+              />
+              <p className="mt-1 text-[11px] text-[#94A3B8]">{t.ffmpegDirDesc}</p>
+            </div>
+
             <div className="grid grid-cols-3 gap-3 max-sm:grid-cols-1">
               <div>
                 <label

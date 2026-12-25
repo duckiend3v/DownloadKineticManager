@@ -72,3 +72,55 @@ fn rejects_unknown_fields_and_credentials() {
     assert!(matches!(decode(v.to_string().as_bytes()), Err("version")));
     assert!(!authorized("chrome-extension://*/"));
 }
+
+#[test]
+fn media_operations_allow_query_but_validate_selection_and_title() {
+    let id = || uuid::Uuid::new_v4().to_string();
+    let ok = |v: serde_json::Value| decode(v.to_string().as_bytes());
+    let url = "https://cdn.example/v/master.m3u8?token=abc&exp=1";
+    assert!(ok(json!({"v":1,"id":id(),"op":"inspectMedia","url":url})).is_ok());
+    assert!(
+        ok(json!({"v":1,"id":id(),"op":"captureMedia","url":"https://cdn.example/a.mp4?sig=1"}))
+            .is_ok()
+    );
+    // Ordinary downloads still refuse queries.
+    assert!(matches!(
+        ok(json!({"v":1,"id":id(),"op":"addDownload","url":url})),
+        Err("url")
+    ));
+    let add = |sel: serde_json::Value| json!({"v":1,"id":id(),"op":"addMedia","url":url,"selection":sel,"title":"Clip 1"});
+    assert!(ok(add(json!({"video":"v2","audio":"a0"}))).is_ok());
+    assert!(ok(add(json!({"video":"v2","audioOnly":true}))).is_ok());
+    assert!(ok(add(json!({"audio":"d3"}))).is_ok());
+    for bad in [
+        json!({}),
+        json!({"video":"V2"}),
+        json!({"video":"../x"}),
+        json!({"video":"v2","audio":"a0","audioOnly":true}),
+        json!({"audioOnly":true}),
+        json!({"video":"v2","extra":1}),
+        json!({"video":null}),
+    ] {
+        assert!(ok(add(bad.clone())).is_err(), "{bad}");
+    }
+    for bad_url in [
+        "https://h/m.m3u8#t",
+        "file:///c:/m.m3u8",
+        "https://u:p@h/m.m3u8",
+        "blob:https://h/1",
+    ] {
+        assert!(
+            ok(json!({"v":1,"id":id(),"op":"inspectMedia","url":bad_url})).is_err(),
+            "{bad_url}"
+        );
+    }
+    let mut long = add(json!({"video":"v2"}));
+    long["title"] = json!("x".repeat(201));
+    assert!(matches!(ok(long), Err("title")));
+    let mut ctrl = add(json!({"video":"v2"}));
+    ctrl["title"] = json!("a\nb");
+    assert!(matches!(ok(ctrl), Err("title")));
+    // Selection and title belong to addMedia only.
+    assert!(ok(json!({"v":1,"id":id(),"op":"inspectMedia","url":url,"title":"x"})).is_err());
+    assert!(ok(json!({"v":1,"id":id(),"op":"addMedia","url":url})).is_err());
+}
