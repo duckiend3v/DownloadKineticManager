@@ -455,6 +455,26 @@ Delivery: slices 14A Network, 14B Download, 14C Desktop and 14D Hardening
 are implemented one after another, each tested and committed, with one
 report at the end of the phase. See [Phase 14](PHASE-14.md).
 
+Additions made during implementation, to be confirmed by the user:
+
+- `chrono` (already in the dependency tree through Tauri) is a direct
+  desktop dependency for the schedule's local time and weekday.
+- Tokio's `process` feature in the desktop runs `shutdown.exe` from the
+  Windows system folder after the confirmed "shut down when done".
+- npm `@tauri-apps/plugin-dialog` is the JavaScript side of the approved
+  dialog plugin.
+- No CSV crate: imports use a small RFC 4180 line parser with tests.
+
+Design points that differ from the plan:
+
+- History export always redacts query values; the store keeps no full
+  source URL for display, so a "full URL" export option is not offered.
+- Global headers refuse `Authorization` and `Cookie`, which would go to
+  every site; those are accepted per download and kept in Credential
+  Manager.
+- Per-download options live in the desktop's own `options.sqlite`, keyed
+  by download ID, and never contain secret values.
+
 ## Changing a decision
 
 Document the problem, options, trade-offs, test plan and impact on existing

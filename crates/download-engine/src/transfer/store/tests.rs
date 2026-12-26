@@ -283,6 +283,7 @@ async fn list_details_and_remove_enforce_terminal_state() {
             ptx,
             stx,
             mtx,
+            RunExtras::default(),
         )
         .await
         .unwrap();

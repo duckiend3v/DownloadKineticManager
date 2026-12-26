@@ -137,6 +137,39 @@ pub enum Duplicate {
     Overwrite,
 }
 
+/// What enqueueing does about an existing destination.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DuplicateAction {
+    /// Go ahead (Rename picks a free name later).
+    Proceed,
+    /// Delete the existing file first.
+    Replace,
+}
+
+/// Decide what to do with `name` under `policy`. `reserved` means another
+/// download in the list owns that path.
+pub fn duplicate_action(
+    policy: Duplicate,
+    name: &str,
+    exists: bool,
+    reserved: bool,
+    confirmed: bool,
+) -> Result<DuplicateAction, String> {
+    match policy {
+        Duplicate::Rename => Ok(DuplicateAction::Proceed),
+        Duplicate::Skip if exists || reserved => Err(format!("Skipped: {name} already exists")),
+        Duplicate::Skip => Ok(DuplicateAction::Proceed),
+        Duplicate::Overwrite if reserved => Err(format!(
+            "{name} belongs to another download in the list; remove that one first"
+        )),
+        Duplicate::Overwrite if exists && !confirmed => {
+            Err(format!("Confirm replacing the existing file {name}"))
+        }
+        Duplicate::Overwrite if exists => Ok(DuplicateAction::Replace),
+        Duplicate::Overwrite => Ok(DuplicateAction::Proceed),
+    }
+}
+
 /// Extensions Windows can execute or that run code when opened.
 const EXECUTABLE: &[&str] = &[
     "exe",
@@ -220,6 +253,28 @@ mod tests {
         }
         assert!(validate(&vec![cat("V", "V", "mp4"); MAX_CATEGORIES + 1]).is_err());
         validate(&[cat("V", r"Media\Video", "mp4")]).unwrap();
+    }
+    #[test]
+    fn duplicate_policy_decides_before_any_byte_is_written() {
+        use Duplicate::*;
+        use DuplicateAction::*;
+        let d = |p, e, r, c| duplicate_action(p, "a.bin", e, r, c);
+        assert_eq!(d(Rename, true, true, false), Ok(Proceed));
+        assert_eq!(d(Skip, false, false, false), Ok(Proceed));
+        assert!(
+            d(Skip, true, false, false)
+                .unwrap_err()
+                .starts_with("Skipped")
+        );
+        assert!(d(Skip, false, true, false).is_err());
+        assert!(
+            d(Overwrite, true, false, false)
+                .unwrap_err()
+                .starts_with("Confirm replacing")
+        );
+        assert_eq!(d(Overwrite, true, false, true), Ok(Replace));
+        assert_eq!(d(Overwrite, false, false, false), Ok(Proceed));
+        assert!(d(Overwrite, true, true, true).is_err());
     }
     #[test]
     fn executables_are_recognized() {

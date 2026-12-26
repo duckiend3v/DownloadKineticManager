@@ -1,0 +1,28 @@
+Phase 14 checks - 2026-12-26
+Environment: Windows 11 Pro 10.0.22631 x64, i5-13500HX, Rust 1.91.1 MSVC,
+Node v26.15.0, pnpm workspace. File set: commits bf63e3e..HEAD (Phase 14).
+
+cargo fmt --all -- --check                                   ok
+cargo clippy --workspace --all-targets --locked -- -D warnings ok
+cargo test --workspace --locked                               ok, 0 failed
+  download-engine lib 30 passed (2 ignored), proxy 5, limits 3, redaction 1,
+  transfer 19, ranges 17 (1 ignored), persistence 17, connections 9
+  (1 ignored), lifecycle 5; http-transport 10; media-engine 18 + 7;
+  shared-types 3; dkm desktop 33 (real Credential Manager round trip);
+  dkm-native 1 + 1 + 2 + 5.
+cargo test -p download-engine --test limits ten_second -- --nocapture
+  {"limitBps":524288,"measuredBps":535441,"seconds":9.792,"error":0.0213}
+pnpm format:check                                             ok
+pnpm lint                                                     ok
+pnpm typecheck                                                ok (desktop, extension)
+pnpm test                                                     55 passed, 0 failed
+pnpm build                                                    ok (desktop bundle 406 kB)
+
+Benchmark (P1): benchmarks/run-benchmark.ps1 -Suite sizes, baseline CLI
+from bf63e3e vs Phase 14 CLI; 66 + 33 records, 0 failed or unverified.
+Results and reading in docs/BENCHMARKS.md; raw runs in
+docs/phase-14-bench-runs.jsonl.
+
+Not run: manual Windows checks W1 (startup entry), W2 (tray and
+notifications), S2 (shutdown dialog and cancel in the running app).
+Reason: they need an interactive desktop session; tracked as P14-L10.

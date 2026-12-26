@@ -291,24 +291,15 @@ impl DownloadManager {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        match policy {
-            Duplicate::Rename => Ok(()),
-            Duplicate::Skip if exists || reserved => Err(format!("Skipped: {name} already exists")),
-            Duplicate::Skip => Ok(()),
-            Duplicate::Overwrite if reserved => Err(format!(
-                "{name} belongs to another download in the list; remove that one first"
-            )),
-            Duplicate::Overwrite if exists && !confirmed => {
-                Err(format!("Confirm replacing the existing file {name}"))
-            }
-            Duplicate::Overwrite if exists => {
+        match organize::duplicate_action(policy, &name, exists, reserved, confirmed)? {
+            organize::DuplicateAction::Proceed => Ok(()),
+            organize::DuplicateAction::Replace => {
                 let path = target.to_owned();
                 tokio::task::spawn_blocking(move || std::fs::remove_file(path))
                     .await
                     .map_err(|_| "File task failed".to_owned())?
                     .map_err(|e| format!("Could not replace {name}: {e}"))
             }
-            Duplicate::Overwrite => Ok(()),
         }
     }
 

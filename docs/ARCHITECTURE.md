@@ -4,6 +4,26 @@ This document describes the target Windows application. The
 [decision record](DECISIONS.md) distinguishes agreed constraints from design
 proposals. See [Progress](PROGRESS.md) for implementation evidence.
 
+## Phase 14 advanced features
+
+- `http-transport::Profile` carries a task's proxy (system, direct or manual
+  HTTP/HTTPS/SOCKS5), User-Agent, validated extra headers and retry backoff.
+  Clients are cached per proxy and User-Agent; headers are added per
+  request, and `Authorization`/`Cookie` never follow a redirect to another
+  origin. `diagnose` reports DNS, TCP and HTTP stages without a download.
+- `download-engine::SpeedLimit` is a GCRA byte-rate limit checked once per
+  received chunk: one global limit on the `Engine` and one per task, both
+  adjustable while running. `checksum` verifies MD5, SHA-1, SHA-256 or
+  SHA-512 on a blocking thread. `RunExtras` passes the per-run profile and
+  limit through the store without persisting them.
+- The desktop resolves a profile per run from global `NetworkSettings` and
+  the download's `TaskOptions` (in `options.sqlite`). Secrets live only in
+  Windows Credential Manager (`secrets.rs`). `features.rs` adds checksum
+  results, automatic retries, the schedule window, the confirmed shutdown,
+  clipboard offers, imports and exports, and opening files with an
+  executable guard. The UI never starts a download, opens a program or
+  shuts down without an explicit user action.
+
 ## Phase 12 desktop integration
 
 The [native adapter](NATIVE-MESSAGING.md) forwards validated frames to one

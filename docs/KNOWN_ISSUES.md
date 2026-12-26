@@ -1,5 +1,33 @@
 # Download Kinetic Manager known issues
 
+## Phase 14 limits
+
+- P14-L1: Proxies are configured manually or taken from the system; PAC and
+  WPAD scripts are not evaluated.
+- P14-L2: Media (HLS/DASH/page track) jobs do not use the proxy, speed
+  limit or schedule; they keep their Phase 13 network path.
+- P14-L3: The schedule pauses running HTTP downloads when its window
+  closes and resumes those it paused when it opens; downloads paused by
+  the user stay paused. It is checked every 20 s.
+- P14-L4: Automatic retries cover transient failures (timeouts, network
+  errors, HTTP 408/425/429/5xx). Their counter lives in memory and resets
+  when the app restarts.
+- P14-L5: History export always hides query values. Full signed URLs are
+  never exported.
+- P14-L6: "Shut down when done" uses Windows `shutdown /s /t 60`; Windows
+  shows its own notice and `shutdown /a` (or Cancel in DKM) aborts it.
+- P14-L7: Clipboard offers only cover links whose file extension is in a
+  category; text already on the clipboard when watching starts is ignored.
+- P14-L8: The light theme maps the existing palette; chart grid lines and
+  accent colors are shared by both themes.
+- P14-L9: The P1 A/B shows static and adaptive 1 GB medians 6–7 % below
+  the baseline within overlapping ranges (see Benchmarks). A longer
+  isolated run (RAM disk or fixed CPU clocks) is needed to resolve a cost
+  below run-to-run noise.
+- P14-L10: Startup registration, tray, OS notifications, Credential
+  Manager in the running app and the shutdown dialog have unit and
+  integration coverage but no recorded manual Windows run yet (W1, W2, S2).
+
 ## Phase 13 review
 
 | ID | Severity | Finding and impact | Fix and regression evidence |

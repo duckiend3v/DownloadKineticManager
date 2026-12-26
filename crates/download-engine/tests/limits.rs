@@ -13,9 +13,14 @@ use tokio::{
 };
 
 const SIZE: usize = 1024 * 1024;
+const LONG: usize = 5 * 1024 * 1024;
 
 /// Serves SIZE bytes of zeros without range support.
 async fn server() -> String {
+    server_of(SIZE).await
+}
+
+async fn server_of(size: usize) -> String {
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
     tokio::spawn(async move {
@@ -28,10 +33,10 @@ async fn server() -> String {
                 }
                 let head = req.starts_with(b"HEAD");
                 let _ = s
-                    .write_all(format!("HTTP/1.1 200 OK\r\nAccept-Ranges: none\r\nContent-Length: {SIZE}\r\n\r\n").as_bytes())
+                    .write_all(format!("HTTP/1.1 200 OK\r\nAccept-Ranges: none\r\nContent-Length: {size}\r\n\r\n").as_bytes())
                     .await;
                 if !head {
-                    let _ = s.write_all(&vec![0u8; SIZE]).await;
+                    let _ = s.write_all(&vec![0u8; size]).await;
                 }
             });
         }
@@ -40,7 +45,10 @@ async fn server() -> String {
 }
 
 async fn timed(engine: Engine, task_limit: SpeedLimit) -> Duration {
-    let url = server().await;
+    timed_url(engine, task_limit, server().await, SIZE).await
+}
+
+async fn timed_url(engine: Engine, task_limit: SpeedLimit, url: String, size: usize) -> Duration {
     let dir = tempdir().unwrap();
     let path = dir.path().join("out.bin");
     let t = Duration::from_secs(5);
@@ -61,7 +69,7 @@ async fn timed(engine: Engine, task_limit: SpeedLimit) -> Duration {
         .download(&mut task, opts, CancellationToken::new(), tx)
         .await
         .unwrap();
-    assert_eq!(std::fs::metadata(&path).unwrap().len(), SIZE as u64);
+    assert_eq!(std::fs::metadata(&path).unwrap().len(), size as u64);
     start.elapsed()
 }
 
@@ -91,4 +99,29 @@ async fn global_limit_applies_and_unlimited_is_fast() {
     )
     .await;
     assert!(took < Duration::from_millis(1000), "{took:?}");
+}
+
+/// Acceptance D1: the average rate over a 10 s transfer is within 10 %.
+#[tokio::test]
+async fn ten_second_transfer_holds_the_limit_within_ten_percent() {
+    let limit = 512 * 1024;
+    let url = server_of(LONG).await;
+    let took = timed_url(
+        Engine::default(),
+        SpeedLimit::new(limit).unwrap(),
+        url,
+        LONG,
+    )
+    .await;
+    let rate = LONG as f64 / took.as_secs_f64();
+    let err = (rate - limit as f64).abs() / limit as f64;
+    println!(
+        "{{\"limitBps\":{limit},\"measuredBps\":{rate:.0},\"seconds\":{:.3},\"error\":{err:.4}}}",
+        took.as_secs_f64()
+    );
+    assert!(
+        err <= 0.10,
+        "rate {rate:.0} B/s vs {limit} B/s ({:.1} %)",
+        err * 100.0
+    );
 }

@@ -1,6 +1,8 @@
 # Phase 14 - Advanced download manager features
 
-Status: in progress. Dependencies and delivery order approved (ADR-023).
+Status: implemented; automated criteria pass. Open until the manual Windows
+checks W1, W2 and S2 are recorded (P14-L10). Dependencies approved in
+ADR-023; additions listed there await confirmation.
 
 ## Scope
 
@@ -24,7 +26,7 @@ four meet their criteria.
 
 ## Design
 
-- Proxy and headers live in `http-transport` as a `NetworkProfile`
+- Proxy and headers live in `http-transport` as a `Profile`
   (proxy URL, credential reference, User-Agent, extra headers). The engine
   receives a resolved profile per task; the global profile is the default and
   a task may override it. Clients are cached per profile so connection reuse is
@@ -46,8 +48,8 @@ four meet their criteria.
   failed and keeps the file.
 - Duplicates: per-setting policy `rename` (default), `overwrite` (with
   confirmation) or `skip`, applied before any byte is written.
-- Categories: extension-to-folder rules with sane defaults (Video, Music,
-  Documents, Archives, Programs, Other), user-editable and validated.
+- Categories: extension-to-folder rules with defaults (Video, Music,
+  Documents, Compressed, Programs, Pictures), user-editable and validated.
 - Scheduler: start/stop windows by local time and weekday, persisted, driven
   by a Tokio task. Optional "shut down when queue completes" requires an
   explicit confirmation dialog with a cancelable countdown.
@@ -55,8 +57,8 @@ four meet their criteria.
   the category extensions and offers (never starts) a download.
 - Import: TXT (one URL per line) and CSV (url, optional filename, folder,
   checksum), bounded to 10 000 rows, preview before adding.
-- Export: history as CSV or JSON with URLs redacted to origin and path by
-  default; full URLs only when the user ticks an option.
+- Export: history as CSV or JSON with query values always redacted (see
+  ADR-023 additions: the store keeps no full URL for display).
 - Settings import/export: JSON with schema version, validated on import,
   never containing secrets.
 
@@ -102,3 +104,39 @@ four meet their criteria.
 - The speed limiter must not add overhead when off.
 - Credential Manager behaviour differs for service accounts; tests use a
   dedicated target name and clean up.
+
+## Results
+
+Evidence: [checks](phase-14-checks.txt), [benchmark](BENCHMARKS.md#phase-14-performance-guard-p1).
+Test files: `crates/download-engine/tests/{proxy,limits,redaction}.rs`,
+`crates/http-transport/src/{profile,diagnose}.rs`, desktop modules
+`secrets`, `network`, `organize`, `batch`, `schedule`, `settings`,
+`features`, and `tests/desktop-phase14.test.mts`.
+
+| ID | Status | Evidence |
+|---|---|---|
+| N1 | Pass | `http_proxy_carries_plain_and_tls_downloads_with_auth` (HTTP and CONNECT, 407 then auth), `socks5_proxy_carries_downloads_and_resolves_names_remotely` |
+| N2 | Pass | `direct_mode_ignores_proxies_and_tls_stays_verified_through_proxies`; desktop `resolves_overrides_and_reads_secrets_from_secure_storage` |
+| N3 | Pass (automated) | `round_trips_through_the_os_store_and_cleans_up` (real Credential Manager), `requests_split_secrets_from_persisted_options`, `global_settings_refuse_credentials_and_bad_values`, settings export test clears the saved flag |
+| N4 | Pass | `diagnostics_report_each_stage_and_proxy_failures` (reachable, 407, unreachable proxy, timeout) |
+| N5 | Pass | `headers_are_controlled`, `user_agent_and_headers_are_sent_but_credentials_stay_on_the_origin` |
+| N6 | Pass | `diagnostics_report_each_stage_and_proxy_failures` (DNS, TCP, status, ranges, timings; TLS errors classified) |
+| D1 | Pass | `ten_second_transfer_holds_the_limit_within_ten_percent`: 512 KiB/s limit, 535 441 B/s over 9.79 s (2.1 %); `per_task_limit_holds_within_ten_percent`, `global_limit_applies_and_unlimited_is_fast`, live change in `holds_the_rate_and_can_change_or_lift_it` |
+| D2 | Pass | `retry_delays_grow_and_are_capped`, `only_transient_errors_are_retried`, existing Retry-After tests in `transfer.rs` |
+| D3 | Pass | Workers and concurrent downloads validated in `validates_progress_hz_language_and_limits`; existing bound tests in `connections.rs` |
+| D4 | Pass | `verifies_files_with_every_algorithm`, `parses_and_rejects`; frontend `normalizeChecksum` test |
+| D5 | Pass | `duplicate_policy_decides_before_any_byte_is_written` |
+| D6 | Pass | `defaults_are_valid_and_route_by_extension`, `rejects_invalid_rules` |
+| D7 | Pass | `windows_in_one_day_and_over_midnight`, `rejects_bad_times`; schedule persisted in `settings_round_trip_and_old_files_load` |
+| D8 | Pass | `txt_import_validates_with_line_numbers`, `csv_import_reads_columns_and_quotes`, `import_is_bounded` |
+| D9 | Pass | `history_export_quotes_and_defuses_formulas` (query values hidden, formulas defused) |
+| D10 | Pass (automated) | `clipboard_detection_only_offers_downloadable_links`; default off in settings tests |
+| W1 | Manual pending | Autostart plugin wired, opt-in default false |
+| W2 | Manual pending | Tray and notification settings wired |
+| W3 | Pass (automated) | `executables_are_recognized`, frontend `isExecutableName`; open asks first, never auto-runs |
+| W4 | Pass | `shortcuts map keys to actions…` frontend test |
+| W5 | Pass | settings export/import tests reject wrong format, version and invalid values |
+| W6 | Pass (automated) | key parity and theme variable tests in `desktop-phase14.test.mts` |
+| S1 | Pass | `secrets_never_reach_the_logs` (TRACE level, proxy password, Authorization, Cookie, signed query) |
+| S2 | Partial | `shutdown_uses_the_system_program_with_a_grace_period`; confirm dialog and cancel wired, manual run pending |
+| P1 | Pass within noise | Two paired A/B runs, see Benchmarks and P14-L9 |

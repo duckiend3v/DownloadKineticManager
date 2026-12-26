@@ -1,5 +1,41 @@
 # VelocityDM benchmark protocol
 
+## Phase 14 performance guard (P1)
+
+Paired A/B on the Phase 09 harness, same machine and protocol as Phase 09
+(Windows 11 Pro 22631, i5-13500HX, NVMe `HFS512GEJ9X125N`, drive `D:`,
+High Performance plan, Rust 1.91.1 release). Baseline: CLI built from
+`bf63e3e` (before any Phase 14 engine change), SHA-256 `c833943f…4b4`.
+Candidate: CLI from the Phase 14 tree, SHA-256 `1ff2c19d…e47`, no limit,
+default profile. Round 0 warm-up excluded, alternating order, every output
+SHA-256 verified. Raw runs: [phase-14-bench-runs.jsonl](phase-14-bench-runs.jsonl).
+
+Run 1 (5 rounds, 66 records, 0 failed or unverified):
+
+| Size | Mode | n base/cand | Baseline MB/s median [min..max] | Phase 14 MB/s median [min..max] | Δ median | RAM MiB base / cand |
+|---|---|---:|---:|---:|---:|---:|
+| 100MB | single | 5/5 | 345.5 [290.2..505.6] | 498.7 [309.2..638.7] | +44.4 % | 9.0 / 9.0 |
+| 100MB | static | 5/5 | 345.0 [247.9..467.0] | 341.8 [270.0..386.5] | -0.9 % | 15.9 / 17.0 |
+| 100MB | adaptive | 5/5 | 437.6 [290.7..599.3] | 451.7 [303.8..512.6] | +3.2 % | 11.1 / 10.9 |
+| 1GB | single | 5/5 | 571.6 [515.4..784.4] | 649.7 [586.0..699.9] | +13.7 % | 9.0 / 9.2 |
+| 1GB | static | 5/5 | 474.2 [338.6..561.0] | 356.1 [308.4..428.6] | -24.9 % | 17.7 / 17.7 |
+| 1GB | adaptive | 5/5 | 499.7 [344.8..587.4] | 440.7 [375.5..615.6] | -11.8 % | 12.4 / 12.4 |
+
+Run 2 (8 rounds, 1 GB only, 0 failed or unverified):
+
+| Size | Mode | n base/cand | Baseline MB/s median [min..max] | Phase 14 MB/s median [min..max] | Δ median |
+|---|---|---:|---:|---:|---:|
+| 1GB (rerun) | static | 8/8 | 515.9 [394.9..609.0] | 484.7 [320.5..565.1] | -6.0 % |
+| 1GB (rerun) | adaptive | 8/8 | 509.0 [333.4..569.5] | 472.7 [329.5..575.4] | -7.1 % |
+
+Reading: medians move in both directions (single +14 % to +44 %, static
+and adaptive −1 % to −25 % in run 1, −6 % and −7 % in run 2) and every
+candidate range overlaps the baseline range; loopback-to-NVMe spread on this
+machine is 30–50 % between runs of the same binary. With no limit the
+added hot-path work is two relaxed atomic loads per received chunk. P1 is
+recorded as within noise; a small (<10 %) static/adaptive cost at 1 GB cannot
+be excluded by these runs and is tracked as P14-L9.
+
 ## Phase 09 download engine benchmarking and profiling
 
 Run on Windows 11 Pro build 22631 x64, 13th Gen Intel Core i5-13500HX
