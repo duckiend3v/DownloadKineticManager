@@ -70,7 +70,7 @@ The [architecture](ARCHITECTURE.md) describes the target design. The
 | P11 - Chromium browser extension                    | Complete; host in P12          | [Review checks](phase-11-review-checks.txt)                              |
 | P07 - Pause, resume, persistence and crash recovery | Reviewed on Windows x64 NTFS   | [Review checks](phase-07-review-checks.txt)                              |
 | P13 - Video and audio download engine               | Complete; A12 verified on Brave | [Plan](PHASE-13.md), [Windows checks](phase-13-checks.txt)               |
-| P14 - Advanced download manager features           | Implemented; manual W1/W2/S2 pending | [Plan](PHASE-14.md), [Checks](phase-14-checks.txt)                  |
+| P14 - Advanced download manager features           | Complete; see P14-L10, P14-L11        | [Plan](PHASE-14.md), [Checks](phase-14-checks.txt)                  |
 | P08 - Reliability and performance evaluation        | Not started                    | None                                                                     |
 | P09 - Download engine benchmarking and profiling    | Reviewed on Windows x64 NVMe   | [Benchmarks](BENCHMARKS.md), [review checks](phase-09-review-checks.txt) |
 | P10 - Production desktop UI/UX                      | Reviewed on Windows x64        | [Desktop UI](PHASE-10.md), [review checks](phase-10-review-checks.txt)   |

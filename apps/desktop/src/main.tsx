@@ -453,7 +453,7 @@ function MainApp() {
         id: 'shutdown',
         label: shutdownArmed ? t14.shutdownCancel : t14.shutdownWhenDone,
         icon: Power,
-        action: () => void toggleShutdown(),
+        action: () => void toggleShutdown().catch(notifyError),
       },
     ];
     if (selectedItem?.state === 'Completed') {

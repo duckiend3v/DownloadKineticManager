@@ -23,6 +23,12 @@ from bf63e3e vs Phase 14 CLI; 66 + 33 records, 0 failed or unverified.
 Results and reading in docs/BENCHMARKS.md; raw runs in
 docs/phase-14-bench-runs.jsonl.
 
-Not run: manual Windows checks W1 (startup entry), W2 (tray and
-notifications), S2 (shutdown dialog and cancel in the running app).
-Reason: they need an interactive desktop session; tracked as P14-L10.
+Manual Windows checks (release build, 2026-12-26):
+  W1 startup on: HKCU Run "DKM - Download Kinetic Manager" =
+     "...\target\release\dkm.exe" --minimized; startup off: value removed.
+  W2 minimize with "minimize to tray": main window hidden, process alive;
+     tray icon click restored it. Toast delivery not observed.
+  S2 palette "Shut down when done": warning confirmation shown; Yes while
+     idle -> error toast "Nothing is downloading; shutdown was not
+     scheduled" (after fixing immediate shutdown on idle arm).
+  Found: relaunch while in tray exits silently (P14-L11).

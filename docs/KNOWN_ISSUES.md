@@ -24,9 +24,15 @@
   the baseline within overlapping ranges (see Benchmarks). A longer
   isolated run (RAM disk or fixed CPU clocks) is needed to resolve a cost
   below run-to-run noise.
-- P14-L10: Startup registration, tray, OS notifications, Credential
-  Manager in the running app and the shutdown dialog have unit and
-  integration coverage but no recorded manual Windows run yet (W1, W2, S2).
+- P14-L10: OS toast delivery and cancelling a running Windows shutdown
+  countdown were not exercised manually; they are covered by unit tests.
+- P14-L11: While DKM sits in the tray, starting it again (Start menu,
+  shortcut) exits silently instead of showing the window; the tray icon
+  restores it. Fix needs a second-instance signal (e.g.
+  `tauri-plugin-single-instance`, not yet approved).
+- Fixed during manual checks: arming "shut down when done" while idle used
+  to start the 60 s Windows shutdown at once. Arming now requires pending
+  work and only completion of that work triggers it.
 
 ## Phase 13 review
 

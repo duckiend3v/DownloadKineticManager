@@ -455,7 +455,7 @@ Delivery: slices 14A Network, 14B Download, 14C Desktop and 14D Hardening
 are implemented one after another, each tested and committed, with one
 report at the end of the phase. See [Phase 14](PHASE-14.md).
 
-Additions made during implementation, to be confirmed by the user:
+Additions made during implementation, confirmed by the user on 2026-12-26:
 
 - `chrono` (already in the dependency tree through Tauri) is a direct
   desktop dependency for the schedule's local time and weekday.

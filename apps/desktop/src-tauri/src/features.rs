@@ -511,11 +511,13 @@ impl DownloadManager {
         if enabled && !confirmed {
             return Err("Shutting down requires confirmation".into());
         }
+        // Arming only waits for running work to end; it never shuts down an
+        // idle machine, so there must be something to wait for.
+        if enabled && !self.has_pending_work().await {
+            return Err("Nothing is downloading; shutdown was not scheduled".into());
+        }
         self.shutdown_armed.store(enabled, Ordering::Release);
         let _ = self.app.emit("shutdown:armed", enabled);
-        if enabled {
-            self.check_shutdown().await;
-        }
         Ok(())
     }
 
@@ -531,15 +533,19 @@ impl DownloadManager {
         Ok(())
     }
 
-    async fn check_shutdown(&self) {
-        if !self.shutdown_armed.load(Ordering::Acquire) || self.is_quitting() {
-            return;
-        }
+    async fn has_pending_work(&self) -> bool {
         let busy = {
             let inner = self.inner.lock().await;
             !inner.queue.is_empty() || inner.jobs.values().any(|j| j.active.is_some())
         };
-        if busy || self.media.running().await > 0 {
+        busy || self.media.running().await > 0
+    }
+
+    async fn check_shutdown(&self) {
+        if !self.shutdown_armed.load(Ordering::Acquire) || self.is_quitting() {
+            return;
+        }
+        if self.has_pending_work().await {
             return;
         }
         if !self.shutdown_armed.swap(false, Ordering::AcqRel) {

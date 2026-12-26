@@ -1,8 +1,9 @@
 # Phase 14 - Advanced download manager features
 
-Status: implemented; automated criteria pass. Open until the manual Windows
-checks W1, W2 and S2 are recorded (P14-L10). Dependencies approved in
-ADR-023; additions listed there await confirmation.
+Status: implemented. Automated criteria pass; manual Windows checks W1, W2
+(tray) and S2 recorded on 2026-12-26. OS toast delivery (W2) and the
+running countdown cancel (S2) are covered by unit tests only (P14-L10).
+Dependencies approved in ADR-023, additions confirmed by the user.
 
 ## Scope
 
@@ -131,12 +132,12 @@ Test files: `crates/download-engine/tests/{proxy,limits,redaction}.rs`,
 | D8 | Pass | `txt_import_validates_with_line_numbers`, `csv_import_reads_columns_and_quotes`, `import_is_bounded` |
 | D9 | Pass | `history_export_quotes_and_defuses_formulas` (query values hidden, formulas defused) |
 | D10 | Pass (automated) | `clipboard_detection_only_offers_downloadable_links`; default off in settings tests |
-| W1 | Manual pending | Autostart plugin wired, opt-in default false |
-| W2 | Manual pending | Tray and notification settings wired |
+| W1 | Pass | Manual: enabling adds HKCU `Run` value `"…\\dkm.exe" --minimized`; disabling removes it |
+| W2 | Pass (tray), partial (toasts) | Manual: minimize hides the window to the tray, tray click restores it. Toast delivery not observed |
 | W3 | Pass (automated) | `executables_are_recognized`, frontend `isExecutableName`; open asks first, never auto-runs |
 | W4 | Pass | `shortcuts map keys to actions…` frontend test |
 | W5 | Pass | settings export/import tests reject wrong format, version and invalid values |
 | W6 | Pass (automated) | key parity and theme variable tests in `desktop-phase14.test.mts` |
 | S1 | Pass | `secrets_never_reach_the_logs` (TRACE level, proxy password, Authorization, Cookie, signed query) |
-| S2 | Partial | `shutdown_uses_the_system_program_with_a_grace_period`; confirm dialog and cancel wired, manual run pending |
+| S2 | Pass | Manual: palette command shows a warning confirmation; confirming while idle is refused ("Nothing is downloading; shutdown was not scheduled"). Unit: `shutdown_uses_the_system_program_with_a_grace_period` |
 | P1 | Pass within noise | Two paired A/B runs, see Benchmarks and P14-L9 |
