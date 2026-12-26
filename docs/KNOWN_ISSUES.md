@@ -61,6 +61,14 @@
   loads it itself (webRequest type `media`). Facebook, whose DASH manifest is
   embedded in the page rather than fetched, therefore shows no button.
   Supporting it would mean reading page data, which is a separate feature.
+- P13-R16 (fixed): orphaned content scripts still threw "Extension context
+  invalidated" because reading `chrome.runtime.id` throws once the context is
+  gone, and that check was outside the try block. All runtime access is now
+  inside it, and panel promises stop the script on failure.
+- TikTok shows no button, the same class as Facebook: the player uses a blob
+  (MediaSource) URL and fetches its MP4 by script, and the CDN expects
+  TikTok's session cookies, which DKM's cookie-free requests do not carry.
+  Deferred with Facebook.
 - Deferred (user decision, 2026-12-26): Facebook video detection, which
   would read the DASH manifest or SD/HD links embedded in page data. It needs
   site-specific parsing and an architecture approval, since the extension

@@ -20,11 +20,9 @@
   let stopped = false;
   const send = <T>(message: object) =>
     new Promise<{ value?: T; error?: string }>((resolve) => {
-      if (stopped || !chrome.runtime?.id) {
-        stop();
-        return resolve({ error: 'offline' });
-      }
       try {
+        // Reading runtime.id can itself throw once the context is gone.
+        if (stopped || !chrome.runtime?.id) throw Error('orphaned');
         chrome.runtime.sendMessage(message, (reply) => {
           void chrome.runtime.lastError;
           resolve(reply ?? { error: 'offline' });
@@ -127,9 +125,9 @@
     if (!e.isTrusted) return;
     if (!panel.hidden) return void (panel.hidden = true);
     panel.hidden = false;
-    if (items.length === 1) return void choose(items[0]!);
+    if (items.length === 1) return void choose(items[0]!).catch(stop);
     heading(t.detected!);
-    for (const item of items) row(item.label, () => void choose(item));
+    for (const item of items) row(item.label, () => void choose(item).catch(stop));
   });
   // Throttle, not debounce: a page that mutates constantly must still be
   // checked, and at most once per 800 ms.
@@ -138,7 +136,7 @@
     if (pending || stopped) return;
     pending = window.setTimeout(() => {
       pending = 0;
-      void refresh();
+      refresh().catch(stop);
     }, 800);
   };
   // Media requests usually start after playback begins.
