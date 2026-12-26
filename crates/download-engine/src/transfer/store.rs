@@ -56,6 +56,14 @@ pub struct JobDetails {
     pub updated_at: i64,
 }
 
+/// Per-run settings that are not persisted with the job: the resolved
+/// network profile (which may hold secrets) and the live speed limit.
+#[derive(Clone, Debug, Default)]
+pub struct RunExtras {
+    pub profile: http_transport::Profile,
+    pub speed_limit: crate::SpeedLimit,
+}
+
 /// Mask userinfo, fragments, and query parameter values for safe display and logs.
 pub fn redact_url(raw: &str) -> String {
     let Ok(mut url) = Url::parse(raw) else {
@@ -589,8 +597,17 @@ CREATE TABLE IF NOT EXISTS request_bindings(request TEXT PRIMARY KEY,digest BLOB
         control: Control,
         updates: watch::Sender<Option<Progress>>,
     ) -> Result<Receipt> {
-        self.run_inner(engine, id, url, control, updates, None, None)
-            .await
+        self.run_inner(
+            engine,
+            id,
+            url,
+            control,
+            updates,
+            None,
+            None,
+            RunExtras::default(),
+        )
+        .await
     }
     #[allow(clippy::too_many_arguments)]
     pub async fn run_with_telemetry(
@@ -602,6 +619,7 @@ CREATE TABLE IF NOT EXISTS request_bindings(request TEXT PRIMARY KEY,digest BLOB
         updates: watch::Sender<Option<Progress>>,
         segments: watch::Sender<Vec<SegmentProgress>>,
         monitor_tx: tokio::sync::oneshot::Sender<http_transport::NetworkMonitor>,
+        extras: RunExtras,
     ) -> Result<Receipt> {
         self.run_inner(
             engine,
@@ -611,6 +629,7 @@ CREATE TABLE IF NOT EXISTS request_bindings(request TEXT PRIMARY KEY,digest BLOB
             updates,
             Some(segments),
             Some(monitor_tx),
+            extras,
         )
         .await
     }
@@ -624,6 +643,7 @@ CREATE TABLE IF NOT EXISTS request_bindings(request TEXT PRIMARY KEY,digest BLOB
         updates: watch::Sender<Option<Progress>>,
         segments_tx: Option<watch::Sender<Vec<SegmentProgress>>>,
         monitor_tx: Option<tokio::sync::oneshot::Sender<http_transport::NetworkMonitor>>,
+        extras: RunExtras,
     ) -> Result<Receipt> {
         let s = self.clone();
         let (job, mut task, options) = blocking(move || {
@@ -680,8 +700,8 @@ CREATE TABLE IF NOT EXISTS request_bindings(request TEXT PRIMARY KEY,digest BLOB
                     max_redirects: redirects,
                     expected_sha256: expected,
                     additional_ca_pem: None,
-                    profile: Default::default(),
-                    speed_limit: Default::default(),
+                    profile: extras.profile,
+                    speed_limit: extras.speed_limit,
                 },
             ))
         })

@@ -16,7 +16,9 @@ use std::{
     time::Instant,
 };
 pub use tokio_util::sync::CancellationToken;
-pub use transfer::store::{Control, JobDetails, JobInfo, Reservation, Store, redact_url};
+pub use transfer::store::{
+    Control, JobDetails, JobInfo, Reservation, RunExtras, Store, redact_url,
+};
 pub mod checksum;
 pub mod limit;
 pub use limit::SpeedLimit;

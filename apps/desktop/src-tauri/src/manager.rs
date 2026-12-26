@@ -1,5 +1,8 @@
 use crate::{
     media::MediaJobs,
+    network::{HeaderSetting, OptionsStore},
+    organize::{self, Duplicate},
+    secrets::Secrets,
     settings::{self, DesktopSettings},
     tray,
 };
@@ -7,6 +10,7 @@ use download_engine::{
     ConnectionManager, Control, DiskConfig, DownloadTask, DynamicConfig, Engine, EngineStatus,
     JobDetails, NetworkMonitor, Progress, SegmentProgress, Store, redact_url, safe_component,
 };
+use download_engine::{SpeedLimit, checksum::Checksum};
 use serde::{Deserialize, Serialize};
 use shared_types::{DownloadConfig, DownloadError, NetworkConfig};
 use std::{
@@ -93,45 +97,73 @@ pub struct AddDownloadRequest {
     pub max_retries: Option<u16>,
     pub expected_sha256: Option<String>,
     pub start_immediately: Option<bool>,
+    /// `algorithm:hex` or bare hex (MD5, SHA-1, SHA-256, SHA-512).
+    pub checksum: Option<String>,
+    /// "global" (default), "system", "direct" or "manual".
+    pub proxy_mode: Option<String>,
+    pub proxy_url: Option<String>,
+    pub proxy_user: Option<String>,
+    /// Saved to Windows Credential Manager, never persisted elsewhere.
+    pub proxy_password: Option<String>,
+    pub user_agent: Option<String>,
+    /// Authorization and Cookie values go to secure storage.
+    pub headers: Option<Vec<HeaderSetting>>,
+    pub speed_limit_kib: Option<u64>,
+    pub duplicate: Option<Duplicate>,
+    /// Required to replace an existing file.
+    pub confirm_overwrite: Option<bool>,
 }
 
-struct ActiveRun {
-    control: Control,
+pub(crate) struct ActiveRun {
+    pub(crate) control: Control,
     progress_rx: watch::Receiver<Option<Progress>>,
     segments_rx: watch::Receiver<Vec<SegmentProgress>>,
     monitor: Option<NetworkMonitor>,
     started: Instant,
     delete_on_cancel: bool,
+    pub(crate) speed: SpeedLimit,
 }
 
-struct ManagedJob {
-    snapshot: DownloadSnapshot,
+pub(crate) struct ManagedJob {
+    pub(crate) snapshot: DownloadSnapshot,
     volatile_url: Option<String>,
     dynamic: bool,
-    active: Option<ActiveRun>,
+    pub(crate) active: Option<ActiveRun>,
+    pub(crate) auto_retries: u8,
 }
 
-struct Inner {
+pub(crate) struct Inner {
     next_id: u64,
-    jobs: HashMap<u64, ManagedJob>,
-    queue: VecDeque<u64>,
-    reserved_destinations: HashSet<String>,
+    pub(crate) jobs: HashMap<u64, ManagedJob>,
+    pub(crate) queue: VecDeque<u64>,
+    pub(crate) reserved_destinations: HashSet<String>,
     aggregate_history: VecDeque<SpeedPoint>,
+    /// Paused by the schedule, resumed when its window opens.
+    pub(crate) schedule_held: HashSet<u64>,
 }
 
 #[derive(Clone)]
 pub struct DownloadManager {
-    data_dir: PathBuf,
+    pub(crate) data_dir: PathBuf,
     pub(crate) store: Store,
-    settings: Arc<RwLock<DesktopSettings>>,
+    pub(crate) settings: Arc<RwLock<DesktopSettings>>,
     connections: ConnectionManager,
     engine: Arc<RwLock<Engine>>,
     status_engine: Arc<Engine>,
-    inner: Arc<Mutex<Inner>>,
-    notify: Arc<Notify>,
-    app: AppHandle,
+    pub(crate) inner: Arc<Mutex<Inner>>,
+    pub(crate) notify: Arc<Notify>,
+    pub(crate) app: AppHandle,
     quitting: Arc<AtomicBool>,
     pub(crate) media: MediaJobs,
+    pub(crate) secrets: Secrets,
+    pub(crate) options: OptionsStore,
+    /// Shared by every engine this manager builds.
+    pub(crate) global_speed: SpeedLimit,
+    /// Set only after the user confirmed "shut down when done".
+    pub(crate) shutdown_armed: Arc<AtomicBool>,
+    /// Wakes the background pump (used where calling pump_queue directly
+    /// would make the future types recursive).
+    pub(crate) pump: Arc<Notify>,
 }
 
 fn now_ms() -> u64 {
@@ -225,6 +257,7 @@ fn unique_destination_avoiding(dir: &Path, file_name: &str, reserved: &HashSet<S
 fn build_shared_engine(
     connections: &ConnectionManager,
     s: &DesktopSettings,
+    speed: &SpeedLimit,
 ) -> Result<Engine, String> {
     let disk = DiskConfig {
         block_bytes: s.block_kib * 1024,
@@ -235,7 +268,11 @@ fn build_shared_engine(
     Engine::default()
         .with_disk(disk)
         .map_err(|e| format!("Invalid disk settings: {e}"))
-        .map(|engine| engine.with_connections(connections.clone(), jobs))
+        .map(|engine| {
+            engine
+                .with_connections(connections.clone(), jobs)
+                .with_speed_limit(speed.clone())
+        })
 }
 
 fn from_details(d: JobDetails) -> DownloadSnapshot {
@@ -350,6 +387,7 @@ impl DownloadManager {
                     volatile_url: None,
                     dynamic: loaded.dynamic_segmentation,
                     active: None,
+                    auto_retries: 0,
                 },
             );
         }
@@ -358,7 +396,26 @@ impl DownloadManager {
         let max_host = NonZeroU16::new(64).expect("valid host cap");
         let connections = ConnectionManager::new(max_global, max_host)
             .map_err(|e| format!("Failed to initialize connection manager: {e}"))?;
-        let shared_engine = build_shared_engine(&connections, &loaded)?;
+        let global_speed = SpeedLimit::default();
+        global_speed
+            .set(loaded.network.speed_limit_kib * 1024)
+            .map_err(|e| e.to_string())?;
+        let shared_engine = build_shared_engine(&connections, &loaded, &global_speed)?;
+        let options_path = data_dir.join("options.sqlite");
+        let options = tokio::task::spawn_blocking(move || OptionsStore::open(options_path))
+            .await
+            .map_err(|_| "Initialization task panicked".to_owned())??;
+        // A checksum mismatch is recorded with the options; show it again.
+        for job in jobs.values_mut() {
+            let id = job.snapshot.id;
+            let o = options.clone();
+            if let Ok(Ok(Some(opts))) = tokio::task::spawn_blocking(move || o.get(id)).await
+                && opts.verified == Some(false)
+            {
+                job.snapshot.state = "Failed".into();
+                job.snapshot.error = Some(crate::features::mismatch_text(&opts));
+            }
+        }
 
         let manager = Self {
             data_dir,
@@ -373,12 +430,19 @@ impl DownloadManager {
                 queue: VecDeque::new(),
                 reserved_destinations,
                 aggregate_history: VecDeque::with_capacity(MAX_HISTORY_POINTS),
+                schedule_held: HashSet::new(),
             })),
             notify: Arc::new(Notify::new()),
             app,
             quitting: Arc::new(AtomicBool::new(false)),
             media,
+            secrets: Secrets::app(),
+            options,
+            global_speed,
+            shutdown_armed: Arc::new(AtomicBool::new(false)),
+            pump: Arc::new(Notify::new()),
         };
+        manager.start_background();
 
         let watcher = manager.clone();
         tauri::async_runtime::spawn(async move {
@@ -455,8 +519,13 @@ impl DownloadManager {
             || prev.memory_mib != next.memory_mib
             || prev.preallocate != next.preallocate
             || prev.max_concurrent_downloads != next.max_concurrent_downloads;
+        next.validate()?;
         let maybe_engine = if engine_changed {
-            Some(build_shared_engine(&self.connections, &next)?)
+            Some(build_shared_engine(
+                &self.connections,
+                &next,
+                &self.global_speed,
+            )?)
         } else {
             None
         };
@@ -474,6 +543,8 @@ impl DownloadManager {
             let mut eng = self.engine.write().await;
             *eng = new_engine;
         }
+        let _ = self.global_speed.set(next.network.speed_limit_kib * 1024);
+        self.apply_desktop_settings(&prev, &next);
         if prev.language != next.language {
             tray::update_tray_language(&self.app, &next.language);
             let (active, bps) = {
@@ -546,15 +617,42 @@ impl DownloadManager {
         {
             return Err("URL must use HTTP or HTTPS without embedded credentials".into());
         }
-        let expected = parse_sha256(req.expected_sha256.as_deref())?;
+        let checksum = match req
+            .checksum
+            .as_deref()
+            .map(str::trim)
+            .filter(|c| !c.is_empty())
+        {
+            Some(c) => Some(Checksum::parse(c).map_err(|e| format!("Checksum: {e}"))?),
+            None => None,
+        };
+        let expected = match checksum.as_ref() {
+            Some(c) => c.sha256(),
+            None => parse_sha256(req.expected_sha256.as_deref())?,
+        };
         let file_name = derive_file_name(&parsed, req.file_name.as_deref())?;
-        let dir_str = req
+        let (task_opts, secret_values) = crate::features::task_options(&req, checksum.as_ref())?;
+        let dir = match req
             .directory
             .as_deref()
             .map(str::trim)
             .filter(|v| !v.is_empty())
-            .unwrap_or(&s.download_dir);
-        let dir = PathBuf::from(dir_str);
+        {
+            Some(d) => PathBuf::from(d),
+            None => organize::folder_for(
+                Path::new(&s.download_dir),
+                &file_name,
+                &s.categories,
+                s.organize_by_category,
+            ),
+        };
+        let duplicate = req.duplicate.unwrap_or(s.duplicate);
+        self.apply_duplicate_policy(
+            &dir.join(&file_name),
+            duplicate,
+            req.confirm_overwrite.unwrap_or(false),
+        )
+        .await?;
         if !dir.is_absolute() {
             return Err("Destination folder must be an absolute path".into());
         }
@@ -631,6 +729,14 @@ impl DownloadManager {
                 return Err(e.to_string());
             }
         };
+        if let Err(e) = self.save_task_options(id, task_opts, secret_values).await {
+            self.inner
+                .lock()
+                .await
+                .reserved_destinations
+                .remove(&reserved_key);
+            return Err(e);
+        }
         if let Err(e) = self
             .store
             .insert_reserved(&task, expected, if token.is_some() { 0 } else { 10 }, token)
@@ -641,6 +747,7 @@ impl DownloadManager {
                 .await
                 .reserved_destinations
                 .remove(&reserved_key);
+            self.forget_task_options(id).await;
             return Err(format!("Failed to register download: {e}"));
         }
 
@@ -683,6 +790,7 @@ impl DownloadManager {
                     volatile_url: has_query.then(|| raw_url.to_owned()),
                     dynamic,
                     active: None,
+                    auto_retries: 0,
                 },
             );
             if req.start_immediately.unwrap_or(true) {
@@ -846,6 +954,7 @@ impl DownloadManager {
             .remove(id)
             .await
             .map_err(|e| format!("Failed to remove download record: {e}"))?;
+        self.forget_task_options(id).await;
         let mut inner = self.inner.lock().await;
         if let Some(removed) = inner.jobs.remove(&id) {
             inner
@@ -929,6 +1038,7 @@ impl DownloadManager {
         let mut removed = 0usize;
         for id in ids {
             if self.store.remove(id).await.is_ok() {
+                self.forget_task_options(id).await;
                 let mut inner = self.inner.lock().await;
                 if let Some(job) = inner.jobs.remove(&id) {
                     inner
@@ -963,11 +1073,14 @@ impl DownloadManager {
         Ok(())
     }
 
-    async fn pump_queue(&self) {
+    pub(crate) async fn pump_queue(&self) {
         if self.is_quitting() {
             return;
         }
         let s = self.get_settings().await;
+        if !s.schedule.open_now() {
+            return;
+        }
         let base_engine = self.engine.read().await.clone();
         let cap = usize::from(s.max_concurrent_downloads.max(1));
         let mut started_jobs = Vec::new();
@@ -995,6 +1108,7 @@ impl DownloadManager {
                 let (stx, srx) = watch::channel(job.snapshot.segments.clone());
                 let (mtx, mrx) = oneshot::channel();
                 let url = job.volatile_url.clone();
+                let speed = SpeedLimit::default();
                 job.snapshot.state = "Downloading".to_owned();
                 job.snapshot.error = None;
                 job.snapshot.queue_position = None;
@@ -1005,8 +1119,9 @@ impl DownloadManager {
                     monitor: None,
                     started: Instant::now(),
                     delete_on_cancel: false,
+                    speed: speed.clone(),
                 });
-                started_jobs.push((id, engine, url, control, ptx, stx, mtx, mrx));
+                started_jobs.push((id, engine, url, control, ptx, stx, mtx, mrx, speed));
             }
             refresh_queue_positions(&mut inner);
         }
@@ -1017,7 +1132,7 @@ impl DownloadManager {
         self.notify.notify_waiters();
         self.emit_changed().await;
 
-        for (id, engine, url, control, ptx, stx, mtx, mrx) in started_jobs {
+        for (id, engine, url, control, ptx, stx, mtx, mrx, speed) in started_jobs {
             let mgr = self.clone();
             let mgr_mon = self.clone();
             tauri::async_runtime::spawn(async move {
@@ -1028,20 +1143,35 @@ impl DownloadManager {
                     }
                 }
             });
-            tauri::async_runtime::spawn(async move {
-                let result = mgr
-                    .store
-                    .run_with_telemetry(&engine, id, url, control, ptx, stx, mtx)
-                    .await;
-                mgr.settle_run(id, result).await;
-            });
+            // Boxed to keep the spawned future's type small.
+            let run: std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> =
+                Box::pin(async move {
+                    let extras = match mgr.run_extras(id, speed).await {
+                        Ok(extras) => extras,
+                        Err(message) => {
+                            mgr.fail_before_run(id, message).await;
+                            return;
+                        }
+                    };
+                    let result = mgr
+                        .store
+                        .run_with_telemetry(&engine, id, url, control, ptx, stx, mtx, extras)
+                        .await;
+                    mgr.finish_run(id, result).await;
+                });
+            tauri::async_runtime::spawn(run);
         }
     }
 
-    async fn settle_run(&self, id: u64, result: Result<download_engine::Receipt, DownloadError>) {
+    pub(crate) async fn settle_run(
+        &self,
+        id: u64,
+        result: Result<download_engine::Receipt, DownloadError>,
+    ) {
         let mut notif: Option<DownloadNotification> = None;
         let cfg = self.get_settings().await;
         let notify_enabled = cfg.notify_on_complete;
+        let notify_errors = cfg.notify_on_error;
         let is_vi = cfg.language == "vi";
         {
             let mut inner = self.inner.lock().await;
@@ -1117,7 +1247,7 @@ impl DownloadManager {
                         } else {
                             "Authorization expired. Renew the URL to resume.".into()
                         });
-                        if notify_enabled {
+                        if notify_errors {
                             notif = Some(DownloadNotification {
                                 id,
                                 file_name: job.snapshot.file_name.clone(),
@@ -1133,7 +1263,7 @@ impl DownloadManager {
                     Err(err) => {
                         job.snapshot.state = "Failed".to_owned();
                         job.snapshot.error = Some(err.to_string());
-                        if notify_enabled {
+                        if notify_errors {
                             notif = Some(DownloadNotification {
                                 id,
                                 file_name: job.snapshot.file_name.clone(),
@@ -1150,6 +1280,7 @@ impl DownloadManager {
         }
         self.emit_changed().await;
         if let Some(note) = notif {
+            self.os_notify(&note);
             let _ = self.app.emit("downloads:notification", note);
             if let Some(win) = self.app.get_webview_window("main")
                 && !win.is_focused().unwrap_or(true)
@@ -1160,7 +1291,7 @@ impl DownloadManager {
         self.notify.notify_waiters();
     }
 
-    async fn emit_changed(&self) {
+    pub(crate) async fn emit_changed(&self) {
         let lang = self.get_settings().await.language;
         let items = self.list_downloads().await;
         let (active, bps) = active_metrics(&items);

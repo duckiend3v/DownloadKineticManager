@@ -196,3 +196,117 @@ pub async fn quit_app(manager: tauri::State<'_, DownloadManager>) -> Result<(), 
     manager.shutdown_gracefully().await;
     Ok(())
 }
+
+#[tauri::command]
+pub async fn open_download(
+    manager: tauri::State<'_, DownloadManager>,
+    id: u64,
+    confirmed: bool,
+) -> Result<(), String> {
+    manager.open_download(id, confirmed).await
+}
+
+#[tauri::command]
+pub async fn set_task_speed(
+    manager: tauri::State<'_, DownloadManager>,
+    id: u64,
+    kib: u64,
+) -> Result<(), String> {
+    manager.set_task_speed(id, kib).await
+}
+
+#[tauri::command]
+pub async fn get_task_speed(
+    manager: tauri::State<'_, DownloadManager>,
+    id: u64,
+) -> Result<u64, String> {
+    manager.task_speed(id).await
+}
+
+#[tauri::command]
+pub async fn set_proxy_password(
+    manager: tauri::State<'_, DownloadManager>,
+    password: Option<String>,
+) -> Result<crate::settings::DesktopSettings, String> {
+    manager.set_proxy_password(password).await
+}
+
+#[tauri::command]
+pub async fn diagnose_network(
+    manager: tauri::State<'_, DownloadManager>,
+    url: String,
+    network: crate::network::NetworkSettings,
+    password: Option<String>,
+) -> Result<http_transport::diagnose::Report, String> {
+    manager.diagnose(url, network, password).await
+}
+
+fn chosen(path: String) -> Result<std::path::PathBuf, String> {
+    let p = std::path::PathBuf::from(path);
+    if !p.is_absolute() {
+        return Err("Choose an absolute path".into());
+    }
+    Ok(p)
+}
+
+#[tauri::command]
+pub async fn export_settings(
+    manager: tauri::State<'_, DownloadManager>,
+    path: String,
+) -> Result<(), String> {
+    manager.export_settings(chosen(path)?).await
+}
+
+#[tauri::command]
+pub async fn import_settings(
+    manager: tauri::State<'_, DownloadManager>,
+    path: String,
+) -> Result<crate::settings::DesktopSettings, String> {
+    manager.import_settings(chosen(path)?).await
+}
+
+#[tauri::command]
+pub async fn export_history(
+    manager: tauri::State<'_, DownloadManager>,
+    path: String,
+    csv: bool,
+) -> Result<usize, String> {
+    manager.export_history(chosen(path)?, csv).await
+}
+
+#[tauri::command]
+pub async fn preview_import(
+    manager: tauri::State<'_, DownloadManager>,
+    path: String,
+) -> Result<crate::batch::ImportPreview, String> {
+    manager.preview_import(chosen(path)?).await
+}
+
+#[tauri::command]
+pub async fn import_downloads(
+    manager: tauri::State<'_, DownloadManager>,
+    rows: Vec<crate::batch::ImportRow>,
+    start: bool,
+) -> Result<Vec<crate::batch::ImportIssue>, String> {
+    manager.import_rows(rows, start).await
+}
+
+#[tauri::command]
+pub async fn arm_shutdown(
+    manager: tauri::State<'_, DownloadManager>,
+    enabled: bool,
+    confirmed: bool,
+) -> Result<(), String> {
+    manager.arm_shutdown(enabled, confirmed).await
+}
+
+#[tauri::command]
+pub async fn cancel_shutdown(manager: tauri::State<'_, DownloadManager>) -> Result<(), String> {
+    manager.cancel_shutdown().await
+}
+
+#[tauri::command]
+pub fn autostart_enabled(app: tauri::AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
+}

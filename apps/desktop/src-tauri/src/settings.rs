@@ -8,6 +8,21 @@ use std::{
 fn default_language() -> String {
     "en".into()
 }
+fn default_true() -> bool {
+    true
+}
+fn default_theme() -> String {
+    "system".into()
+}
+fn default_categories() -> Vec<crate::organize::Category> {
+    crate::organize::default_categories()
+}
+fn default_retry_delay() -> u32 {
+    30
+}
+fn default_auto_retries() -> u8 {
+    2
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -29,6 +44,35 @@ pub struct DesktopSettings {
     /// Folder containing ffmpeg and ffprobe. PATH is searched when unset.
     #[serde(default)]
     pub ffmpeg_dir: Option<String>,
+    #[serde(default)]
+    pub network: crate::network::NetworkSettings,
+    /// Put new downloads into their category's folder.
+    #[serde(default)]
+    pub organize_by_category: bool,
+    #[serde(default = "default_categories")]
+    pub categories: Vec<crate::organize::Category>,
+    #[serde(default)]
+    pub duplicate: crate::organize::Duplicate,
+    #[serde(default)]
+    pub schedule: crate::schedule::Schedule,
+    /// Offer (never start) downloads for links copied to the clipboard.
+    #[serde(default)]
+    pub clipboard_watch: bool,
+    #[serde(default)]
+    pub launch_at_startup: bool,
+    #[serde(default)]
+    pub minimize_to_tray: bool,
+    #[serde(default = "default_true")]
+    pub notify_on_error: bool,
+    /// "system", "light" or "dark".
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    /// Times a failed download is retried automatically, 0 to 10.
+    #[serde(default = "default_auto_retries")]
+    pub auto_retry_attempts: u8,
+    /// Seconds before an automatic retry, 5 to 3600.
+    #[serde(default = "default_retry_delay")]
+    pub auto_retry_delay_secs: u32,
 }
 
 impl DesktopSettings {
@@ -48,6 +92,18 @@ impl DesktopSettings {
             max_retries: 2,
             language: default_language(),
             ffmpeg_dir: None,
+            network: Default::default(),
+            organize_by_category: false,
+            categories: default_categories(),
+            duplicate: Default::default(),
+            schedule: Default::default(),
+            clipboard_watch: false,
+            launch_at_startup: false,
+            minimize_to_tray: false,
+            notify_on_error: true,
+            theme: default_theme(),
+            auto_retry_attempts: default_auto_retries(),
+            auto_retry_delay_secs: default_retry_delay(),
         }
     }
 
@@ -88,6 +144,18 @@ impl DesktopSettings {
         if !matches!(self.language.as_str(), "en" | "vi") {
             return Err("Language must be 'en' or 'vi'".into());
         }
+        if !matches!(self.theme.as_str(), "system" | "light" | "dark") {
+            return Err("Theme must be system, light or dark".into());
+        }
+        if self.auto_retry_attempts > 10 {
+            return Err("Automatic retries must be between 0 and 10".into());
+        }
+        if !(5..=3600).contains(&self.auto_retry_delay_secs) {
+            return Err("Automatic retry delay must be between 5 and 3600 seconds".into());
+        }
+        self.network.validate()?;
+        crate::organize::validate(&self.categories)?;
+        self.schedule.validate()?;
         Ok(())
     }
 
@@ -167,8 +235,80 @@ pub fn save_settings(data_dir: &Path, settings: &DesktopSettings) -> Result<(), 
     Ok(())
 }
 
+const EXPORT_FORMAT: &str = "dkm-settings";
+const EXPORT_VERSION: u32 = 1;
+
+/// Settings as a portable JSON document. It never contains secrets: those
+/// stay in Windows Credential Manager.
+pub fn export_settings(s: &DesktopSettings) -> Result<String, String> {
+    serde_json::to_string_pretty(&serde_json::json!({
+        "format": EXPORT_FORMAT,
+        "version": EXPORT_VERSION,
+        "settings": s,
+    }))
+    .map_err(|e| e.to_string())
+}
+
+/// Validate an exported document. Saved-secret flags are cleared because the
+/// secrets themselves are not part of the file.
+pub fn import_settings(text: &str) -> Result<DesktopSettings, String> {
+    if text.len() > 1024 * 1024 {
+        return Err("Settings file is too large".into());
+    }
+    let v: serde_json::Value =
+        serde_json::from_str(text).map_err(|_| "Not a DKM settings file".to_owned())?;
+    if v.get("format").and_then(|f| f.as_str()) != Some(EXPORT_FORMAT) {
+        return Err("Not a DKM settings file".into());
+    }
+    if v.get("version").and_then(|f| f.as_u64()) != Some(EXPORT_VERSION.into()) {
+        return Err("Unsupported settings file version".into());
+    }
+    let mut s: DesktopSettings = serde_json::from_value(v["settings"].clone())
+        .map_err(|e| format!("Invalid settings: {e}"))?;
+    s.network.proxy_password_saved = false;
+    s.validate()?;
+    Ok(s)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn settings_round_trip_and_old_files_load() {
+        let mut s = DesktopSettings::default_for(std::env::temp_dir());
+        s.theme = "dark".into();
+        s.network.proxy_mode = "manual".into();
+        s.network.proxy_url = "127.0.0.1:8080".into();
+        s.network.proxy_password_saved = true;
+        let text = export_settings(&s).unwrap();
+        assert!(!text.to_lowercase().contains("password\":"));
+        let back = import_settings(&text).unwrap();
+        assert!(!back.network.proxy_password_saved);
+        assert_eq!(back.theme, "dark");
+        assert_eq!(back.network.proxy_url, s.network.proxy_url);
+        for bad in [
+            "{}",
+            "[]",
+            "nope",
+            r#"{"format":"dkm-settings","version":9,"settings":{}}"#,
+        ] {
+            assert!(import_settings(bad).is_err(), "{bad}");
+        }
+        let mut broken: serde_json::Value = serde_json::from_str(&text).unwrap();
+        broken["settings"]["theme"] = "neon".into();
+        assert!(import_settings(&broken.to_string()).is_err());
+        // A Phase 13 settings file has none of the new fields.
+        let old = serde_json::json!({
+            "downloadDir": std::env::temp_dir(), "maxConcurrentDownloads": 3, "defaultWorkers": 8,
+            "adaptiveConcurrency": true, "dynamicSegmentation": false, "blockKib": 256,
+            "memoryMib": 64, "preallocate": false, "progressHz": 6, "closeToTray": true,
+            "notifyOnComplete": true, "maxRetries": 2, "language": "vi"
+        });
+        let s: DesktopSettings = serde_json::from_value(old).unwrap();
+        s.validate().unwrap();
+        assert!(!s.clipboard_watch && !s.launch_at_startup);
+        assert_eq!(s.categories.len(), 6);
+    }
+
     use super::*;
 
     #[test]
