@@ -522,6 +522,8 @@ async function native(op: string, extra: object, ms: number) {
     return r;
   } finally {
     clearTimeout(timer);
+    // Close the port: an open port keeps a dkm-native process alive.
+    controller.abort();
   }
 }
 type Inspected = { key: string; options: ReturnType<typeof options>; time: number };

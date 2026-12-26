@@ -333,7 +333,10 @@ architecture; no stack change.
 - In the extension worker, native media calls run outside the queue that
   records candidates. Inspect results are kept per tab.
 
-Findings and evidence are in [Known issues](KNOWN_ISSUES.md) (P13-R1 to R8).
+- The worker closes every native port after its reply (P13-R9, found in the
+  live Brave test). The empty `.dkm-media` folder is removed (P13-R10).
+
+Findings and evidence are in [Known issues](KNOWN_ISSUES.md) (P13-R1 to R10).
 
 ## Changing a decision
 

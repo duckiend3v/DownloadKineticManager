@@ -475,7 +475,14 @@ impl MediaJobs {
         })
         .await;
         if let Some(work) = discard {
-            let _ = tokio::fs::remove_dir_all(work).await;
+            let _ = tokio::fs::remove_dir_all(&work).await;
+        }
+        // Drop the shared `.dkm-media` folder once no job uses it; this
+        // fails harmlessly while other work folders remain.
+        if let Some(row) = self.0.jobs.lock().await.get(&id).map(|j| j.row.clone())
+            && let Some(parent) = row.work.parent()
+        {
+            let _ = tokio::fs::remove_dir(parent).await;
         }
     }
 

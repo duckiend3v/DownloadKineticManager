@@ -54,7 +54,7 @@ bypasses DRM, encryption, paywalls or access controls.
 | A9 | Media jobs persist; interrupted jobs reopen as Paused; queries are redacted in snapshots | desktop `media::tests` |
 | A10 | Native media ops validate URL, selection and title before any side effect | `crates/native-host/tests/protocol.rs` media test |
 | A11 | Extension records only media responses, bounded per tab; detection is off by default; options come from a validated inspect reply | `tests/media.test.mts` |
-| A12 | The button appears only with detected media, and only trusted clicks act | Manual check, not automated (see Known issues) |
+| A12 | The button appears only with detected media, and only trusted clicks act | Manual live test on Brave, 2026-12-26 (phase-13-checks.txt): no button before detection was on; after it was on, the button and real 720p/360p/audio options appeared, and both jobs completed |
 
 ## Checks
 

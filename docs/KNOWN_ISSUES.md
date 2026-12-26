@@ -12,13 +12,14 @@
 | P13-R6 | Medium | Media inspection and add went through the same queue that records candidates. During a 30 s add, new media responses were dropped. | Native calls no longer use that queue. |
 | P13-R7 | Low | The inspected options were stored in one global slot, so inspecting in tab B made tab A's selection fail. Entries were never cleared. | Stored per tab, removed when the tab closes or navigates, and cleared when detection is turned off. |
 | P13-R8 | Low | `label()` indexed `chosen[0]`. | Uses `first()`. |
+| P13-R9 | High | Found in the live Brave test: the worker's `native()` did not close its port after a reply, so every media call left a `dkm-native.exe` running. Six had built up after one session. | `controller.abort()` in `finally` disconnects the port. After the Brave re-test, no host process remained. |
+| P13-R10 | Low | The shared `D:\Downloads\.dkm-media` folder was left empty after jobs finished. | `settle` removes it when empty. The Brave re-test shows the folder is gone. |
 
 ## Phase 13 media limits
 
-- The floating button and the popup switch were built and type-checked but
-  not driven by an automated browser test. Granting all-site access needs a
-  real permission prompt. Check them by hand: turn on detection, play a
-  non-DRM HLS page, press Download Video and pick a quality.
+- The floating button and the popup switch have no automated browser test,
+  because granting all-site access needs a real permission prompt. They were
+  verified by hand on Brave (see phase-13-checks.txt).
 - DASH `$Number$` templates follow the declared segment duration. The last
   audio segment may extend a few milliseconds past the declared end, as the
   specification allows.
@@ -33,8 +34,8 @@
 - Merging uses about three times the media size on disk at its peak:
   segments, one concatenated file per track, and the output. Deleting
   segments early would lose resume after a failed merge.
-- Several rules are covered only by review, with no automated test: the
-  content script, the worker's per-tab storage, and the routing of
+- Several rules are covered only by review and the manual Brave run, with no
+  automated test: the content script, the worker's per-tab storage, and the routing of
   `DownloadManager` commands for media. These need a Tauri `AppHandle` or a
   real permission prompt.
 - The desktop counts media progress in segments. The byte total is unknown

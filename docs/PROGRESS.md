@@ -69,7 +69,7 @@ The [architecture](ARCHITECTURE.md) describes the target design. The
 | P12 - Native Messaging                              | Verified for direct GET        | [Windows checks](phase-12-checks.txt)                                    |
 | P11 - Chromium browser extension                    | Complete; host in P12          | [Review checks](phase-11-review-checks.txt)                              |
 | P07 - Pause, resume, persistence and crash recovery | Reviewed on Windows x64 NTFS   | [Review checks](phase-07-review-checks.txt)                              |
-| P13 - Video and audio download engine               | Reviewed; A12 manual pending   | [Plan](PHASE-13.md), [Windows checks](phase-13-checks.txt)               |
+| P13 - Video and audio download engine               | Complete; A12 verified on Brave | [Plan](PHASE-13.md), [Windows checks](phase-13-checks.txt)               |
 | P08 - Reliability and performance evaluation        | Not started                    | None                                                                     |
 | P09 - Download engine benchmarking and profiling    | Reviewed on Windows x64 NVMe   | [Benchmarks](BENCHMARKS.md), [review checks](phase-09-review-checks.txt) |
 | P10 - Production desktop UI/UX                      | Reviewed on Windows x64        | [Desktop UI](PHASE-10.md), [review checks](phase-10-review-checks.txt)   |

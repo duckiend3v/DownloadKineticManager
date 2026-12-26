@@ -46,3 +46,20 @@ Review re-verification (2026-12-26), after the fixes for P13-R1 to R8
 - pnpm format:check, lint, typecheck, build: pass; pnpm test 38/38
 - extension:smoke on Chrome 160.0.8195.44: pass
 - Still not automated: A12 (floating button, all-site permission prompt)
+
+Live acceptance A12 on Brave (2026-12-26), user's own Brave profile, driven through Claude in Chrome
+- Binaries: outputs/Phase13 (release); host re-registered in HKCU for extension hlmndblgcomiaoipmcgkdopdgoapnhcc
+  dkm-native.exe SHA-256 36C850A96DAE7C429B351867515FBB7CBE82E2B64287EAB69E1A7A27AF4B5086
+  dkm.exe (after the R10 fix) SHA-256 79EA2A70BA19DC8FE490582F28016FC2EC9E4615DB9ED4E570476AF4FBE85B5D
+- Fixture: FFmpeg-generated HLS master (360p 800 kbps, 720p 2500 kbps, h264+aac, 12 s, 4 s TS segments) served by a local Node server on 127.0.0.1:8765
+- Detection off: page loaded and no button appeared
+- User enabled "Video & audio detection" in the popup and accepted the all-site permission prompt
+- After reload: the closed-shadow host <dkm-media> was attached and the button "Download Video" appeared over the video
+- The panel listed real options from inspectMedia: "720p · 2500 kbps", "360p · 800 kbps", "Audio only"
+- 720p: "Sent to DKM"; the server log shows hi.m3u8 and hi_000..002.ts; job 2 Completed
+  ffprobe: h264 1280x720 + aac, duration 12.027937 s -> D:\Downloads\DKM HLS fixture (6 lines).mp4
+- Defect found: six dkm-native.exe processes were still running after the calls (P13-R9). Fixed, the extension was reloaded and the test was repeated
+- Audio only (after the fix): job 3 Completed; ffprobe aac only, 12.027937 s -> .m4a
+  no dkm-native.exe was left running; D:\Downloads\.dkm-media was removed (P13-R10)
+- Checks after the fixes: cargo clippy -D warnings pass; cargo test --workspace 150 passed, 0 failed, 4 ignored;
+  pnpm format:check, lint, typecheck, build pass; pnpm test 38/38
