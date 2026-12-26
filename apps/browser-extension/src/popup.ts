@@ -52,13 +52,19 @@ function add(parent: string, text: string, fn: () => Promise<void>) {
   el(parent).append(item);
 }
 async function grants() {
-  const granted = (await chrome.permissions.getAll()).origins ?? [];
+  const wildcard = ['http://*/*', 'https://*/*'];
+  // Install-time access covers every site unless the user restricted it in
+  // the browser; only extra per-site grants can be removed here.
+  const granted = ((await chrome.permissions.getAll()).origins ?? []).filter(
+    (p) => !wildcard.includes(p),
+  );
+  const allowed = !!origin && (await chrome.permissions.contains({ origins: [origin] }));
   const review = !!location.hash;
-  button('allow').disabled = review || !origin || granted.includes(origin);
+  button('allow').disabled = review || !origin || allowed;
   button('allow').textContent =
     review || !origin
       ? 'Open the toolbar popup on a website'
-      : granted.includes(origin)
+      : allowed
         ? 'Site allowed'
         : 'Allow ' + new URL(origin).hostname;
   el('grants').replaceChildren();
@@ -183,10 +189,11 @@ for (const field of ['enabled', 'auto'])
 input('media').onchange = () =>
   void run(async () => {
     const on = input('media').checked;
-    // The request must stay inside the click's user gesture.
+    // Normally already granted at install; this asks again only if the user
+    // restricted site access in the browser. It must stay inside the click.
     if (on && !(await chrome.permissions.request({ origins: ['http://*/*', 'https://*/*'] }))) {
       input('media').checked = false;
-      note('Access to all sites was declined. Media detection stays off.');
+      note('Site access is restricted in the browser. Media detection stays off.');
       return;
     }
     await call('media', { value: on });

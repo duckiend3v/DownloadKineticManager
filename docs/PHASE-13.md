@@ -19,7 +19,8 @@ bypasses DRM, encryption, paywalls or access controls.
 - Native protocol: `inspectMedia` and `addMedia`. Media operations accept a
   URL query; ordinary downloads still refuse one.
 - Extension:
-  - Opt-in detection of media responses per tab.
+  - Detection of media responses per tab. It is on by default, with host
+    access granted at install (ADR-021).
   - A floating "Download Video" button in a closed shadow root.
   - Real quality options from the desktop's inspection.
 - Settings: an optional FFmpeg folder. Without it, DKM searches PATH.
@@ -53,8 +54,8 @@ bypasses DRM, encryption, paywalls or access controls.
 | A8 | Protected, live and non-manifest inputs are refused with a clear code | pipeline `protected_live_and_non_manifest_resources_are_refused`; unit tests |
 | A9 | Media jobs persist; interrupted jobs reopen as Paused; queries are redacted in snapshots | desktop `media::tests` |
 | A10 | Native media ops validate URL, selection and title before any side effect | `crates/native-host/tests/protocol.rs` media test |
-| A11 | Extension records only media responses, bounded per tab; detection is off by default; options come from a validated inspect reply | `tests/media.test.mts` |
-| A12 | The button appears only with detected media, and only trusted clicks act | Manual live test on Brave, 2026-12-26 (phase-13-checks.txt): no button before detection was on; after it was on, the button and real 720p/360p/audio options appeared, and both jobs completed |
+| A11 | Extension records only media responses, bounded per tab; detection is on by default and can be turned off (ADR-021); options come from a validated inspect reply | `tests/media.test.mts` |
+| A12 | The button appears only with detected media, and only trusted clicks act | `extension:smoke` on Brave, Chrome and Edge (button by default only on the HLS page; ADR-021); manual live test on Brave, 2026-12-26 (phase-13-checks.txt): no button before detection was on; after it was on, the button and real 720p/360p/audio options appeared, and both jobs completed |
 
 ## Checks
 

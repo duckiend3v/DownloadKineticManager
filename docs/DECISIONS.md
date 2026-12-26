@@ -303,7 +303,7 @@ the job again from the page.
 
 ## ADR-019 - Media detection asks for all-site access once
 
-Status: approved by the user for Phase 13.
+Status: superseded by ADR-021.
 
 Showing a button on any video page requires seeing that page's media
 responses and injecting a content script. Detection is off by default. The
@@ -337,6 +337,38 @@ architecture; no stack change.
   live Brave test). The empty `.dkm-media` folder is removed (P13-R10).
 
 Findings and evidence are in [Known issues](KNOWN_ISSUES.md) (P13-R1 to R10).
+
+## ADR-021 - Install-time site access and media detection on by default
+
+Status: approved by the user on 2026-12-26. Supersedes ADR-019 and the
+optional-host-permission model of Phase 11.
+
+Users expect the "Download Video" button on every video page right after
+installing, as with other download managers, without enabling anything. The
+manifest therefore declares `host_permissions` for `http://*/*` and
+`https://*/*`. The browser shows its all-sites warning once, at install.
+`optional_host_permissions` is removed. Media detection defaults to on, and
+stored settings without the field are treated as on. An explicit off is kept.
+
+What stays the same:
+
+- The `dkm-media` content script is still registered at runtime, so the popup
+  switch can stop it without an extension update.
+- Only HLS, DASH and whole audio/video GET responses are recorded, at most 20
+  per tab, and a page refers to them only by opaque key.
+- Users can still restrict site access in the browser. Download capture
+  checks the exact origin with `chrome.permissions.contains`. Media detection
+  needs no all-sites check: the browser runs the content script and
+  `webRequest` events only on sites the extension may still access. `extension:smoke` covers this by
+  removing `host_permissions` from the unpacked copy.
+
+Trade-offs accepted:
+
+- An all-sites warning at install.
+- Existing installs of the older version are disabled on update until the user
+  accepts the new permission.
+- Stricter store review.
+- The extension sees media responses from the moment it is installed.
 
 ## Changing a decision
 

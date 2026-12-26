@@ -4,7 +4,7 @@ export type Settings = {
   extensions: string[];
   excluded: string[];
   minimum: number;
-  /** Detect page media and show the floating button. Needs all-site access. */
+  /** Detect page media and show the floating button. On by default (ADR-021). */
   media: boolean;
 };
 export const defaults: Settings = {
@@ -13,7 +13,7 @@ export const defaults: Settings = {
   extensions: [],
   excluded: [],
   minimum: 0,
-  media: false,
+  media: true,
 };
 export const limit = 100;
 export function http(value: unknown): URL | null {
@@ -73,7 +73,7 @@ export function settings(value: unknown): Settings {
     enabled: s.enabled,
     auto: s.auto,
     minimum: s.minimum,
-    media: s.media === true,
+    media: s.media !== false,
     extensions: entries(s.extensions, false),
     excluded: entries(s.excluded, true),
   };

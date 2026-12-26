@@ -66,11 +66,12 @@ not a claim of test coverage on every version.
 | contextMenus                         | Register direct, selected and page actions                                                                                             |
 | storage                              | Settings, pending IDs and short-lived session state across worker suspension                                                           |
 | nativeMessaging                      | One local port per ping, prepare or commit, closed on reply or timeout                                                                 |
-| webRequest, optional HTTP(S) origins | Read method and attachment response evidence for granted sites, without blocking traffic or reading request headers                    |
+| webRequest, HTTP(S) host access at install (ADR-021) | Read attachment evidence and media response types on sites the user has not restricted, without blocking traffic or reading request headers |
 | alarms                               | Expire unused reviews and session metadata across worker restarts                                                                      |
 
-No permanent host grants, history permission, cookies permission, remote code,
-persistent page scripts or incognito support. API listeners register at module
+No history permission, cookies permission, remote code, static content
+scripts or incognito support. The media button script is registered at
+runtime and stops when the user turns media detection off. API listeners register at module
 evaluation. Only the bundled popup may send commands. A context review uses
 one random, single-use ID. The URL list is session-only and cannot be redeemed
 after 60 seconds. A minute alarm removes expired data when Chromium wakes it.
@@ -153,7 +154,7 @@ build first. A second disposable copy grants loopback access only for
 the fixture, avoiding a UI permission prompt. The shipping manifest is
 unchanged. The separate native smoke test temporarily registers a host.
 
-Manually verify the three native context menu entries and the actual
-optional permission prompt. Deny then grant a test site, check a selection,
-remove the grant, and confirm capture stops. Test browser-managed authentication
+Manually verify the three native context menu entries and the install-time
+permission warning. Restrict a test site's access in the browser and confirm
+capture and media detection stop there. Test browser-managed authentication
 and file-save dialogs before release. See [native tests](phase-12-checks.txt).

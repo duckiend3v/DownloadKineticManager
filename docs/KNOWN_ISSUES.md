@@ -17,9 +17,11 @@
 
 ## Phase 13 media limits
 
-- The floating button and the popup switch have no automated browser test,
-  because granting all-site access needs a real permission prompt. They were
-  verified by hand on Brave (see phase-13-checks.txt).
+- Since ADR-021, `extension:smoke` checks that the button appears by default
+  only where media was detected. Choosing a quality and running the desktop job
+  was verified by hand on Brave. The popup switch has no automated test.
+- Upgrading from a build with optional host access disables the extension
+  until the user accepts the new site-access warning.
 - DASH `$Number$` templates follow the declared segment duration. The last
   audio segment may extend a few milliseconds past the declared end, as the
   specification allows.

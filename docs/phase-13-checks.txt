@@ -63,3 +63,10 @@ Live acceptance A12 on Brave (2026-12-26), user's own Brave profile, driven thro
   no dkm-native.exe was left running; D:\Downloads\.dkm-media was removed (P13-R10)
 - Checks after the fixes: cargo clippy -D warnings pass; cargo test --workspace 150 passed, 0 failed, 4 ignored;
   pnpm format:check, lint, typecheck, build pass; pnpm test 38/38
+
+ADR-021 install-time access (2026-12-26)
+- manifest: host_permissions http/https; optional_host_permissions removed; media detection defaults to on
+- pnpm format:check, lint, typecheck, build: pass; pnpm test 38/38 (manifest and media tests updated to the new rule)
+- extension:smoke, now including "PASS media button appears by default only where media was detected":
+  Brave 159.0.8154.113 pass; Chrome 160.0.8195.44 pass; Edge 159.0.4402.78 pass
+  The no-access variant (host_permissions removed) still keeps every download in the browser

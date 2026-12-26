@@ -38,8 +38,12 @@ const request = (msg: object, signal: AbortSignal): Promise<unknown> =>
     port.postMessage(msg);
   });
 const lookup = async (id: number) => (await chrome.downloads.search({ id }))[0];
-const granted = async (url: string) =>
-  (await chrome.permissions.getAll()).origins?.includes(site(url)) === true;
+// Host access is granted at install, but the user can still restrict it per
+// site in the browser, so check the exact origin.
+const granted = async (url: string) => {
+  const origin = site(url);
+  return !!origin && chrome.permissions.contains({ origins: [origin] });
+};
 const digest = async (value: string) =>
   Array.from(
     new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))),
@@ -423,10 +427,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 
 // ---- Media detection (opt-in, needs access to all sites) ----
 const allSites = ['http://*/*', 'https://*/*'];
-const everywhere = () => chrome.permissions.contains({ origins: allSites });
+// The browser only runs the content script and webRequest events on sites
+// the extension may access, so a user's per-site restriction still applies.
 async function mediaOn() {
   const s = await config();
-  return s.enabled && s.media && (await everywhere());
+  return s.enabled && s.media;
 }
 async function mediaScripts() {
   const on = await mediaOn();

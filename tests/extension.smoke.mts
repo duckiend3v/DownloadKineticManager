@@ -16,6 +16,18 @@ const server = createServer(async (req, res) => {
     );
     return;
   }
+  if (req.url === '/video') {
+    res.setHeader('Content-Type', 'text/html');
+    res.end(
+      '<video width="640" height="360" controls></video><script>fetch("/master.m3u8")</script>',
+    );
+    return;
+  }
+  if (req.url === '/master.m3u8') {
+    res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
+    res.end('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nlo.m3u8\n');
+    return;
+  }
   if (req.url === '/favicon.ico') {
     res.writeHead(404).end();
     return;
@@ -116,6 +128,19 @@ async function exercise(dir: string, grant: boolean) {
       assert.deepEqual(await message('selection'), [url + '/one.zip']);
       assert.deepEqual(await message('page'), [url + '/one.zip', url + '/two.zip']);
       console.log('PASS selected and all links, exclusions, deduplication');
+      // ADR-021: with install-time access and default settings, a page with a
+      // detected HLS manifest gets the button without any opt-in.
+      const video = await context.newPage();
+      await video.goto(url + '/video');
+      await video.waitForFunction(() => !!document.querySelector('dkm-media'), null, {
+        timeout: 8000,
+      });
+      const plainPage = await context.newPage();
+      await plainPage.goto(url);
+      await delay(1500);
+      assert.equal(await plainPage.locator('dkm-media').count(), 0, 'no media, no button');
+      await Promise.all([video.close(), plainPage.close()]);
+      console.log('PASS media button appears by default only where media was detected');
     }
     async function download(selector: string, expectReview: boolean) {
       const [d] = await Promise.all([
@@ -164,6 +189,11 @@ try {
   // A disposable path gives this unpacked extension a fresh, unauthorized ID.
   const offline = join(root, 'offline');
   await cp(dist, offline, { recursive: true });
+  // Emulate a user who withheld site access in the browser: the per-site
+  // checks must then keep every download in the browser.
+  const plain = JSON.parse(await readFile(join(offline, 'manifest.json'), 'utf8'));
+  delete plain.host_permissions;
+  await writeFile(join(offline, 'manifest.json'), JSON.stringify(plain));
   await exercise(offline, false);
   const dir = join(root, 'local');
   await cp(dist, dir, { recursive: true });

@@ -12,11 +12,11 @@ import {
 } from '../apps/browser-extension/src/media.ts';
 import { settings } from '../apps/browser-extension/src/policy.ts';
 
-test('media detection is off by default and older stored settings stay valid', () => {
-  assert.equal(settings(undefined).media, false);
+test('media detection is on by default, older settings turn it on, and off is kept', () => {
+  assert.equal(settings(undefined).media, true);
   const old = { enabled: true, auto: false, extensions: [], excluded: [], minimum: 0 };
-  assert.equal(settings(old).media, false);
-  assert.equal(settings({ ...old, media: true }).media, true);
+  assert.equal(settings(old).media, true);
+  assert.equal(settings({ ...old, media: false }).media, false);
   assert.throws(() => settings({ ...old, media: 'yes' }));
 });
 
