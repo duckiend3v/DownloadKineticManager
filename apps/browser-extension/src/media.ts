@@ -1,7 +1,17 @@
 // Media candidate rules shared by the worker and tests. Only response
 // metadata of media-like requests is examined; nothing else is stored.
 export type MediaKind = 'hls' | 'dash' | 'direct';
-export type Candidate = { url: string; kind: MediaKind; time: number };
+export type Candidate = {
+  url: string;
+  kind: MediaKind;
+  time: number;
+  /** For an HLS master: its number of video variants. */
+  variants?: number;
+  /** For an HLS master: the playlists it references, to hide them. */
+  children?: string[];
+};
+/** Bytes of a playlist read to tell a master from a media playlist. */
+export const peekLimit = 256 * 1024;
 export const perTab = 20;
 export const maxAge = 30 * 60 * 1000;
 
@@ -53,15 +63,52 @@ export function classify(url: string, contentType: string, status: number): Medi
 
 /** Add a candidate, newest last, dropping stale and duplicate entries. */
 export function rememberMedia(list: Candidate[], next: Candidate, now: number): Candidate[] {
+  const old = list.find((c) => c.url === next.url);
   const kept = list.filter((c) => c.url !== next.url && now - c.time < maxAge);
-  return [...kept, next].slice(-perTab);
+  // A re-fetched master keeps what was learned about it.
+  return [...kept, { ...old, ...next }].slice(-perTab);
 }
 
-/** HLS media playlists referenced by a master are found again by inspect;
- * show manifests first, then direct files. */
+/** Read an HLS playlist: a master lists the playlists it references. */
+export function hlsLinks(
+  text: string,
+  base: string,
+): { variants: number; children: string[] } | null {
+  if (!text.startsWith('#EXTM3U')) return null;
+  const lines = text.split(/\r?\n/).map((l) => l.trim());
+  const children = new Set<string>();
+  let variants = 0;
+  const add = (ref: string) => {
+    const u = mediaUrl(new URL(ref, base).href);
+    if (u) children.add(u);
+  };
+  try {
+    lines.forEach((line, i) => {
+      if (line.startsWith('#EXT-X-STREAM-INF')) {
+        const next = lines.slice(i + 1).find((l) => l && !l.startsWith('#'));
+        if (next) {
+          variants++;
+          add(next);
+        }
+      } else if (/^#EXT-X-(?:MEDIA|I-FRAME-STREAM-INF):/.test(line)) {
+        const uri = /URI="([^"]+)"/.exec(line)?.[1];
+        if (uri) add(uri);
+      }
+    });
+  } catch {
+    return null;
+  }
+  return variants ? { variants, children: [...children].slice(0, 256) } : null;
+}
+
+/** Hide playlists a known master references: inspect finds them again.
+ * Show manifests first, then direct files. */
 export function ordered(list: Candidate[]): Candidate[] {
+  const hidden = new Set(list.flatMap((c) => c.children ?? []));
   const rank = { hls: 0, dash: 0, direct: 1 };
-  return [...list].sort((a, b) => rank[a.kind] - rank[b.kind] || b.time - a.time);
+  return list
+    .filter((c) => !hidden.has(c.url))
+    .sort((a, b) => rank[a.kind] - rank[b.kind] || b.time - a.time);
 }
 
 export type Choice = {

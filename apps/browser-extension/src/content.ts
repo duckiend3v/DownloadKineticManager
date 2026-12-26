@@ -17,7 +17,7 @@
   :host{all:initial}
   .b{position:fixed;z-index:2147483647;font:600 12px system-ui,sans-serif;background:#2854dc;color:#fff;border:0;border-radius:6px;padding:6px 10px;cursor:pointer;box-shadow:0 2px 8px #0006}
   .p{position:fixed;z-index:2147483647;width:280px;max-height:320px;overflow:auto;font:12px system-ui,sans-serif;background:#111827;color:#e5e7eb;border:1px solid #263244;border-radius:8px;padding:8px;box-shadow:0 4px 16px #0008}
-  .p button{display:block;width:100%;text-align:left;margin:2px 0;padding:6px;background:#0d1320;color:#e5e7eb;border:1px solid #263244;border-radius:4px;cursor:pointer}
+  .p{overflow-x:hidden}.p button{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;margin:2px 0;padding:6px;background:#0d1320;color:#e5e7eb;border:1px solid #263244;border-radius:4px;cursor:pointer}
   .p button:hover{border-color:#2854dc}.m{color:#94a3b8;margin:4px 2px}.x{float:right;width:auto!important;display:inline!important}
   </style><button class="b" hidden>Download Video</button><div class="p" hidden></div>`;
   const button = root.querySelector('.b') as HTMLButtonElement;

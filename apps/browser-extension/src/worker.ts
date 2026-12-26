@@ -19,6 +19,8 @@ import {
   options,
   ordered,
   reasons,
+  hlsLinks,
+  peekLimit,
   rememberMedia,
   type Candidate,
 } from './media.ts';
@@ -485,7 +487,20 @@ chrome.webRequest.onHeadersReceived.addListener(
       const all = await tabsMedia();
       all[d.tabId] = rememberMedia(all[d.tabId] ?? [], { url, kind, time: Date.now() }, Date.now());
       await session.set({ media: all });
-    }).catch(() => {});
+    })
+      .then(async () => {
+        if (kind !== 'hls') return;
+        const info = await peek(url);
+        if (!info) return;
+        await serialMedia(async () => {
+          const all = await tabsMedia();
+          const c = all[d.tabId]?.find((x) => x.url === url);
+          if (!c) return;
+          Object.assign(c, info);
+          await session.set({ media: all });
+        });
+      })
+      .catch(() => {});
   },
   { urls: allSites, types: ['media', 'xmlhttprequest', 'other'] },
   ['responseHeaders'],
@@ -510,9 +525,44 @@ chrome.tabs.onUpdated.addListener((id, change) => {
   if (change.url) forget(id);
 });
 const label = (c: Candidate) =>
-  ({ hls: 'HLS stream', dash: 'DASH stream', direct: 'Media file' })[c.kind] +
+  (c.variants
+    ? 'HLS · ' + c.variants + (c.variants === 1 ? ' quality' : ' qualities')
+    : { hls: 'HLS stream', dash: 'DASH stream', direct: 'Media file' }[c.kind]) +
   ' · ' +
   safeLabel(c.url);
+// Read the start of an HLS playlist, without cookies, to learn whether it is
+// a master. Failure just leaves the candidate as it is.
+async function peek(url: string) {
+  try {
+    const r = await fetch(url, {
+      credentials: 'omit',
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok || !r.body) return null;
+    const reader = r.body.getReader();
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    while (size < peekLimit) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      size += value.length;
+    }
+    await reader.cancel().catch(() => {});
+    const bytes = new Uint8Array(Math.min(size, peekLimit));
+    let at = 0;
+    for (const p of parts) {
+      const take = p.subarray(0, bytes.length - at);
+      bytes.set(take, at);
+      at += take.length;
+      if (at >= bytes.length) break;
+    }
+    return hlsLinks(new TextDecoder().decode(bytes), url);
+  } catch {
+    return null;
+  }
+}
 async function native(op: string, extra: object, ms: number) {
   const id = crypto.randomUUID();
   const controller = new AbortController();

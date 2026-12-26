@@ -336,7 +336,12 @@ architecture; no stack change.
 - The worker closes every native port after its reply (P13-R9, found in the
   live Brave test). The empty `.dkm-media` folder is removed (P13-R10).
 
-Findings and evidence are in [Known issues](KNOWN_ISSUES.md) (P13-R1 to R10).
+- The extension reads the start of each HLS playlist it detects, without
+  cookies, to hide variants of a known master (P13-R11). This is the only
+  request the extension makes on its own; it fetches a URL the page already
+  loaded.
+
+Findings and evidence are in [Known issues](KNOWN_ISSUES.md) (P13-R1 to R12).
 
 ## ADR-021 - Install-time site access and media detection on by default
 

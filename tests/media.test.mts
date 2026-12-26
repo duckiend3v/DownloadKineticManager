@@ -8,6 +8,7 @@ import {
   ordered,
   perTab,
   rememberMedia,
+  hlsLinks,
   type Candidate,
 } from '../apps/browser-extension/src/media.ts';
 import { settings } from '../apps/browser-extension/src/policy.ts';
@@ -121,4 +122,49 @@ test('inspect replies are validated and become real quality options', () => {
   ]);
   // No streams: nothing to offer.
   assert.deepEqual(options({ protocol: 'hls', choices: [] }), []);
+});
+
+test('an HLS master hides the playlists it references and counts its qualities', () => {
+  const base = 'https://cdn.example/v/master.m3u8?sig=1';
+  const master = [
+    '#EXTM3U',
+    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="en",URI="audio/en.m3u8"',
+    '#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="a"',
+    'lo/index.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=2500000,AUDIO="a"',
+    '',
+    'https://other.example/hi.m3u8',
+    '#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=90000,URI="iframe.m3u8"',
+  ].join('\r\n');
+  const info = hlsLinks(master, base)!;
+  assert.equal(info.variants, 2);
+  assert.deepEqual(info.children.sort(), [
+    'https://cdn.example/v/audio/en.m3u8',
+    'https://cdn.example/v/iframe.m3u8',
+    'https://cdn.example/v/lo/index.m3u8',
+    'https://other.example/hi.m3u8',
+  ]);
+  // Media playlists and non-playlists are not masters.
+  assert.equal(hlsLinks('#EXTM3U\n#EXTINF:4,\nseg0.ts\n#EXT-X-ENDLIST', base), null);
+  assert.equal(hlsLinks('<html>', base), null);
+
+  let list: Candidate[] = [];
+  for (const [url, t] of [
+    ['https://cdn.example/v/lo/index.m3u8', 2],
+    [base, 1],
+    ['https://cdn.example/standalone.m3u8', 3],
+  ] as const)
+    list = rememberMedia(list, { url, kind: 'hls', time: t }, t);
+  Object.assign(
+    list.find((c) => c.url === base)!,
+    info,
+  );
+  assert.deepEqual(
+    ordered(list).map((c) => c.url),
+    ['https://cdn.example/standalone.m3u8', base],
+    'the referenced variant is hidden, an unrelated playlist stays',
+  );
+  // Seeing the master again keeps what was learned.
+  list = rememberMedia(list, { url: base, kind: 'hls', time: 9 }, 9);
+  assert.equal(list.find((c) => c.url === base)!.variants, 2);
 });

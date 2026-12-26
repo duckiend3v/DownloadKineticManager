@@ -40,11 +40,16 @@
   automated test: the content script, the worker's per-tab storage, and the routing of
   `DownloadManager` commands for media. These need a Tauri `AppHandle` or a
   real permission prompt.
-- The live tests showed some UX gaps:
-  - The panel lists variant playlists next to their master, and long labels
-    overflow sideways.
-  - Twice, the first click on the button after page load did not open the
-    panel; the second click did. Not yet reproduced in an automated test.
+- P13-R11 (fixed): the panel listed variant playlists next to their master,
+  and long labels overflowed sideways. The worker now reads the first 256 KiB
+  of each HLS playlist, without cookies and with a 5 s timeout, and hides the
+  playlists a master references. A master is labelled with its number of
+  qualities, and labels wrap. Covered by `tests/media.test.mts`.
+- P13-R12 (not reproduced): twice, the first click on the button did not open
+  the panel. A later run logged pointerdown, mousedown, mouseup and click, all
+  trusted, reaching the button, and the panel opened on the first click. The
+  likely cause is the automation clicking a tab that had just been
+  activated. No code change was made.
 - YouTube and other sites with proprietary, signed or DRM delivery get no
   button, by design (no circumvention of access controls).
 - The desktop counts media progress in segments. The live count is kept in
