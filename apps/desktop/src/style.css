@@ -20,9 +20,43 @@
 }
 
 :root {
+  --c-060911: #060911;
+  --c-0b0f19: #0b0f19;
+  --c-0d1320: #0d1320;
+  --c-0f2418: #0f2418;
+  --c-10213d: #10213d;
+  --c-111827: #111827;
+  --c-161d2b: #161d2b;
+  --c-162032: #162032;
+  --c-19253b: #19253b;
+  --c-1e293b: #1e293b;
+  --c-1e3a6d: #1e3a6d;
+  --c-1e4d31: #1e4d31;
+  --c-22c55e: #22c55e;
+  --c-251d10: #251d10;
+  --c-2563eb: #2563eb;
+  --c-263244: #263244;
+  --c-2a1419: #2a1419;
+  --c-334155: #334155;
+  --c-3b1921: #3b1921;
+  --c-3b82f6: #3b82f6;
+  --c-543f18: #543f18;
+  --c-5b222c: #5b222c;
+  --c-60a5fa: #60a5fa;
+  --c-64748b: #64748b;
+  --c-7f2d3a: #7f2d3a;
+  --c-86efac: #86efac;
+  --c-93c5fd: #93c5fd;
+  --c-94a3b8: #94a3b8;
+  --c-cbd5e1: #cbd5e1;
+  --c-e5e7eb: #e5e7eb;
+  --c-ef4444: #ef4444;
+  --c-f59e0b: #f59e0b;
+  --c-fca5a5: #fca5a5;
+  --c-fcd34d: #fcd34d;
   color-scheme: dark;
-  background-color: #0b0f19;
-  color: #e5e7eb;
+  background-color: var(--c-0b0f19);
+  color: var(--c-e5e7eb);
   font-family: var(--font-sans);
   font-size: 13px;
   line-height: 1.45;
@@ -34,8 +68,8 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  background-color: #0b0f19;
-  color: #e5e7eb;
+  background-color: var(--c-0b0f19);
+  color: var(--c-e5e7eb);
   overflow: hidden;
   user-select: none;
 }
@@ -53,8 +87,51 @@ button:enabled {
 }
 
 *:focus-visible {
-  outline: 2px solid #3b82f6;
+  outline: 2px solid var(--c-3b82f6);
   outline-offset: 1px;
+}
+
+/* Light theme: the same palette slots with light values. */
+:root[data-theme='light'] {
+  --c-060911: #e2e8f0;
+  --c-0b0f19: #f8fafc;
+  --c-0d1320: #f1f5f9;
+  --c-0f2418: #dcfce7;
+  --c-10213d: #dbeafe;
+  --c-111827: #ffffff;
+  --c-161d2b: #f1f5f9;
+  --c-162032: #eef2f7;
+  --c-19253b: #e0ecff;
+  --c-1e293b: #e2e8f0;
+  --c-1e3a6d: #93c5fd;
+  --c-1e4d31: #86efac;
+  --c-251d10: #fef3c7;
+  --c-263244: #d7dee8;
+  --c-2a1419: #fee2e2;
+  --c-334155: #c2ccd8;
+  --c-3b1921: #fecaca;
+  --c-543f18: #fcd34d;
+  --c-5b222c: #fca5a5;
+  --c-60a5fa: #2563eb;
+  --c-64748b: #8391a5;
+  --c-7f2d3a: #f87171;
+  --c-86efac: #15803d;
+  --c-93c5fd: #1d4ed8;
+  --c-94a3b8: #5b6b80;
+  --c-cbd5e1: #334155;
+  --c-e5e7eb: #0f172a;
+  --c-fca5a5: #b91c1c;
+  --c-fcd34d: #b45309;
+  --color-bg: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-hover: #eef2f7;
+  --color-surface-selected: #e0ecff;
+  --color-surface-inset: #f1f5f9;
+  --color-border: #d7dee8;
+  --color-border-strong: #c2ccd8;
+  --color-text: #0f172a;
+  --color-muted: #5b6b80;
+  color-scheme: light;
 }
 
 /* Crisp compact dark scrollbars */
@@ -66,13 +143,13 @@ button:enabled {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #263244;
+  background: var(--c-263244);
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: var(--c-334155);
   border: 2px solid transparent;
   background-clip: padding-box;
 }

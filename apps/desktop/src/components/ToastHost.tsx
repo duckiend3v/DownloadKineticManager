@@ -58,14 +58,14 @@ export function ToastHost() {
               : AlertCircle;
         const color =
           item.kind === 'completed'
-            ? 'text-[#22C55E]'
+            ? 'text-[var(--c-22c55e)]'
             : item.kind === 'warning'
-              ? 'text-[#F59E0B]'
-              : 'text-[#EF4444]';
+              ? 'text-[var(--c-f59e0b)]'
+              : 'text-[var(--c-ef4444)]';
         return (
           <div
             key={item.key}
-            className="pointer-events-auto flex items-start gap-2.5 rounded-lg border border-[#263244] bg-[#111827] p-3 shadow-xl"
+            className="pointer-events-auto flex items-start gap-2.5 rounded-lg border border-[var(--c-263244)] bg-[var(--c-111827)] p-3 shadow-xl"
           >
             <Icon size={16} className={`mt-0.5 shrink-0 ${color}`} />
             <button
@@ -76,16 +76,16 @@ export function ToastHost() {
               }}
               className="min-w-0 flex-1 text-left"
             >
-              <div className="truncate text-[12.5px] font-medium text-[#E5E7EB]">
+              <div className="truncate text-[12.5px] font-medium text-[var(--c-e5e7eb)]">
                 {item.fileName}
               </div>
-              <div className="mt-0.5 text-[11.5px] text-[#94A3B8]">{item.message}</div>
+              <div className="mt-0.5 text-[11.5px] text-[var(--c-94a3b8)]">{item.message}</div>
             </button>
             <button
               type="button"
               onClick={() => dismissToast(item.key)}
               aria-label={t.dismissNotification}
-              className="rounded p-0.5 text-[#64748B] hover:bg-[#162032] hover:text-[#E5E7EB]"
+              className="rounded p-0.5 text-[var(--c-64748b)] hover:bg-[var(--c-162032)] hover:text-[var(--c-e5e7eb)]"
             >
               <X size={13} />
             </button>

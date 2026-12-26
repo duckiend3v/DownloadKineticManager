@@ -51,12 +51,12 @@ export function SegmentBar({ segments, total, written, state, showList = false }
   return (
     <div className="space-y-2">
       <div
-        className="relative flex h-3 w-full overflow-hidden rounded border border-[#263244] bg-[#0D1320]"
+        className="relative flex h-3 w-full overflow-hidden rounded border border-[var(--c-263244)] bg-[var(--c-0d1320)]"
         role="img"
         aria-label={`${normalized.length} ${normalized.length === 1 ? t.segmentSingular : t.segmentPlural}`}
       >
         {normalized.length === 0 ? (
-          <div className="h-full w-full bg-[#0D1320]" />
+          <div className="h-full w-full bg-[var(--c-0d1320)]" />
         ) : (
           normalized.map((seg, i) => {
             const segLen = Math.max(0, seg.end - seg.start);
@@ -69,7 +69,7 @@ export function SegmentBar({ segments, total, written, state, showList = false }
               <div
                 key={`${seg.start}-${seg.end}`}
                 style={{ width: `${widthPct}%` }}
-                className={`relative h-full ${i > 0 ? 'border-l border-[#0B0F19]' : ''}`}
+                className={`relative h-full ${i > 0 ? 'border-l border-[var(--c-0b0f19)]' : ''}`}
                 title={`${i + 1}: ${formatBytes(seg.written)} / ${formatBytes(segLen)} (${segFill.toFixed(1)}%)`}
               >
                 <div
@@ -83,9 +83,9 @@ export function SegmentBar({ segments, total, written, state, showList = false }
       </div>
 
       {showList && normalized.length > 0 && (
-        <div className="max-h-[192px] overflow-x-auto overflow-y-auto rounded border border-[#263244] bg-[#0D1320]">
+        <div className="max-h-[192px] overflow-x-auto overflow-y-auto rounded border border-[var(--c-263244)] bg-[var(--c-0d1320)]">
           <table className="w-full text-left text-[10.5px]">
-            <thead className="sticky top-0 border-b border-[#263244] bg-[#111827] text-[#94A3B8]">
+            <thead className="sticky top-0 border-b border-[var(--c-263244)] bg-[var(--c-111827)] text-[var(--c-94a3b8)]">
               <tr>
                 <th className="px-2 py-1 font-medium">#</th>
                 <th className="px-2 py-1 font-medium">{t.segRange}</th>
@@ -93,24 +93,26 @@ export function SegmentBar({ segments, total, written, state, showList = false }
                 <th className="px-2 py-1 text-right font-medium">%</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1E293B] font-mono tabular-nums">
+            <tbody className="divide-y divide-[var(--c-1e293b)] font-mono tabular-nums">
               {normalized.map((seg, idx) => {
                 const segLen = Math.max(0, seg.end - seg.start);
                 const pct = segLen > 0 ? Math.min(100, (seg.written / segLen) * 100) : 0;
                 return (
                   <tr
                     key={`${seg.start}-${seg.end}`}
-                    className="text-[#CBD5E1]"
+                    className="text-[var(--c-cbd5e1)]"
                     title={`${formatBytes(seg.start)}–${formatBytes(seg.end)}: ${formatBytes(seg.written)} / ${formatBytes(segLen)} (${pct.toFixed(1)}%)`}
                   >
-                    <td className="px-2 py-1 whitespace-nowrap text-[#64748B]">{idx + 1}</td>
-                    <td className="px-2 py-1 whitespace-nowrap text-[#94A3B8]">
+                    <td className="px-2 py-1 whitespace-nowrap text-[var(--c-64748b)]">
+                      {idx + 1}
+                    </td>
+                    <td className="px-2 py-1 whitespace-nowrap text-[var(--c-94a3b8)]">
                       {formatRange(seg.start, seg.end)}
                     </td>
                     <td className="px-2 py-1 text-right whitespace-nowrap">
                       {formatBytes(seg.written)}
                     </td>
-                    <td className="px-2 py-1 text-right whitespace-nowrap text-[#E5E7EB]">
+                    <td className="px-2 py-1 text-right whitespace-nowrap text-[var(--c-e5e7eb)]">
                       {pct.toFixed(1)}%
                     </td>
                   </tr>

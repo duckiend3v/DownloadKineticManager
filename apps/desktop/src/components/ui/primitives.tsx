@@ -13,13 +13,13 @@ interface ButtonProps extends ComponentProps<'button'> {
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    'bg-[#3B82F6] text-white border border-[#3B82F6] hover:bg-[#2563EB] hover:border-[#2563EB]',
+    'bg-[var(--c-3b82f6)] text-white border border-[var(--c-3b82f6)] hover:bg-[var(--c-2563eb)] hover:border-[var(--c-2563eb)]',
   secondary:
-    'bg-[#111827] text-[#E5E7EB] border border-[#263244] hover:bg-[#162032] hover:border-[#334155]',
+    'bg-[var(--c-111827)] text-[var(--c-e5e7eb)] border border-[var(--c-263244)] hover:bg-[var(--c-162032)] hover:border-[var(--c-334155)]',
   ghost:
-    'bg-transparent text-[#94A3B8] border border-transparent hover:bg-[#162032] hover:text-[#E5E7EB]',
+    'bg-transparent text-[var(--c-94a3b8)] border border-transparent hover:bg-[var(--c-162032)] hover:text-[var(--c-e5e7eb)]',
   danger:
-    'bg-[#2A1419] text-[#FCA5A5] border border-[#5B222C] hover:bg-[#3B1921] hover:border-[#7F2D3A]',
+    'bg-[var(--c-2a1419)] text-[var(--c-fca5a5)] border border-[var(--c-5b222c)] hover:bg-[var(--c-3b1921)] hover:border-[var(--c-7f2d3a)]',
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
@@ -47,7 +47,7 @@ export function Button({
 export function Input({ className = '', ...props }: ComponentProps<'input'>) {
   return (
     <input
-      className={`h-8 w-full rounded-md border border-[#263244] bg-[#0D1320] px-2.5 text-[12.5px] text-[#E5E7EB] placeholder:text-[#64748B] focus:border-[#3B82F6] focus:outline-none ${className}`}
+      className={`h-8 w-full rounded-md border border-[var(--c-263244)] bg-[var(--c-0d1320)] px-2.5 text-[12.5px] text-[var(--c-e5e7eb)] placeholder:text-[var(--c-64748b)] focus:border-[var(--c-3b82f6)] focus:outline-none ${className}`}
       {...props}
     />
   );
@@ -56,7 +56,7 @@ export function Input({ className = '', ...props }: ComponentProps<'input'>) {
 export function Kbd({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <kbd
-      className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border border-[#263244] bg-[#0B0F19] px-1 font-mono text-[10px] font-medium text-[#94A3B8] ${className}`}
+      className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border border-[var(--c-263244)] bg-[var(--c-0b0f19)] px-1 font-mono text-[10px] font-medium text-[var(--c-94a3b8)] ${className}`}
     >
       {children}
     </kbd>
@@ -65,72 +65,72 @@ export function Kbd({ children, className = '' }: { children: ReactNode; classNa
 
 const STATE_STYLES: Record<string, { bg: string; border: string; text: string; dot: string }> = {
   Downloading: {
-    bg: 'bg-[#10213D]',
-    border: 'border-[#1E3A6D]',
-    text: 'text-[#93C5FD]',
-    dot: 'bg-[#3B82F6]',
+    bg: 'bg-[var(--c-10213d)]',
+    border: 'border-[var(--c-1e3a6d)]',
+    text: 'text-[var(--c-93c5fd)]',
+    dot: 'bg-[var(--c-3b82f6)]',
   },
   Probing: {
-    bg: 'bg-[#10213D]',
-    border: 'border-[#1E3A6D]',
-    text: 'text-[#93C5FD]',
-    dot: 'bg-[#3B82F6]',
+    bg: 'bg-[var(--c-10213d)]',
+    border: 'border-[var(--c-1e3a6d)]',
+    text: 'text-[var(--c-93c5fd)]',
+    dot: 'bg-[var(--c-3b82f6)]',
   },
   Verifying: {
-    bg: 'bg-[#10213D]',
-    border: 'border-[#1E3A6D]',
-    text: 'text-[#93C5FD]',
-    dot: 'bg-[#60A5FA]',
+    bg: 'bg-[var(--c-10213d)]',
+    border: 'border-[var(--c-1e3a6d)]',
+    text: 'text-[var(--c-93c5fd)]',
+    dot: 'bg-[var(--c-60a5fa)]',
   },
   Pausing: {
-    bg: 'bg-[#251D10]',
-    border: 'border-[#543F18]',
-    text: 'text-[#FCD34D]',
-    dot: 'bg-[#F59E0B]',
+    bg: 'bg-[var(--c-251d10)]',
+    border: 'border-[var(--c-543f18)]',
+    text: 'text-[var(--c-fcd34d)]',
+    dot: 'bg-[var(--c-f59e0b)]',
   },
   Queued: {
-    bg: 'bg-[#161D2B]',
-    border: 'border-[#263244]',
-    text: 'text-[#CBD5E1]',
-    dot: 'bg-[#64748B]',
+    bg: 'bg-[var(--c-161d2b)]',
+    border: 'border-[var(--c-263244)]',
+    text: 'text-[var(--c-cbd5e1)]',
+    dot: 'bg-[var(--c-64748b)]',
   },
   Paused: {
-    bg: 'bg-[#251D10]',
-    border: 'border-[#543F18]',
-    text: 'text-[#FCD34D]',
-    dot: 'bg-[#F59E0B]',
+    bg: 'bg-[var(--c-251d10)]',
+    border: 'border-[var(--c-543f18)]',
+    text: 'text-[var(--c-fcd34d)]',
+    dot: 'bg-[var(--c-f59e0b)]',
   },
   UrlRequired: {
-    bg: 'bg-[#251D10]',
-    border: 'border-[#543F18]',
-    text: 'text-[#FCD34D]',
-    dot: 'bg-[#F59E0B]',
+    bg: 'bg-[var(--c-251d10)]',
+    border: 'border-[var(--c-543f18)]',
+    text: 'text-[var(--c-fcd34d)]',
+    dot: 'bg-[var(--c-f59e0b)]',
   },
   Completed: {
-    bg: 'bg-[#0F2418]',
-    border: 'border-[#1E4D31]',
-    text: 'text-[#86EFAC]',
-    dot: 'bg-[#22C55E]',
+    bg: 'bg-[var(--c-0f2418)]',
+    border: 'border-[var(--c-1e4d31)]',
+    text: 'text-[var(--c-86efac)]',
+    dot: 'bg-[var(--c-22c55e)]',
   },
   Failed: {
-    bg: 'bg-[#2A1419]',
-    border: 'border-[#5B222C]',
-    text: 'text-[#FCA5A5]',
-    dot: 'bg-[#EF4444]',
+    bg: 'bg-[var(--c-2a1419)]',
+    border: 'border-[var(--c-5b222c)]',
+    text: 'text-[var(--c-fca5a5)]',
+    dot: 'bg-[var(--c-ef4444)]',
   },
   Cancelled: {
-    bg: 'bg-[#161D2B]',
-    border: 'border-[#263244]',
-    text: 'text-[#94A3B8]',
-    dot: 'bg-[#64748B]',
+    bg: 'bg-[var(--c-161d2b)]',
+    border: 'border-[var(--c-263244)]',
+    text: 'text-[var(--c-94a3b8)]',
+    dot: 'bg-[var(--c-64748b)]',
   },
 };
 
 const DEFAULT_STYLE = {
-  bg: 'bg-[#161D2B]',
-  border: 'border-[#263244]',
-  text: 'text-[#94A3B8]',
-  dot: 'bg-[#64748B]',
+  bg: 'bg-[var(--c-161d2b)]',
+  border: 'border-[var(--c-263244)]',
+  text: 'text-[var(--c-94a3b8)]',
+  dot: 'bg-[var(--c-64748b)]',
 };
 
 export function StateBadge({ state }: { state: string }) {
@@ -163,7 +163,9 @@ export function Switch({ checked, onChange, id, label }: SwitchProps) {
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
-        checked ? 'border-[#3B82F6] bg-[#3B82F6]' : 'border-[#334155] bg-[#0D1320]'
+        checked
+          ? 'border-[var(--c-3b82f6)] bg-[var(--c-3b82f6)]'
+          : 'border-[var(--c-334155)] bg-[var(--c-0d1320)]'
       }`}
     >
       <span
@@ -212,7 +214,7 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[#060911]/75 px-4 pt-[8vh]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--c-060911)]/75 px-4 pt-[8vh]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -222,12 +224,14 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`w-full ${widthClass} rounded-lg border border-[#263244] bg-[#111827] shadow-2xl`}
+        className={`w-full ${widthClass} rounded-lg border border-[var(--c-263244)] bg-[var(--c-111827)] shadow-2xl`}
       >
-        <div className="flex items-start justify-between border-b border-[#263244] px-4 py-3">
+        <div className="flex items-start justify-between border-b border-[var(--c-263244)] px-4 py-3">
           <div>
-            <h2 className="text-[14px] font-semibold text-[#E5E7EB]">{title}</h2>
-            {description && <p className="mt-0.5 text-[12px] text-[#94A3B8]">{description}</p>}
+            <h2 className="text-[14px] font-semibold text-[var(--c-e5e7eb)]">{title}</h2>
+            {description && (
+              <p className="mt-0.5 text-[12px] text-[var(--c-94a3b8)]">{description}</p>
+            )}
           </div>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label={t.closeDialog}>
             <X size={15} />

@@ -31,9 +31,11 @@ interface CommandPaletteProps {
   onResumeAll: () => void;
   onClearCompleted: () => void;
   onToggleLanguage: (next: Locale) => void;
+  /** Additional commands, listed after the built-in ones. */
+  extra?: PaletteEntry[];
 }
 
-interface PaletteEntry {
+export interface PaletteEntry {
   id: string;
   label: string;
   hint?: string;
@@ -52,6 +54,7 @@ export function CommandPalette({
   onResumeAll,
   onClearCompleted,
   onToggleLanguage,
+  extra,
 }: CommandPaletteProps) {
   const locale = useAppStore((s) => s.locale);
   const t = getMessages(locale);
@@ -135,7 +138,7 @@ export function CommandPalette({
       action: () => onSelectDownload(d.id),
     }));
     const q = query.trim().toLowerCase();
-    const all = [...base, ...dlItems];
+    const all = [...base, ...(extra ?? []), ...dlItems];
     if (!q) return all;
     return all.filter(
       (e) => e.label.toLowerCase().includes(q) || (e.hint && e.hint.toLowerCase().includes(q)),
@@ -152,6 +155,7 @@ export function CommandPalette({
     onClearCompleted,
     onNavigate,
     onSelectDownload,
+    extra,
   ]);
 
   useEffect(() => {
@@ -168,7 +172,7 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[#060911]/75 px-4 pt-[12vh]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--c-060911)]/75 px-4 pt-[12vh]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -177,10 +181,10 @@ export function CommandPalette({
         role="dialog"
         aria-modal="true"
         aria-label={t.commandPaletteAria}
-        className="w-full max-w-[540px] overflow-hidden rounded-lg border border-[#263244] bg-[#111827] shadow-2xl"
+        className="w-full max-w-[540px] overflow-hidden rounded-lg border border-[var(--c-263244)] bg-[var(--c-111827)] shadow-2xl"
       >
-        <div className="flex items-center gap-2 border-b border-[#263244] px-3">
-          <Search size={15} className="text-[#94A3B8]" />
+        <div className="flex items-center gap-2 border-b border-[var(--c-263244)] px-3">
+          <Search size={15} className="text-[var(--c-94a3b8)]" />
           <input
             ref={inputRef}
             type="text"
@@ -202,13 +206,13 @@ export function CommandPalette({
                 runEntry(entries[activeIndex]);
               }
             }}
-            className="h-10 w-full bg-transparent text-[13px] text-[#E5E7EB] placeholder:text-[#64748B] focus:outline-none"
+            className="h-10 w-full bg-transparent text-[13px] text-[var(--c-e5e7eb)] placeholder:text-[var(--c-64748b)] focus:outline-none"
           />
           <Kbd>Esc</Kbd>
         </div>
         <div role="listbox" className="max-h-[320px] overflow-y-auto p-1.5">
           {entries.length === 0 ? (
-            <div className="py-8 text-center text-[12px] text-[#94A3B8]">
+            <div className="py-8 text-center text-[12px] text-[var(--c-94a3b8)]">
               {t.noMatchingCommands}
             </div>
           ) : (
@@ -224,15 +228,20 @@ export function CommandPalette({
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => runEntry(entry)}
                   className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[12.5px] ${
-                    selected ? 'bg-[#19253B] text-[#E5E7EB]' : 'text-[#CBD5E1] hover:bg-[#162032]'
+                    selected
+                      ? 'bg-[var(--c-19253b)] text-[var(--c-e5e7eb)]'
+                      : 'text-[var(--c-cbd5e1)] hover:bg-[var(--c-162032)]'
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <Icon size={14} className={selected ? 'text-[#3B82F6]' : 'text-[#94A3B8]'} />
+                    <Icon
+                      size={14}
+                      className={selected ? 'text-[var(--c-3b82f6)]' : 'text-[var(--c-94a3b8)]'}
+                    />
                     <span className="truncate">{entry.label}</span>
                   </span>
                   {entry.hint && (
-                    <span className="shrink-0 font-mono text-[10.5px] text-[#64748B]">
+                    <span className="shrink-0 font-mono text-[10.5px] text-[var(--c-64748b)]">
                       {entry.hint}
                     </span>
                   )}

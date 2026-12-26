@@ -1,4 +1,14 @@
-import { ExternalLink, FolderOpen, Link2, Pause, Play, RotateCcw, Trash2, X } from 'lucide-react';
+import {
+  ExternalLink,
+  File,
+  FolderOpen,
+  Link2,
+  Pause,
+  Play,
+  RotateCcw,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { formatBytes, formatElapsed, formatEta, formatPercent, formatSpeed } from '../lib/format';
 import { isActiveState } from '../lib/filter';
 import { getMessages } from '../lib/i18n';
@@ -7,6 +17,9 @@ import { useAppStore } from '../store/useAppStore';
 import { SegmentBar } from './SegmentBar';
 import { ThroughputChart } from './ThroughputChart';
 import { Button, StateBadge } from './ui/primitives';
+import { TaskSpeed } from './TaskSpeed';
+import { m14 } from '../lib/i18n14';
+import { openDownloadFile } from '../lib/openFile';
 
 interface DownloadDetailsProps {
   item: DownloadSnapshot;
@@ -33,6 +46,7 @@ export function DownloadDetails({
 }: DownloadDetailsProps) {
   const locale = useAppStore((s) => s.locale);
   const t = getMessages(locale);
+  const pushToast = useAppStore((s) => s.pushToast);
   const active = isActiveState(item.state) || item.state === 'Queued';
   const running = isActiveState(item.state);
   const terminal = ['Completed', 'Failed', 'Cancelled'].includes(item.state);
@@ -60,17 +74,17 @@ export function DownloadDetails({
   return (
     <section
       aria-label={`Details for ${item.fileName}`}
-      className={`flex min-h-0 flex-col bg-[#0B0F19] ${
+      className={`flex min-h-0 flex-col bg-[var(--c-0b0f19)] ${
         standalone
           ? 'h-full'
-          : 'h-full w-[380px] shrink-0 border-l border-[#263244] max-xl:w-[320px]'
+          : 'h-full w-[380px] shrink-0 border-l border-[var(--c-263244)] max-xl:w-[320px]'
       }`}
     >
-      <div className="flex items-start justify-between gap-2 border-b border-[#263244] bg-[#111827] px-3.5 py-2.5">
+      <div className="flex items-start justify-between gap-2 border-b border-[var(--c-263244)] bg-[var(--c-111827)] px-3.5 py-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h2
-              className="truncate text-[13.5px] font-semibold text-[#E5E7EB]"
+              className="truncate text-[13.5px] font-semibold text-[var(--c-e5e7eb)]"
               title={item.fileName}
             >
               {item.fileName}
@@ -78,7 +92,9 @@ export function DownloadDetails({
           </div>
           <div className="mt-1 flex items-center gap-2">
             <StateBadge state={item.state} />
-            <span className="font-mono text-[11px] text-[#64748B] tabular-nums">#{item.id}</span>
+            <span className="font-mono text-[11px] text-[var(--c-64748b)] tabular-nums">
+              #{item.id}
+            </span>
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -107,7 +123,26 @@ export function DownloadDetails({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#263244] bg-[#0D1320] px-3.5 py-2">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--c-263244)] bg-[var(--c-0d1320)] px-3.5 py-2">
+        {item.state === 'Completed' && (
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() =>
+              void openDownloadFile(item.id, item.fileName, locale).catch((err) =>
+                pushToast({
+                  id: item.id,
+                  kind: 'error',
+                  fileName: t.actionFailed,
+                  message: String(err),
+                }),
+              )
+            }
+          >
+            <File size={13} />
+            {m14(locale).openFile}
+          </Button>
+        )}
         {active && (
           <Button size="sm" onClick={() => onPause(item.id)}>
             <Pause size={13} />
@@ -144,10 +179,11 @@ export function DownloadDetails({
           </Button>
         )}
       </div>
+      {!terminal && <TaskSpeed id={item.id} />}
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5">
         {item.error && (
-          <div className="rounded-md border border-[#5B222C] bg-[#2A1419] px-3 py-2 text-[12px] text-[#FCA5A5]">
+          <div className="rounded-md border border-[var(--c-5b222c)] bg-[var(--c-2a1419)] px-3 py-2 text-[12px] text-[var(--c-fca5a5)]">
             {item.error}
           </div>
         )}
@@ -159,10 +195,10 @@ export function DownloadDetails({
           liveBps={running ? (item.currentBps ?? 0) : 0}
         />
 
-        <div className="rounded-lg border border-[#263244] bg-[#111827] p-3">
+        <div className="rounded-lg border border-[var(--c-263244)] bg-[var(--c-111827)] p-3">
           <div className="mb-2 flex items-center justify-between text-[12px]">
-            <span className="font-medium text-[#E5E7EB]">{t.segmentProgress}</span>
-            <span className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
+            <span className="font-medium text-[var(--c-e5e7eb)]">{t.segmentProgress}</span>
+            <span className="font-mono text-[11px] text-[var(--c-94a3b8)] tabular-nums">
               {segCount} {segCount === 1 ? t.segmentSingular : t.segmentPlural}
             </span>
           </div>
@@ -175,12 +211,12 @@ export function DownloadDetails({
           />
         </div>
 
-        <dl className="divide-y divide-[#1E293B] rounded-lg border border-[#263244] bg-[#111827]">
+        <dl className="divide-y divide-[var(--c-1e293b)] rounded-lg border border-[var(--c-263244)] bg-[var(--c-111827)]">
           {metrics.map(([label, value]) => (
             <div key={label} className="grid grid-cols-[128px_1fr] items-baseline gap-2 px-3 py-2">
-              <dt className="text-[11.5px] text-[#94A3B8]">{label}</dt>
+              <dt className="text-[11.5px] text-[var(--c-94a3b8)]">{label}</dt>
               <dd
-                className="selectable truncate text-right font-mono text-[11.5px] text-[#E5E7EB] tabular-nums"
+                className="selectable truncate text-right font-mono text-[11.5px] text-[var(--c-e5e7eb)] tabular-nums"
                 title={value}
               >
                 {value}
@@ -188,21 +224,21 @@ export function DownloadDetails({
             </div>
           ))}
           <div className="px-3 py-2">
-            <dt className="text-[11.5px] text-[#94A3B8]">{t.sourceUrl}</dt>
-            <dd className="selectable mt-1 break-all rounded border border-[#263244] bg-[#0D1320] px-2 py-1 font-mono text-[11px] text-[#CBD5E1]">
+            <dt className="text-[11.5px] text-[var(--c-94a3b8)]">{t.sourceUrl}</dt>
+            <dd className="selectable mt-1 break-all rounded border border-[var(--c-263244)] bg-[var(--c-0d1320)] px-2 py-1 font-mono text-[11px] text-[var(--c-cbd5e1)]">
               {item.sourceRedacted ?? t.sourceHiddenRestart}
             </dd>
           </div>
           <div className="px-3 py-2">
-            <dt className="text-[11.5px] text-[#94A3B8]">{t.destination}</dt>
-            <dd className="selectable mt-1 break-all font-mono text-[11px] text-[#94A3B8]">
+            <dt className="text-[11.5px] text-[var(--c-94a3b8)]">{t.destination}</dt>
+            <dd className="selectable mt-1 break-all font-mono text-[11px] text-[var(--c-94a3b8)]">
               {item.destination}
             </dd>
           </div>
           {item.sha256 && (
             <div className="px-3 py-2">
-              <dt className="text-[11.5px] text-[#94A3B8]">SHA-256</dt>
-              <dd className="selectable mt-1 break-all font-mono text-[10.5px] text-[#86EFAC]">
+              <dt className="text-[11.5px] text-[var(--c-94a3b8)]">SHA-256</dt>
+              <dd className="selectable mt-1 break-all font-mono text-[10.5px] text-[var(--c-86efac)]">
                 {item.sha256}
               </dd>
             </div>

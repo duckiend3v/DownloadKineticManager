@@ -69,7 +69,190 @@ export interface DesktopSettings {
   language: Locale;
   /** Folder with ffmpeg and ffprobe; null searches PATH. */
   ffmpegDir: string | null;
+  network: NetworkSettings;
+  organizeByCategory: boolean;
+  categories: Category[];
+  duplicate: DuplicatePolicy;
+  schedule: Schedule;
+  clipboardWatch: boolean;
+  launchAtStartup: boolean;
+  minimizeToTray: boolean;
+  notifyOnError: boolean;
+  theme: Theme;
+  autoRetryAttempts: number;
+  autoRetryDelaySecs: number;
 }
+
+export type Theme = 'system' | 'light' | 'dark';
+export type DuplicatePolicy = 'rename' | 'skip' | 'overwrite';
+export type ProxyModeName = 'system' | 'direct' | 'manual';
+
+export interface HeaderSetting {
+  name: string;
+  value: string;
+}
+
+export interface NetworkSettings {
+  proxyMode: ProxyModeName;
+  proxyUrl: string;
+  proxyUser: string;
+  /** A password is stored in Windows Credential Manager. */
+  proxyPasswordSaved: boolean;
+  userAgent: string;
+  headers: HeaderSetting[];
+  retryBaseMs: number;
+  retryMaxMs: number;
+  /** KiB/s, 0 for unlimited. */
+  speedLimitKib: number;
+}
+
+export interface Category {
+  name: string;
+  extensions: string[];
+  folder: string;
+}
+
+export interface Schedule {
+  enabled: boolean;
+  start: string;
+  stop: string;
+  /** Monday first. */
+  days: boolean[];
+}
+
+export interface DiagnosticReport {
+  firstHop: string;
+  dnsMs: number | null;
+  addresses: string[];
+  connectMs: number | null;
+  responseMs: number | null;
+  status: number | null;
+  httpVersion: string | null;
+  ranges: boolean | null;
+  length: number | null;
+  contentType: string | null;
+  server: string | null;
+  failure: string | null;
+  detail: string | null;
+}
+
+export interface ImportRow {
+  line: number;
+  url: string;
+  fileName: string | null;
+  directory: string | null;
+  checksum: string | null;
+}
+export interface ImportIssue {
+  line: number;
+  message: string;
+}
+export interface ImportPreview {
+  rows: ImportRow[];
+  issues: ImportIssue[];
+}
+
+const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
+const bool = (v: unknown, d = false): boolean => (typeof v === 'boolean' ? v : d);
+const num = (v: unknown, d = 0): number => (isFiniteNonNeg(v) ? v : d);
+
+function parseHeaders(v: unknown): HeaderSetting[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((h): h is Record<string, unknown> => typeof h === 'object' && h !== null)
+    .map((h) => ({ name: str(h.name), value: str(h.value) }));
+}
+
+export function parseNetwork(value: unknown): NetworkSettings {
+  const n = (typeof value === 'object' && value ? value : {}) as Record<string, unknown>;
+  const mode = n.proxyMode === 'direct' || n.proxyMode === 'manual' ? n.proxyMode : 'system';
+  return {
+    proxyMode: mode,
+    proxyUrl: str(n.proxyUrl),
+    proxyUser: str(n.proxyUser),
+    proxyPasswordSaved: bool(n.proxyPasswordSaved),
+    userAgent: str(n.userAgent),
+    headers: parseHeaders(n.headers),
+    retryBaseMs: num(n.retryBaseMs, 100),
+    retryMaxMs: num(n.retryMaxMs, 3200),
+    speedLimitKib: num(n.speedLimitKib),
+  };
+}
+
+export function parseCategories(value: unknown): Category[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((c): c is Record<string, unknown> => typeof c === 'object' && c !== null)
+    .map((c) => ({
+      name: str(c.name),
+      folder: str(c.folder),
+      extensions: Array.isArray(c.extensions)
+        ? c.extensions.filter((e): e is string => typeof e === 'string')
+        : [],
+    }));
+}
+
+export function parseSchedule(value: unknown): Schedule {
+  const s = (typeof value === 'object' && value ? value : {}) as Record<string, unknown>;
+  const days =
+    Array.isArray(s.days) && s.days.length === 7 && s.days.every((d) => typeof d === 'boolean')
+      ? (s.days as boolean[])
+      : [true, true, true, true, true, true, true];
+  return {
+    enabled: bool(s.enabled),
+    start: str(s.start, '01:00'),
+    stop: str(s.stop, '07:00'),
+    days,
+  };
+}
+
+export function parseDiagnosticReport(value: unknown): DiagnosticReport {
+  const r = (typeof value === 'object' && value ? value : {}) as Record<string, unknown>;
+  const optNum = (v: unknown) => (isFiniteNonNeg(v) ? v : null);
+  const optStr = (v: unknown) => (typeof v === 'string' ? v : null);
+  return {
+    firstHop: str(r.firstHop),
+    dnsMs: optNum(r.dnsMs),
+    addresses: Array.isArray(r.addresses) ? r.addresses.filter((a) => typeof a === 'string') : [],
+    connectMs: optNum(r.connectMs),
+    responseMs: optNum(r.responseMs),
+    status: optNum(r.status),
+    httpVersion: optStr(r.httpVersion),
+    ranges: typeof r.ranges === 'boolean' ? r.ranges : null,
+    length: optNum(r.length),
+    contentType: optStr(r.contentType),
+    server: optStr(r.server),
+    failure: optStr(r.failure),
+    detail: optStr(r.detail),
+  };
+}
+
+export function parseImportPreview(value: unknown): ImportPreview {
+  const p = (typeof value === 'object' && value ? value : {}) as Record<string, unknown>;
+  const issues = (v: unknown): ImportIssue[] =>
+    Array.isArray(v)
+      ? v
+          .filter((i): i is Record<string, unknown> => typeof i === 'object' && i !== null)
+          .map((i) => ({ line: num(i.line), message: str(i.message) }))
+      : [];
+  const opt = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  return {
+    rows: Array.isArray(p.rows)
+      ? p.rows
+          .filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null)
+          .map((r) => ({
+            line: num(r.line),
+            url: str(r.url),
+            fileName: opt(r.fileName),
+            directory: opt(r.directory),
+            checksum: opt(r.checksum),
+          }))
+      : [],
+    issues: issues(p.issues),
+  };
+}
+export const parseImportIssues = (v: unknown): ImportIssue[] =>
+  parseImportPreview({ rows: [], issues: v }).issues;
 
 function isFiniteNonNeg(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0;
@@ -205,6 +388,18 @@ export function parseSettings(value: unknown): DesktopSettings {
     maxRetries: s.maxRetries,
     language: s.language,
     ffmpegDir: typeof s.ffmpegDir === 'string' ? s.ffmpegDir : null,
+    network: parseNetwork(s.network),
+    organizeByCategory: bool(s.organizeByCategory),
+    categories: parseCategories(s.categories),
+    duplicate: s.duplicate === 'skip' || s.duplicate === 'overwrite' ? s.duplicate : 'rename',
+    schedule: parseSchedule(s.schedule),
+    clipboardWatch: bool(s.clipboardWatch),
+    launchAtStartup: bool(s.launchAtStartup),
+    minimizeToTray: bool(s.minimizeToTray),
+    notifyOnError: bool(s.notifyOnError, true),
+    theme: s.theme === 'light' || s.theme === 'dark' ? s.theme : 'system',
+    autoRetryAttempts: num(s.autoRetryAttempts, 2),
+    autoRetryDelaySecs: num(s.autoRetryDelaySecs, 30),
   };
 }
 

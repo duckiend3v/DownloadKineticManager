@@ -48,7 +48,7 @@ export function Sidebar({ active, onSelect, onNewDownload, counts, engine }: Sid
   return (
     <aside
       aria-label={t.primaryNav}
-      className="flex w-[204px] shrink-0 flex-col border-r border-[#263244] bg-[#0B0F19] max-md:w-[56px]"
+      className="flex w-[204px] shrink-0 flex-col border-r border-[var(--c-263244)] bg-[var(--c-0b0f19)] max-md:w-[56px]"
     >
       <div className="p-2.5">
         <Button
@@ -61,7 +61,7 @@ export function Sidebar({ active, onSelect, onNewDownload, counts, engine }: Sid
             <Plus size={14} strokeWidth={2.4} className="shrink-0" />
             <span className="truncate max-md:hidden">{t.newDownload}</span>
           </span>
-          <Kbd className="shrink-0 border-[#60A5FA]/40 bg-[#2563EB] text-white max-md:hidden">
+          <Kbd className="shrink-0 border-[var(--c-60a5fa)]/40 bg-[var(--c-2563eb)] text-white max-md:hidden">
             ^N
           </Kbd>
         </Button>
@@ -80,15 +80,15 @@ export function Sidebar({ active, onSelect, onNewDownload, counts, engine }: Sid
               aria-current={isSelected ? 'page' : undefined}
               className={`flex h-8 w-full items-center justify-between rounded-md px-2 text-[12.5px] font-medium transition-colors max-md:justify-center max-md:px-0 ${
                 isSelected
-                  ? 'bg-[#19253B] text-[#E5E7EB]'
-                  : 'text-[#94A3B8] hover:bg-[#111827] hover:text-[#E5E7EB]'
+                  ? 'bg-[var(--c-19253b)] text-[var(--c-e5e7eb)]'
+                  : 'text-[var(--c-94a3b8)] hover:bg-[var(--c-111827)] hover:text-[var(--c-e5e7eb)]'
               }`}
               title={item.label}
             >
               <span className="flex items-center gap-2 truncate">
                 <Icon
                   size={15}
-                  className={`shrink-0 ${isSelected ? 'text-[#3B82F6]' : 'text-[#94A3B8]'}`}
+                  className={`shrink-0 ${isSelected ? 'text-[var(--c-3b82f6)]' : 'text-[var(--c-94a3b8)]'}`}
                   aria-hidden="true"
                 />
                 <span className="truncate max-md:hidden">{item.label}</span>
@@ -97,10 +97,10 @@ export function Sidebar({ active, onSelect, onNewDownload, counts, engine }: Sid
                 <span
                   className={`ml-1 shrink-0 font-mono text-[10.5px] tabular-nums max-md:hidden ${
                     item.id === 'failed'
-                      ? 'text-[#FCA5A5]'
+                      ? 'text-[var(--c-fca5a5)]'
                       : isSelected
-                        ? 'text-[#93C5FD]'
-                        : 'text-[#64748B]'
+                        ? 'text-[var(--c-93c5fd)]'
+                        : 'text-[var(--c-64748b)]'
                   }`}
                 >
                   {count}
@@ -111,16 +111,16 @@ export function Sidebar({ active, onSelect, onNewDownload, counts, engine }: Sid
         })}
       </nav>
 
-      <div className="border-t border-[#263244] p-2.5 text-[11px] text-[#94A3B8] max-md:hidden">
+      <div className="border-t border-[var(--c-263244)] p-2.5 text-[11px] text-[var(--c-94a3b8)] max-md:hidden">
         <div className="flex items-center justify-between">
           <span>{t.engineLabel}</span>
-          <span className="font-mono text-[#E5E7EB] tabular-nums">
+          <span className="font-mono text-[var(--c-e5e7eb)] tabular-nums">
             {engine ? `v${engine.version}` : '—'}
           </span>
         </div>
         <div className="mt-0.5 flex items-center justify-between">
           <span>{t.activeTransfers}</span>
-          <span className="font-mono text-[#E5E7EB] tabular-nums">{counts.active}</span>
+          <span className="font-mono text-[var(--c-e5e7eb)] tabular-nums">{counts.active}</span>
         </div>
       </div>
     </aside>

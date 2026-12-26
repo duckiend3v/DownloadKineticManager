@@ -3,11 +3,21 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { parseStatus, type EngineStatus } from '../status.ts';
 import type { Locale } from './i18n.ts';
 import {
+  parseDiagnosticReport,
   parseDownloadNotification,
   parseDownloadSnapshot,
+  parseImportIssues,
+  parseImportPreview,
   parseProgressBatch,
   parseSettings,
   parseSpeedPoints,
+  type DiagnosticReport,
+  type DuplicatePolicy,
+  type HeaderSetting,
+  type ImportIssue,
+  type ImportPreview,
+  type ImportRow,
+  type NetworkSettings,
   type DesktopSettings,
   type DownloadNotification,
   type DownloadSnapshot,
@@ -17,6 +27,13 @@ import {
 } from './ipcParsers.ts';
 
 export type {
+  DiagnosticReport,
+  DuplicatePolicy,
+  HeaderSetting,
+  ImportIssue,
+  ImportPreview,
+  ImportRow,
+  NetworkSettings,
   DesktopSettings,
   DownloadNotification,
   DownloadSnapshot,
@@ -44,6 +61,18 @@ export interface AddDownloadInput {
   maxRetries?: number;
   expectedSha256?: string;
   startImmediately?: boolean;
+  /** `algorithm:hex` or bare hex (MD5, SHA-1, SHA-256, SHA-512). */
+  checksum?: string;
+  /** 'global' follows Settings. */
+  proxyMode?: 'global' | 'system' | 'direct' | 'manual';
+  proxyUrl?: string;
+  proxyUser?: string;
+  proxyPassword?: string;
+  userAgent?: string;
+  headers?: HeaderSetting[];
+  speedLimitKib?: number;
+  duplicate?: DuplicatePolicy;
+  confirmOverwrite?: boolean;
 }
 
 export const api = {
@@ -121,4 +150,44 @@ export const api = {
     }),
   onOpenNewDownload: (handler: () => void): Promise<UnlistenFn> =>
     listen('ui:open-new-download', () => handler()),
+  openDownload: (id: number, confirmed: boolean) =>
+    invoke<void>('open_download', { id, confirmed }),
+  setTaskSpeed: (id: number, kib: number) => invoke<void>('set_task_speed', { id, kib }),
+  getTaskSpeed: (id: number) => invoke<number>('get_task_speed', { id }),
+  async setProxyPassword(password: string | null): Promise<DesktopSettings> {
+    return parseSettings(await invoke<unknown>('set_proxy_password', { password }));
+  },
+  async diagnoseNetwork(
+    url: string,
+    network: NetworkSettings,
+    password: string | null,
+  ): Promise<DiagnosticReport> {
+    return parseDiagnosticReport(
+      await invoke<unknown>('diagnose_network', { url, network, password }),
+    );
+  },
+  exportSettings: (path: string) => invoke<void>('export_settings', { path }),
+  async importSettings(path: string): Promise<DesktopSettings> {
+    return parseSettings(await invoke<unknown>('import_settings', { path }));
+  },
+  exportHistory: (path: string, csv: boolean) => invoke<number>('export_history', { path, csv }),
+  async previewImport(path: string): Promise<ImportPreview> {
+    return parseImportPreview(await invoke<unknown>('preview_import', { path }));
+  },
+  async importDownloads(rows: ImportRow[], start: boolean): Promise<ImportIssue[]> {
+    return parseImportIssues(await invoke<unknown>('import_downloads', { rows, start }));
+  },
+  armShutdown: (enabled: boolean, confirmed: boolean) =>
+    invoke<void>('arm_shutdown', { enabled, confirmed }),
+  cancelShutdown: () => invoke<void>('cancel_shutdown'),
+  onClipboardUrl: (handler: (url: string) => void): Promise<UnlistenFn> =>
+    listen<unknown>('clipboard:url', (e) => {
+      if (typeof e.payload === 'string') handler(e.payload);
+    }),
+  onShutdownArmed: (handler: (armed: boolean) => void): Promise<UnlistenFn> =>
+    listen<unknown>('shutdown:armed', (e) => handler(e.payload === true)),
+  onShutdownStarted: (handler: (seconds: number) => void): Promise<UnlistenFn> =>
+    listen<unknown>('shutdown:started', (e) =>
+      handler(typeof e.payload === 'number' ? e.payload : 60),
+    ),
 };

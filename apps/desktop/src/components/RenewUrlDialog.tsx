@@ -64,7 +64,7 @@ export function RenewUrlDialog({ open, fileName, onClose, onSubmit }: RenewUrlDi
           required
         />
         {error && (
-          <div className="rounded-md border border-[#5B222C] bg-[#2A1419] px-3 py-2 text-[12px] text-[#FCA5A5]">
+          <div className="rounded-md border border-[var(--c-5b222c)] bg-[var(--c-2a1419)] px-3 py-2 text-[12px] text-[var(--c-fca5a5)]">
             {error}
           </div>
         )}

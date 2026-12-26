@@ -73,15 +73,15 @@ const DownloadRow = memo(function DownloadRow({
         onSelect(item.id);
         setContextMenu({ id: item.id, x: e.clientX, y: e.clientY });
       }}
-      className={`grid cursor-pointer ${GRID_COLS} items-center gap-2 border-b border-[#1E293B] px-3 text-[12px] transition-colors ${
-        selected ? 'bg-[#19253B]' : 'bg-[#0B0F19] hover:bg-[#111827]'
+      className={`grid cursor-pointer ${GRID_COLS} items-center gap-2 border-b border-[var(--c-1e293b)] px-3 text-[12px] transition-colors ${
+        selected ? 'bg-[var(--c-19253b)]' : 'bg-[var(--c-0b0f19)] hover:bg-[var(--c-111827)]'
       }`}
     >
       <div className="min-w-0">
-        <div className="truncate font-medium text-[#E5E7EB]" title={item.fileName}>
+        <div className="truncate font-medium text-[var(--c-e5e7eb)]" title={item.fileName}>
           {item.fileName}
         </div>
-        <div className="mt-0.5 truncate font-mono text-[10.5px] text-[#64748B]">
+        <div className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--c-64748b)]">
           {item.error ?? item.sourceRedacted ?? item.destination}
         </div>
       </div>
@@ -91,14 +91,14 @@ const DownloadRow = memo(function DownloadRow({
       </div>
 
       <div className="min-w-0">
-        <div className="flex items-center justify-between gap-1 font-mono text-[10.5px] whitespace-nowrap text-[#94A3B8] tabular-nums">
+        <div className="flex items-center justify-between gap-1 font-mono text-[10.5px] whitespace-nowrap text-[var(--c-94a3b8)] tabular-nums">
           <span className="truncate">
             {formatBytes(item.written)}
             {item.total !== null ? ` / ${formatBytes(item.total)}` : ''}
           </span>
           {pct !== null && <span className="shrink-0">{pct.toFixed(0)}%</span>}
         </div>
-        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#1E293B]">
+        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--c-1e293b)]">
           <div
             style={{ width: `${pct ?? 0}%`, backgroundColor: barColor }}
             className="h-full rounded-full"
@@ -106,15 +106,15 @@ const DownloadRow = memo(function DownloadRow({
         </div>
       </div>
 
-      <div className="text-right font-mono text-[11.5px] whitespace-nowrap text-[#CBD5E1] tabular-nums">
+      <div className="text-right font-mono text-[11.5px] whitespace-nowrap text-[var(--c-cbd5e1)] tabular-nums">
         {isActiveState(item.state) ? formatSpeed(item.currentBps) : formatSpeed(item.avgBps)}
       </div>
 
-      <div className="hidden text-right font-mono text-[11.5px] whitespace-nowrap text-[#94A3B8] tabular-nums @[720px]:block">
+      <div className="hidden text-right font-mono text-[11.5px] whitespace-nowrap text-[var(--c-94a3b8)] tabular-nums @[720px]:block">
         {isActiveState(item.state) ? formatEta(item.etaSeconds) : '—'}
       </div>
 
-      <div className="hidden text-right font-mono text-[11.5px] whitespace-nowrap text-[#94A3B8] tabular-nums @[860px]:block">
+      <div className="hidden text-right font-mono text-[11.5px] whitespace-nowrap text-[var(--c-94a3b8)] tabular-nums @[860px]:block">
         {isActiveState(item.state)
           ? `${item.activeWorkers}/${item.workerLimit}`
           : `${item.maxWorkers}`}
@@ -127,7 +127,7 @@ const DownloadRow = memo(function DownloadRow({
             title={t.pause}
             aria-label={`${t.pause} ${item.fileName}`}
             onClick={() => onPause(item.id)}
-            className="rounded p-1 text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#E5E7EB]"
+            className="rounded p-1 text-[var(--c-94a3b8)] hover:bg-[var(--c-1e293b)] hover:text-[var(--c-e5e7eb)]"
           >
             <Pause size={13.5} />
           </button>
@@ -138,7 +138,7 @@ const DownloadRow = memo(function DownloadRow({
             title={item.needsUrl ? t.renewUrlResume : item.state === 'Failed' ? t.retry : t.resume}
             aria-label={`${t.resume} ${item.fileName}`}
             onClick={() => onResume(item)}
-            className="rounded p-1 text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#E5E7EB]"
+            className="rounded p-1 text-[var(--c-94a3b8)] hover:bg-[var(--c-1e293b)] hover:text-[var(--c-e5e7eb)]"
           >
             {item.needsUrl ? (
               <Link2 size={13.5} />
@@ -155,7 +155,7 @@ const DownloadRow = memo(function DownloadRow({
             title={t.revealInFolder}
             aria-label={`${t.revealInFolder} ${item.fileName}`}
             onClick={() => onReveal(item.id)}
-            className="rounded p-1 text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#E5E7EB]"
+            className="rounded p-1 text-[var(--c-94a3b8)] hover:bg-[var(--c-1e293b)] hover:text-[var(--c-e5e7eb)]"
           >
             <FolderOpen size={13.5} />
           </button>
@@ -165,7 +165,7 @@ const DownloadRow = memo(function DownloadRow({
           title={t.openDetailsWindow}
           aria-label={`${t.openDetailsWindow} ${item.fileName}`}
           onClick={() => onDetails(item.id)}
-          className="rounded p-1 text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#E5E7EB]"
+          className="rounded p-1 text-[var(--c-94a3b8)] hover:bg-[var(--c-1e293b)] hover:text-[var(--c-e5e7eb)]"
         >
           <ExternalLink size={13.5} />
         </button>
@@ -175,7 +175,7 @@ const DownloadRow = memo(function DownloadRow({
             title={t.removeFromList}
             aria-label={`${t.remove} ${item.fileName}`}
             onClick={() => onRemove(item.id)}
-            className="rounded p-1 text-[#94A3B8] hover:bg-[#2A1419] hover:text-[#FCA5A5]"
+            className="rounded p-1 text-[var(--c-94a3b8)] hover:bg-[var(--c-2a1419)] hover:text-[var(--c-fca5a5)]"
           >
             <Trash2 size={13.5} />
           </button>
@@ -188,7 +188,7 @@ const DownloadRow = memo(function DownloadRow({
               const rect = e.currentTarget.getBoundingClientRect();
               setContextMenu({ id: item.id, x: rect.left, y: rect.bottom + 4 });
             }}
-            className="rounded p-1 text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#E5E7EB]"
+            className="rounded p-1 text-[var(--c-94a3b8)] hover:bg-[var(--c-1e293b)] hover:text-[var(--c-e5e7eb)]"
           >
             <MoreHorizontal size={13.5} />
           </button>
@@ -296,31 +296,33 @@ export function DownloadTable({
     <button
       type="button"
       onClick={() => onSort(field)}
-      className={`flex items-center gap-1 text-[11px] font-medium whitespace-nowrap text-[#94A3B8] hover:text-[#E5E7EB] ${
+      className={`flex items-center gap-1 text-[11px] font-medium whitespace-nowrap text-[var(--c-94a3b8)] hover:text-[var(--c-e5e7eb)] ${
         align === 'right' ? 'ml-auto' : ''
       }`}
     >
       <span>{label}</span>
-      {sortBy === field && <span className="text-[#3B82F6]">{sortDir === 'asc' ? '↑' : '↓'}</span>}
+      {sortBy === field && (
+        <span className="text-[var(--c-3b82f6)]">{sortDir === 'asc' ? '↑' : '↓'}</span>
+      )}
     </button>
   );
 
   return (
-    <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-[#263244] bg-[#0B0F19]">
+    <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-[var(--c-263244)] bg-[var(--c-0b0f19)]">
       <div
-        className={`grid h-8 shrink-0 ${GRID_COLS} items-center gap-2 border-b border-[#263244] bg-[#111827] px-3`}
+        className={`grid h-8 shrink-0 ${GRID_COLS} items-center gap-2 border-b border-[var(--c-263244)] bg-[var(--c-111827)] px-3`}
       >
         {headerBtn(t.colFile, 'name')}
         {headerBtn(t.colState, 'state')}
         {headerBtn(t.colProgress, 'progress')}
         {headerBtn(t.colSpeed, 'speed', 'right')}
-        <span className="hidden text-right text-[11px] font-medium whitespace-nowrap text-[#94A3B8] @[720px]:block">
+        <span className="hidden text-right text-[11px] font-medium whitespace-nowrap text-[var(--c-94a3b8)] @[720px]:block">
           {t.colEta}
         </span>
-        <span className="hidden text-right text-[11px] font-medium whitespace-nowrap text-[#94A3B8] @[860px]:block">
+        <span className="hidden text-right text-[11px] font-medium whitespace-nowrap text-[var(--c-94a3b8)] @[860px]:block">
           {t.colWorkers}
         </span>
-        <span className="text-right text-[11px] font-medium whitespace-nowrap text-[#94A3B8]">
+        <span className="text-right text-[11px] font-medium whitespace-nowrap text-[var(--c-94a3b8)]">
           {t.colActions}
         </span>
       </div>
@@ -332,12 +334,14 @@ export function DownloadTable({
         aria-label={t.downloadsListAria}
         onKeyDown={handleKeyDown}
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-        className="min-h-0 flex-1 overflow-y-auto focus:outline-none focus-visible:ring-1 focus-visible:ring-[#3B82F6]"
+        className="min-h-0 flex-1 overflow-y-auto focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--c-3b82f6)]"
       >
         {ids.length === 0 ? (
           <div className="flex h-full min-h-[200px] flex-col items-center justify-center px-6 text-center">
-            <p className="text-[13.5px] font-medium text-[#E5E7EB]">{emptyTitle}</p>
-            <p className="mt-1 max-w-[360px] text-[12px] text-[#94A3B8]">{emptyDescription}</p>
+            <p className="text-[13.5px] font-medium text-[var(--c-e5e7eb)]">{emptyTitle}</p>
+            <p className="mt-1 max-w-[360px] text-[12px] text-[var(--c-94a3b8)]">
+              {emptyDescription}
+            </p>
           </div>
         ) : (
           <div style={{ height: range.totalHeight, position: 'relative' }}>

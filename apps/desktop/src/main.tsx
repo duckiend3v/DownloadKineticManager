@@ -1,8 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ask } from '@tauri-apps/plugin-dialog';
+import { FileUp, Power, SunMoon, Activity as ActivityIcon, File as FileIcon } from 'lucide-react';
+import { applyTheme } from './lib/theme';
+import { shortcutFor } from './lib/shortcuts';
+import { fill, m14 } from './lib/i18n14';
+import { openDownloadFile } from './lib/openFile';
+import { ImportDialog } from './components/ImportDialog';
+import type { PaletteEntry } from './components/CommandPalette';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { Plus, Search, Trash2 } from 'lucide-react';
-import { api, type DownloadSnapshot } from './lib/ipc';
+import { api, type DesktopSettings, type DownloadSnapshot } from './lib/ipc';
 import { filterAndSortDownloads, isActiveState, isFailedState, isQueueState } from './lib/filter';
 import { getMessages, type Locale } from './lib/i18n';
 import { useAppStore } from './store/useAppStore';
@@ -59,6 +67,9 @@ function DetailsWindowApp({ id }: { id: number }) {
     }
   }, [settingsQuery.data, setLocale]);
 
+  const detailsTheme = settingsQuery.data?.theme ?? 'system';
+  useEffect(() => applyTheme(detailsTheme), [detailsTheme]);
+
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
@@ -98,7 +109,7 @@ function DetailsWindowApp({ id }: { id: number }) {
   };
 
   return (
-    <div className="flex h-full flex-col bg-[#0B0F19]">
+    <div className="flex h-full flex-col bg-[var(--c-0b0f19)]">
       <TitleBar
         title={item ? `${item.fileName} — ${t.appShort}` : t.detailsTitle}
         connected={!initialQuery.isError}
@@ -115,7 +126,7 @@ function DetailsWindowApp({ id }: { id: number }) {
           onReveal={(target) => void api.revealInFolder(target)}
         />
       ) : (
-        <div className="flex flex-1 items-center justify-center text-[12.5px] text-[#94A3B8]">
+        <div className="flex flex-1 items-center justify-center text-[12.5px] text-[var(--c-94a3b8)]">
           {initialQuery.isError ? t.downloadNotFound : t.loadingDetails}
         </div>
       )}
@@ -208,6 +219,16 @@ function MainApp() {
     if (settingsQuery.data) setLocale(settingsQuery.data.language);
   }, [settingsQuery.data, setLocale]);
 
+  const theme = settingsQuery.data?.theme ?? 'system';
+  useEffect(() => applyTheme(theme), [theme]);
+
+  const [importOpen, setImportOpen] = useState(false);
+  const [clipboardUrl, setClipboardUrl] = useState<string | null>(null);
+  const [prefillUrl, setPrefillUrl] = useState<string | undefined>(undefined);
+  const [shutdownArmed, setShutdownArmed] = useState(false);
+  const [shutdownIn, setShutdownIn] = useState<number | null>(null);
+  const t14 = m14(locale);
+
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
@@ -235,6 +256,15 @@ function MainApp() {
       api.onOpenNewDownload(() => {
         if (active) setNewDialogOpen(true);
       }),
+      api.onClipboardUrl((url) => {
+        if (active) setClipboardUrl(url);
+      }),
+      api.onShutdownArmed((armed) => {
+        if (active) setShutdownArmed(armed);
+      }),
+      api.onShutdownStarted((seconds) => {
+        if (active) setShutdownIn(seconds);
+      }),
     ]).then((list) => {
       for (const u of list) unlisteners.push(u);
     });
@@ -244,32 +274,80 @@ function MainApp() {
     };
   }, [applyProgressBatch, setDownloads, pushToast, setLocale, setNewDialogOpen]);
 
-  // Global keyboard shortcuts (Linear / Raycast style)
+  const toggleTheme = useCallback(() => {
+    const current = queryClient.getQueryData<DesktopSettings>(['settings']);
+    if (!current) return;
+    const dark = document.documentElement.dataset.theme !== 'light';
+    void api
+      .updateSettings({ ...current, theme: dark ? 'light' : 'dark' })
+      .then((saved) => queryClient.setQueryData(['settings'], saved));
+  }, []);
+
+  const toggleShutdown = useCallback(async () => {
+    const tt = m14(useAppStore.getState().locale);
+    if (shutdownArmed) {
+      await api.cancelShutdown();
+      setShutdownIn(null);
+      return;
+    }
+    const yes = await ask(tt.confirmShutdown, { title: tt.confirmShutdownTitle, kind: 'warning' });
+    if (yes) await api.armShutdown(true, true);
+  }, [shutdownArmed]);
+
+  // Global keyboard shortcuts. Plain keys are ignored while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setCommandOpen(!useAppStore.getState().commandOpen);
-      } else if (mod && e.key.toLowerCase() === 'n') {
-        e.preventDefault();
-        setNewDialogOpen(true);
-      } else if (mod && e.key === ',') {
-        e.preventDefault();
-        setNav('settings');
-      } else if (mod && e.key.toLowerCase() === 'f') {
-        if (
-          useAppStore.getState().nav !== 'overview' &&
-          useAppStore.getState().nav !== 'settings'
-        ) {
-          e.preventDefault();
-          searchRef.current?.focus();
-        }
-      }
+      const target = e.target as HTMLElement | null;
+      const editing =
+        !!target &&
+        (target.isContentEditable ||
+          ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName));
+      const action = shortcutFor({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        shiftKey: e.shiftKey,
+        altKey: e.altKey,
+        editing,
+      });
+      if (!action) return;
+      const state = useAppStore.getState();
+      // Dialogs own the keyboard while open.
+      if (state.newDialogOpen && action !== 'commandPalette') return;
+      const sel = state.selectedId !== null ? state.byId[state.selectedId] : undefined;
+      const run: Record<typeof action, () => void> = {
+        commandPalette: () => setCommandOpen(!state.commandOpen),
+        newDownload: () => setNewDialogOpen(true),
+        settings: () => setNav('settings'),
+        search: () => {
+          if (state.nav !== 'overview' && state.nav !== 'settings') searchRef.current?.focus();
+        },
+        importList: () => setImportOpen(true),
+        pauseAll: () => void api.pauseAll(),
+        resumeAll: () => void api.resumeAll(),
+        openFile: () => {
+          if (sel?.state === 'Completed') void openDownloadFile(sel.id, sel.fileName, state.locale);
+        },
+        revealFile: () => {
+          if (sel) void api.revealInFolder(sel.id);
+        },
+        toggleSelected: () => {
+          if (!sel) return;
+          if (isActiveState(sel.state) || sel.state === 'Queued') void api.pauseDownload(sel.id);
+          else if (['Paused', 'Failed'].includes(sel.state)) void api.resumeDownload(sel.id);
+        },
+        removeSelected: () => {
+          if (sel && ['Completed', 'Failed', 'Cancelled'].includes(sel.state))
+            void api.removeDownload(sel.id);
+        },
+        toggleTheme,
+      };
+      e.preventDefault();
+      run[action]();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setCommandOpen, setNewDialogOpen, setNav]);
+  }, [setCommandOpen, setNewDialogOpen, setNav, toggleTheme]);
 
   const notifyError = useCallback(
     (err: unknown) => {
@@ -349,12 +427,54 @@ function MainApp() {
     void api.clearCompleted().catch(notifyError);
   };
 
+  const paletteExtra = useMemo<PaletteEntry[]>(() => {
+    const entries: PaletteEntry[] = [
+      {
+        id: 'import',
+        label: t14.importList,
+        hint: 'Ctrl+I',
+        icon: FileUp,
+        action: () => setImportOpen(true),
+      },
+      {
+        id: 'theme',
+        label: t14.toggleTheme,
+        hint: 'Ctrl+Shift+L',
+        icon: SunMoon,
+        action: toggleTheme,
+      },
+      {
+        id: 'network-test',
+        label: t14.networkTest,
+        icon: ActivityIcon,
+        action: () => setNav('settings'),
+      },
+      {
+        id: 'shutdown',
+        label: shutdownArmed ? t14.shutdownCancel : t14.shutdownWhenDone,
+        icon: Power,
+        action: () => void toggleShutdown(),
+      },
+    ];
+    if (selectedItem?.state === 'Completed') {
+      const sel = selectedItem;
+      entries.unshift({
+        id: 'open-file',
+        label: `${t14.openFile}: ${sel.fileName}`,
+        hint: 'Enter',
+        icon: FileIcon,
+        action: () => void openDownloadFile(sel.id, sel.fileName, locale).catch(notifyError),
+      });
+    }
+    return entries;
+  }, [t14, toggleTheme, toggleShutdown, shutdownArmed, selectedItem, locale, setNav, notifyError]);
+
   const showTable = nav === 'all' || nav === 'completed' || nav === 'failed';
   const viewTitle =
     nav === 'completed' ? t.navCompleted : nav === 'failed' ? t.navFailed : t.navAll;
 
   return (
-    <div className="flex h-full flex-col bg-[#0B0F19]">
+    <div className="flex h-full flex-col bg-[var(--c-0b0f19)]">
       <TitleBar
         aggregateBps={aggregateBps}
         connected={Boolean(engineQuery.data) && !engineQuery.isError}
@@ -372,7 +492,7 @@ function MainApp() {
           engine={engineQuery.data ?? null}
         />
 
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#0B0F19]">
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--c-0b0f19)]">
           {nav === 'overview' && (
             <OverviewView
               items={allItems}
@@ -391,8 +511,8 @@ function MainApp() {
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <h1 className="text-[16px] font-semibold text-[#E5E7EB]">{viewTitle}</h1>
-                  <span className="rounded border border-[#263244] bg-[#111827] px-1.5 py-0.5 font-mono text-[11px] text-[#94A3B8] tabular-nums">
+                  <h1 className="text-[16px] font-semibold text-[var(--c-e5e7eb)]">{viewTitle}</h1>
+                  <span className="rounded border border-[var(--c-263244)] bg-[var(--c-111827)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--c-94a3b8)] tabular-nums">
                     {visibleIds.length}
                   </span>
                 </div>
@@ -400,7 +520,7 @@ function MainApp() {
                   <div className="relative w-[220px]">
                     <Search
                       size={13.5}
-                      className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[#64748B]"
+                      className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[var(--c-64748b)]"
                     />
                     <Input
                       ref={searchRef}
@@ -415,7 +535,7 @@ function MainApp() {
                     aria-label={t.filterByStateAria}
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className="h-8 rounded-md border border-[#263244] bg-[#0D1320] px-2 text-[12px] text-[#E5E7EB]"
+                    className="h-8 rounded-md border border-[var(--c-263244)] bg-[var(--c-0d1320)] px-2 text-[12px] text-[var(--c-e5e7eb)]"
                   >
                     <option value="all">{t.allStates}</option>
                     <option value="Downloading">{t.stateDownloading}</option>
@@ -512,7 +632,11 @@ function MainApp() {
       <NewDownloadDialog
         open={newDialogOpen}
         settings={settingsQuery.data ?? null}
-        onClose={() => setNewDialogOpen(false)}
+        initialUrl={prefillUrl}
+        onClose={() => {
+          setNewDialogOpen(false);
+          setPrefillUrl(undefined);
+        }}
         onSubmit={async (input) => {
           const created = await api.addDownload(input);
           upsertDownload(created);
@@ -543,7 +667,64 @@ function MainApp() {
         onResumeAll={() => void api.resumeAll().catch(notifyError)}
         onClearCompleted={handleClearCompleted}
         onToggleLanguage={handleToggleLanguage}
+        extra={paletteExtra}
       />
+
+      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
+
+      {(clipboardUrl || shutdownArmed || shutdownIn !== null) && (
+        <div className="pointer-events-none fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 flex-col gap-2">
+          {clipboardUrl && (
+            <div
+              role="status"
+              className="pointer-events-auto flex max-w-[560px] items-center gap-3 rounded-lg border border-[var(--c-1e3a6d)] bg-[var(--c-111827)] px-3 py-2 text-[12.5px] shadow-lg"
+            >
+              <span className="text-[var(--c-e5e7eb)]">{t14.clipboardOffer}</span>
+              <span className="truncate font-mono text-[11.5px] text-[var(--c-94a3b8)]">
+                {clipboardUrl}
+              </span>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  setPrefillUrl(clipboardUrl);
+                  setClipboardUrl(null);
+                  setNewDialogOpen(true);
+                }}
+              >
+                {t14.download}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setClipboardUrl(null)}>
+                {t14.dismiss}
+              </Button>
+            </div>
+          )}
+          {(shutdownArmed || shutdownIn !== null) && (
+            <div
+              role="status"
+              className="pointer-events-auto flex items-center gap-3 rounded-lg border border-[var(--c-543f18)] bg-[var(--c-251d10)] px-3 py-2 text-[12.5px] text-[var(--c-fcd34d)] shadow-lg"
+            >
+              <Power size={14} />
+              <span>
+                {shutdownIn !== null
+                  ? fill(t14.shutdownStarted, { n: shutdownIn })
+                  : t14.shutdownArmed}
+              </span>
+              <Button
+                size="sm"
+                onClick={() =>
+                  void api.cancelShutdown().then(() => {
+                    setShutdownIn(null);
+                    setShutdownArmed(false);
+                  })
+                }
+              >
+                {t14.shutdownCancel}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
       {contextItem && contextMenu && (
         <ContextMenu

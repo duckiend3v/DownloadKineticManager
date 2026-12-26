@@ -61,18 +61,21 @@ export function ThroughputChart({ points, height = 132, label, liveBps }: Throug
   const gridLines = [0, 0.5, 1];
 
   return (
-    <div className="rounded-lg border border-[#263244] bg-[#111827] p-3">
+    <div className="rounded-lg border border-[var(--c-263244)] bg-[var(--c-111827)] p-3">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <span className="text-[12px] font-medium whitespace-nowrap text-[#E5E7EB]">
+        <span className="text-[12px] font-medium whitespace-nowrap text-[var(--c-e5e7eb)]">
           {chartLabel}
         </span>
         <div className="flex items-center gap-2.5 font-mono text-[10.5px] whitespace-nowrap tabular-nums">
-          <span className="text-[#94A3B8]">
-            {t.peak} <span className="text-[#E5E7EB]">{peak > 0 ? formatSpeed(peak) : '—'}</span>
+          <span className="text-[var(--c-94a3b8)]">
+            {t.peak}{' '}
+            <span className="text-[var(--c-e5e7eb)]">{peak > 0 ? formatSpeed(peak) : '—'}</span>
           </span>
-          <span className="text-[#94A3B8]">
+          <span className="text-[var(--c-94a3b8)]">
             {t.now}{' '}
-            <span className="text-[#3B82F6]">{current > 0 ? formatSpeed(current) : '—'}</span>
+            <span className="text-[var(--c-3b82f6)]">
+              {current > 0 ? formatSpeed(current) : '—'}
+            </span>
           </span>
         </div>
       </div>
@@ -80,7 +83,7 @@ export function ThroughputChart({ points, height = 132, label, liveBps }: Throug
         {points.length < 2 ? (
           <div
             style={{ height }}
-            className="flex items-center justify-center rounded border border-dashed border-[#263244] bg-[#0D1320] text-[12px] text-[#64748B]"
+            className="flex items-center justify-center rounded border border-dashed border-[var(--c-263244)] bg-[var(--c-0d1320)] text-[12px] text-[var(--c-64748b)]"
           >
             {t.noThroughputSamples}
           </div>

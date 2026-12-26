@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
   ExternalLink,
+  File,
   FolderOpen,
   Link2,
   Pause,
@@ -13,6 +14,8 @@ import { isActiveState } from '../lib/filter';
 import { getMessages } from '../lib/i18n';
 import type { DownloadSnapshot } from '../lib/ipc';
 import { useAppStore } from '../store/useAppStore';
+import { m14 } from '../lib/i18n14';
+import { openDownloadFile } from '../lib/openFile';
 
 interface ContextMenuProps {
   item: DownloadSnapshot;
@@ -74,10 +77,15 @@ export function ContextMenu({
           onClose();
         }}
         className={`flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-[12px] transition-colors ${
-          danger ? 'text-[#FCA5A5] hover:bg-[#2A1419]' : 'text-[#E5E7EB] hover:bg-[#19253B]'
+          danger
+            ? 'text-[var(--c-fca5a5)] hover:bg-[var(--c-2a1419)]'
+            : 'text-[var(--c-e5e7eb)] hover:bg-[var(--c-19253b)]'
         }`}
       >
-        <Icon size={13.5} className={danger ? 'text-[#EF4444]' : 'text-[#94A3B8]'} />
+        <Icon
+          size={13.5}
+          className={danger ? 'text-[var(--c-ef4444)]' : 'text-[var(--c-94a3b8)]'}
+        />
         {label}
       </button>
     );
@@ -88,7 +96,7 @@ export function ContextMenu({
       ref={ref}
       role="menu"
       style={{ left, top }}
-      className="fixed z-50 w-[206px] rounded-md border border-[#263244] bg-[#111827] p-1 shadow-2xl"
+      className="fixed z-50 w-[206px] rounded-md border border-[var(--c-263244)] bg-[var(--c-111827)] p-1 shadow-2xl"
     >
       {active && row(t.pause, Pause, () => onPause(item.id))}
       {!active &&
@@ -100,11 +108,17 @@ export function ContextMenu({
           () => onResume(item),
         )}
       {row(t.openDetailsWindow, ExternalLink, () => onDetails(item.id))}
+      {item.state === 'Completed' &&
+        row(
+          m14(locale).openFile,
+          File,
+          () => void openDownloadFile(item.id, item.fileName, locale).catch(() => {}),
+        )}
       {item.state === 'Completed' && row(t.revealInFolder, FolderOpen, () => onReveal(item.id))}
-      {!terminal && <div className="my-1 border-t border-[#263244]" />}
+      {!terminal && <div className="my-1 border-t border-[var(--c-263244)]" />}
       {!terminal && row(t.cancelKeepPartial, XCircle, () => onCancel(item.id, false), true)}
       {!terminal && row(t.cancelDeleteFile, Trash2, () => onCancel(item.id, true), true)}
-      {terminal && <div className="my-1 border-t border-[#263244]" />}
+      {terminal && <div className="my-1 border-t border-[var(--c-263244)]" />}
       {terminal && row(t.removeFromList, Trash2, () => onRemove(item.id), true)}
     </div>
   );

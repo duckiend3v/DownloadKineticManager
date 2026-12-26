@@ -5,6 +5,7 @@ import { getMessages, type Locale } from '../lib/i18n';
 import type { DesktopSettings, EngineStatus } from '../lib/ipc';
 import { useAppStore } from '../store/useAppStore';
 import { Button, Input, Switch } from './ui/primitives';
+import { SettingsAdvanced } from './SettingsAdvanced';
 
 interface SettingsViewProps {
   settings: DesktopSettings | null;
@@ -38,7 +39,7 @@ export function SettingsView({
 
   if (!form) {
     return (
-      <div className="flex flex-1 items-center justify-center text-[12.5px] text-[#94A3B8]">
+      <div className="flex flex-1 items-center justify-center text-[12.5px] text-[var(--c-94a3b8)]">
         {t.loadingSettings}
       </div>
     );
@@ -79,22 +80,24 @@ export function SettingsView({
     <div className="min-h-0 flex-1 overflow-y-auto p-4">
       <div className="mx-auto max-w-[700px] space-y-4">
         <div>
-          <h1 className="text-[16px] font-semibold text-[#E5E7EB]">{t.settingsTitle}</h1>
-          <p className="text-[12px] text-[#94A3B8]">{t.settingsSubtitle}</p>
+          <h1 className="text-[16px] font-semibold text-[var(--c-e5e7eb)]">{t.settingsTitle}</h1>
+          <p className="text-[12px] text-[var(--c-94a3b8)]">{t.settingsSubtitle}</p>
         </div>
 
         <form className="space-y-4" onSubmit={(e) => void handleSubmit(e)}>
-          <div className="rounded-lg border border-[#263244] bg-[#111827] p-4">
-            <h2 className="text-[13px] font-medium text-[#E5E7EB]">{t.languageSection}</h2>
+          <div className="rounded-lg border border-[var(--c-263244)] bg-[var(--c-111827)] p-4">
+            <h2 className="text-[13px] font-medium text-[var(--c-e5e7eb)]">{t.languageSection}</h2>
             <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-[12.5px] font-medium text-[#E5E7EB]">{t.languageLabel}</div>
-                <p className="text-[11px] text-[#94A3B8]">{t.languageDesc}</p>
+                <div className="text-[12.5px] font-medium text-[var(--c-e5e7eb)]">
+                  {t.languageLabel}
+                </div>
+                <p className="text-[11px] text-[var(--c-94a3b8)]">{t.languageDesc}</p>
               </div>
               <div
                 role="radiogroup"
                 aria-label={t.languageLabel}
-                className="inline-flex rounded-md border border-[#263244] bg-[#0D1320] p-0.5"
+                className="inline-flex rounded-md border border-[var(--c-263244)] bg-[var(--c-0d1320)] p-0.5"
               >
                 {(
                   [
@@ -111,7 +114,9 @@ export function SettingsView({
                       aria-checked={selected}
                       onClick={() => handleLanguagePick(opt.id)}
                       className={`rounded px-3 py-1 text-[12px] font-medium transition-colors ${
-                        selected ? 'bg-[#3B82F6] text-white' : 'text-[#94A3B8] hover:text-[#E5E7EB]'
+                        selected
+                          ? 'bg-[var(--c-3b82f6)] text-white'
+                          : 'text-[var(--c-94a3b8)] hover:text-[var(--c-e5e7eb)]'
                       }`}
                     >
                       {opt.label}
@@ -122,12 +127,14 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="space-y-3 rounded-lg border border-[#263244] bg-[#111827] p-4">
-            <h2 className="text-[13px] font-medium text-[#E5E7EB]">{t.transfersStorageHeading}</h2>
+          <div className="space-y-3 rounded-lg border border-[var(--c-263244)] bg-[var(--c-111827)] p-4">
+            <h2 className="text-[13px] font-medium text-[var(--c-e5e7eb)]">
+              {t.transfersStorageHeading}
+            </h2>
             <div>
               <label
                 htmlFor="set-dir"
-                className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]"
+                className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
               >
                 {t.defaultDownloadDir}
               </label>
@@ -141,7 +148,7 @@ export function SettingsView({
             <div>
               <label
                 htmlFor="set-ffmpeg"
-                className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]"
+                className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
               >
                 {t.ffmpegDirLabel}
               </label>
@@ -151,14 +158,14 @@ export function SettingsView({
                 placeholder={t.ffmpegDirPlaceholder}
                 onChange={(e) => setForm({ ...form, ffmpegDir: e.target.value.trim() || null })}
               />
-              <p className="mt-1 text-[11px] text-[#94A3B8]">{t.ffmpegDirDesc}</p>
+              <p className="mt-1 text-[11px] text-[var(--c-94a3b8)]">{t.ffmpegDirDesc}</p>
             </div>
 
             <div className="grid grid-cols-3 gap-3 max-sm:grid-cols-1">
               <div>
                 <label
                   htmlFor="set-concurrent"
-                  className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]"
+                  className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
                 >
                   {t.concurrentDownloadsLabel}
                 </label>
@@ -174,7 +181,7 @@ export function SettingsView({
               <div>
                 <label
                   htmlFor="set-workers"
-                  className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]"
+                  className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
                 >
                   {t.defaultWorkersLabel}
                 </label>
@@ -190,7 +197,7 @@ export function SettingsView({
               <div>
                 <label
                   htmlFor="set-retries"
-                  className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]"
+                  className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
                 >
                   {t.defaultRetriesLabel}
                 </label>
@@ -209,7 +216,7 @@ export function SettingsView({
               <div>
                 <label
                   htmlFor="set-block"
-                  className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]"
+                  className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
                 >
                   {t.diskBlockSizeLabel}
                 </label>
@@ -217,7 +224,7 @@ export function SettingsView({
                   id="set-block"
                   value={form.blockKib}
                   onChange={(e) => updateNum('blockKib', e.target.value, 256)}
-                  className="h-8 w-full rounded-md border border-[#263244] bg-[#0D1320] px-2 text-[12.5px] text-[#E5E7EB]"
+                  className="h-8 w-full rounded-md border border-[var(--c-263244)] bg-[var(--c-0d1320)] px-2 text-[12.5px] text-[var(--c-e5e7eb)]"
                 >
                   {[64, 128, 256, 512, 1024].map((kb) => (
                     <option key={kb} value={kb}>
@@ -229,7 +236,7 @@ export function SettingsView({
               <div>
                 <label
                   htmlFor="set-mem"
-                  className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]"
+                  className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
                 >
                   {t.bufferBudgetLabel}
                 </label>
@@ -245,7 +252,7 @@ export function SettingsView({
               <div>
                 <label
                   htmlFor="set-hz"
-                  className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]"
+                  className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
                 >
                   {t.progressHzLabel}
                 </label>
@@ -260,7 +267,7 @@ export function SettingsView({
               </div>
             </div>
 
-            <div className="divide-y divide-[#1E293B] rounded-md border border-[#263244] bg-[#0D1320] px-3">
+            <div className="divide-y divide-[var(--c-1e293b)] rounded-md border border-[var(--c-263244)] bg-[var(--c-0d1320)] px-3">
               {[
                 {
                   id: 'set-adaptive',
@@ -300,10 +307,13 @@ export function SettingsView({
               ].map((opt) => (
                 <div key={opt.id} className="flex items-center justify-between gap-3 py-2.5">
                   <div>
-                    <label htmlFor={opt.id} className="text-[12.5px] font-medium text-[#E5E7EB]">
+                    <label
+                      htmlFor={opt.id}
+                      className="text-[12.5px] font-medium text-[var(--c-e5e7eb)]"
+                    >
                       {opt.label}
                     </label>
-                    <p className="text-[11px] text-[#94A3B8]">{opt.desc}</p>
+                    <p className="text-[11px] text-[var(--c-94a3b8)]">{opt.desc}</p>
                   </div>
                   <Switch
                     id={opt.id}
@@ -316,14 +326,14 @@ export function SettingsView({
             </div>
 
             {error && (
-              <div className="rounded-md border border-[#5B222C] bg-[#2A1419] px-3 py-2 text-[12px] text-[#FCA5A5]">
+              <div className="rounded-md border border-[var(--c-5b222c)] bg-[var(--c-2a1419)] px-3 py-2 text-[12px] text-[var(--c-fca5a5)]">
                 {error}
               </div>
             )}
             {message && (
               <div
                 role="status"
-                className="rounded-md border border-[#1E4D31] bg-[#0F2418] px-3 py-2 text-[12px] text-[#86EFAC]"
+                className="rounded-md border border-[var(--c-1e4d31)] bg-[var(--c-0f2418)] px-3 py-2 text-[12px] text-[var(--c-86efac)]"
               >
                 {message}
               </div>
@@ -338,39 +348,41 @@ export function SettingsView({
           </div>
         </form>
 
-        <div className="rounded-lg border border-[#263244] bg-[#111827] p-4">
+        {settings && <SettingsAdvanced settings={settings} onSave={onSave} />}
+
+        <div className="rounded-lg border border-[var(--c-263244)] bg-[var(--c-111827)] p-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-[13px] font-medium text-[#E5E7EB]">
+              <h2 className="text-[13px] font-medium text-[var(--c-e5e7eb)]">
                 {engineFetching
                   ? t.checkingEngine
                   : engine && !engineError
                     ? t.engineConnected
                     : t.engineUnavailable}
               </h2>
-              <p className="text-[11.5px] text-[#94A3B8]">{t.engineSnapshotDesc}</p>
+              <p className="text-[11.5px] text-[var(--c-94a3b8)]">{t.engineSnapshotDesc}</p>
             </div>
             <Button size="sm" onClick={onRefreshEngine} disabled={engineFetching}>
               <RefreshCw size={13} />
               {t.checkAgain}
             </Button>
           </div>
-          <dl className="mt-3 divide-y divide-[#1E293B] rounded-md border border-[#263244] bg-[#0D1320]">
+          <dl className="mt-3 divide-y divide-[var(--c-1e293b)] rounded-md border border-[var(--c-263244)] bg-[var(--c-0d1320)]">
             <div className="flex items-center justify-between px-3 py-2 text-[12px]">
-              <dt className="text-[#94A3B8]">{t.engineVersion}</dt>
-              <dd className="font-mono text-[#E5E7EB] tabular-nums">
+              <dt className="text-[var(--c-94a3b8)]">{t.engineVersion}</dt>
+              <dd className="font-mono text-[var(--c-e5e7eb)] tabular-nums">
                 {engine && !engineError ? `v${engine.version}` : '—'}
               </dd>
             </div>
             <div className="flex items-center justify-between px-3 py-2 text-[12px]">
-              <dt className="text-[#94A3B8]">{t.platform}</dt>
-              <dd className="font-mono text-[#E5E7EB]">
+              <dt className="text-[var(--c-94a3b8)]">{t.platform}</dt>
+              <dd className="font-mono text-[var(--c-e5e7eb)]">
                 {engine && !engineError ? `${engine.platform} / ${engine.architecture}` : '—'}
               </dd>
             </div>
             <div className="flex items-center justify-between px-3 py-2 text-[12px]">
-              <dt className="text-[#94A3B8]">{t.uptimeLastCheck}</dt>
-              <dd className="font-mono text-[#E5E7EB] tabular-nums">
+              <dt className="text-[var(--c-94a3b8)]">{t.uptimeLastCheck}</dt>
+              <dd className="font-mono text-[var(--c-e5e7eb)] tabular-nums">
                 {engine && !engineError ? duration(engine.uptimeMs) : '—'}
               </dd>
             </div>

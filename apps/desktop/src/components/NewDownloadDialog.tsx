@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { isValidHttpUrl, parseOptionalSha256, suggestFilename } from '../lib/format';
+import { ask } from '@tauri-apps/plugin-dialog';
+import { isValidHttpUrl, suggestFilename } from '../lib/format';
 import { getMessages } from '../lib/i18n';
-import type { AddDownloadInput, DesktopSettings } from '../lib/ipc';
+import { fill, m14 } from '../lib/i18n14';
+import { normalizeChecksum, parseHeaderLines } from '../lib/lists';
+import type { AddDownloadInput, DesktopSettings, DuplicatePolicy } from '../lib/ipc';
 import { useAppStore } from '../store/useAppStore';
 import { Button, Dialog, Input, Switch } from './ui/primitives';
 
@@ -10,11 +13,28 @@ interface NewDownloadDialogProps {
   settings: DesktopSettings | null;
   onClose: () => void;
   onSubmit: (input: AddDownloadInput) => Promise<void>;
+  /** Prefilled URL, e.g. from a clipboard offer. */
+  initialUrl?: string;
 }
 
-export function NewDownloadDialog({ open, settings, onClose, onSubmit }: NewDownloadDialogProps) {
+export function NewDownloadDialog({
+  open,
+  settings,
+  onClose,
+  onSubmit,
+  initialUrl,
+}: NewDownloadDialogProps) {
   const locale = useAppStore((s) => s.locale);
   const t = getMessages(locale);
+  const t14 = m14(locale);
+  const [speedKib, setSpeedKib] = useState('0');
+  const [proxyMode, setProxyMode] = useState<NonNullable<AddDownloadInput['proxyMode']>>('global');
+  const [proxyUrl, setProxyUrl] = useState('');
+  const [proxyUser, setProxyUser] = useState('');
+  const [proxyPassword, setProxyPassword] = useState('');
+  const [userAgent, setUserAgent] = useState('');
+  const [headerText, setHeaderText] = useState('');
+  const [duplicate, setDuplicate] = useState<DuplicatePolicy>('rename');
   const urlRef = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState('');
   const [directory, setDirectory] = useState('');
@@ -30,9 +50,18 @@ export function NewDownloadDialog({ open, settings, onClose, onSubmit }: NewDown
 
   useEffect(() => {
     if (open) {
-      setUrl('');
-      setDirectory(settings?.downloadDir ?? '');
-      setFileName('');
+      setUrl(initialUrl ?? '');
+      // Empty lets the engine pick the category folder (or the default).
+      setDirectory('');
+      setFileName(initialUrl ? suggestFilename(initialUrl) : '');
+      setSpeedKib('0');
+      setProxyMode('global');
+      setProxyUrl('');
+      setProxyUser('');
+      setProxyPassword('');
+      setUserAgent('');
+      setHeaderText('');
+      setDuplicate(settings?.duplicate ?? 'rename');
       setFileEdited(false);
       setWorkers(String(settings?.defaultWorkers ?? 8));
       setMaxRetries(String(settings?.maxRetries ?? 2));
@@ -42,7 +71,7 @@ export function NewDownloadDialog({ open, settings, onClose, onSubmit }: NewDown
       setError(null);
       window.setTimeout(() => urlRef.current?.focus(), 20);
     }
-  }, [open, settings]);
+  }, [open, settings, initialUrl]);
 
   const handleUrlChange = (next: string) => {
     setUrl(next);
@@ -68,25 +97,56 @@ export function NewDownloadDialog({ open, settings, onClose, onSubmit }: NewDown
       setError(t.errRetriesRange);
       return;
     }
-    const parsedHash = parseOptionalSha256(sha256);
-    if (parsedHash === null) {
-      setError(t.errShaFormat);
+    const checksum = normalizeChecksum(sha256);
+    if (checksum === null) {
+      setError(t14.checksumBad);
       return;
     }
+    const headers = parseHeaderLines(headerText);
+    if (!Array.isArray(headers)) {
+      setError(fill(t14.headersBad, { n: headers.badLine }));
+      return;
+    }
+    const speed = Number(speedKib || '0');
+    if (!Number.isInteger(speed) || speed < 0) {
+      setError(t14.speedLimit);
+      return;
+    }
+    const input: AddDownloadInput = {
+      url: url.trim(),
+      directory: directory.trim() || undefined,
+      fileName: fileName.trim() || undefined,
+      workers: w,
+      maxRetries: r,
+      adaptive,
+      dynamic,
+      checksum: checksum || undefined,
+      startImmediately,
+      speedLimitKib: speed || undefined,
+      proxyMode,
+      proxyUrl: proxyMode === 'manual' ? proxyUrl.trim() : undefined,
+      proxyUser: proxyMode === 'manual' ? proxyUser.trim() : undefined,
+      proxyPassword: proxyMode === 'manual' && proxyPassword ? proxyPassword : undefined,
+      userAgent: userAgent.trim() || undefined,
+      headers: headers.length ? headers : undefined,
+      duplicate,
+    };
     setSubmitting(true);
     setError(null);
     try {
-      await onSubmit({
-        url: url.trim(),
-        directory: directory.trim() || undefined,
-        fileName: fileName.trim() || undefined,
-        workers: w,
-        maxRetries: r,
-        adaptive,
-        dynamic,
-        expectedSha256: parsedHash || undefined,
-        startImmediately,
-      });
+      try {
+        await onSubmit(input);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!msg.startsWith('Confirm replacing')) throw err;
+        const name = fileName.trim() || suggestFilename(url);
+        const yes = await ask(fill(t14.confirmOverwrite, { name }), {
+          title: t14.confirmOverwriteTitle,
+          kind: 'warning',
+        });
+        if (!yes) return;
+        await onSubmit({ ...input, confirmOverwrite: true });
+      }
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -104,7 +164,10 @@ export function NewDownloadDialog({ open, settings, onClose, onSubmit }: NewDown
     >
       <form className="space-y-3" onSubmit={(e) => void submit(true, e)}>
         <div>
-          <label htmlFor="dl-url" className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]">
+          <label
+            htmlFor="dl-url"
+            className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
+          >
             {t.sourceUrlLabel}
           </label>
           <Input
@@ -122,7 +185,7 @@ export function NewDownloadDialog({ open, settings, onClose, onSubmit }: NewDown
           <div>
             <label
               htmlFor="dl-name"
-              className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]"
+              className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
             >
               {t.fileNameLabel}
             </label>
@@ -137,7 +200,10 @@ export function NewDownloadDialog({ open, settings, onClose, onSubmit }: NewDown
             />
           </div>
           <div>
-            <label htmlFor="dl-dir" className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]">
+            <label
+              htmlFor="dl-dir"
+              className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
+            >
               {t.destFolderLabel}
             </label>
             <Input
@@ -153,7 +219,7 @@ export function NewDownloadDialog({ open, settings, onClose, onSubmit }: NewDown
           <div>
             <label
               htmlFor="dl-workers"
-              className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]"
+              className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
             >
               {t.maxWorkersLabel}
             </label>
@@ -169,7 +235,7 @@ export function NewDownloadDialog({ open, settings, onClose, onSubmit }: NewDown
           <div>
             <label
               htmlFor="dl-retries"
-              className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]"
+              className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
             >
               {t.retryBudgetLabel}
             </label>
@@ -185,21 +251,24 @@ export function NewDownloadDialog({ open, settings, onClose, onSubmit }: NewDown
         </div>
 
         <div>
-          <label htmlFor="dl-sha" className="mb-1 block text-[11.5px] font-medium text-[#CBD5E1]">
-            {t.expectedShaLabel}
+          <label
+            htmlFor="dl-sha"
+            className="mb-1 block text-[11.5px] font-medium text-[var(--c-cbd5e1)]"
+          >
+            {t14.checksum}
           </label>
           <Input
             id="dl-sha"
             className="font-mono text-[11.5px]"
-            placeholder={t.shaPlaceholder}
+            placeholder={t14.checksumHint}
             value={sha256}
             onChange={(e) => setSha256(e.target.value)}
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3 rounded-md border border-[#263244] bg-[#0D1320] p-2.5">
+        <div className="grid grid-cols-2 gap-3 rounded-md border border-[var(--c-263244)] bg-[var(--c-0d1320)] p-2.5">
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor="dl-adaptive" className="text-[12px] text-[#CBD5E1]">
+            <label htmlFor="dl-adaptive" className="text-[12px] text-[var(--c-cbd5e1)]">
               {t.adaptiveConcurrency}
             </label>
             <Switch
@@ -210,7 +279,7 @@ export function NewDownloadDialog({ open, settings, onClose, onSubmit }: NewDown
             />
           </div>
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor="dl-dynamic" className="text-[12px] text-[#CBD5E1]">
+            <label htmlFor="dl-dynamic" className="text-[12px] text-[var(--c-cbd5e1)]">
               {t.dynamicSegments}
             </label>
             <Switch
@@ -222,10 +291,102 @@ export function NewDownloadDialog({ open, settings, onClose, onSubmit }: NewDown
           </div>
         </div>
 
+        <details className="rounded-md border border-[var(--c-263244)] bg-[var(--c-0d1320)] p-2.5">
+          <summary className="cursor-pointer text-[12px] font-medium text-[var(--c-cbd5e1)]">
+            {t14.advanced}
+          </summary>
+          <div className="mt-2.5 space-y-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block text-[11.5px] text-[var(--c-cbd5e1)]">
+                {t14.speedLimit}
+                <Input
+                  type="number"
+                  min={0}
+                  value={speedKib}
+                  onChange={(e) => setSpeedKib(e.target.value)}
+                />
+              </label>
+              <label className="block text-[11.5px] text-[var(--c-cbd5e1)]">
+                {t14.duplicate}
+                <select
+                  className="h-8 w-full rounded-md border border-[var(--c-263244)] bg-[var(--c-0d1320)] px-2 text-[12.5px] text-[var(--c-e5e7eb)]"
+                  value={duplicate}
+                  onChange={(e) => setDuplicate(e.target.value as DuplicatePolicy)}
+                >
+                  <option value="rename">{t14.duplicateRename}</option>
+                  <option value="skip">{t14.duplicateSkip}</option>
+                  <option value="overwrite">{t14.duplicateOverwrite}</option>
+                </select>
+              </label>
+            </div>
+            <label className="block text-[11.5px] text-[var(--c-cbd5e1)]">
+              {t14.proxyMode}
+              <select
+                className="h-8 w-full rounded-md border border-[var(--c-263244)] bg-[var(--c-0d1320)] px-2 text-[12.5px] text-[var(--c-e5e7eb)]"
+                value={proxyMode}
+                onChange={(e) => setProxyMode(e.target.value as typeof proxyMode)}
+              >
+                <option value="global">{t14.proxyGlobal}</option>
+                <option value="system">{t14.proxySystem}</option>
+                <option value="direct">{t14.proxyDirect}</option>
+                <option value="manual">{t14.proxyManual}</option>
+              </select>
+            </label>
+            {proxyMode === 'manual' && (
+              <div className="grid grid-cols-3 gap-2.5">
+                <Input
+                  aria-label={t14.proxyUrl}
+                  placeholder={t14.proxyUrl}
+                  value={proxyUrl}
+                  onChange={(e) => setProxyUrl(e.target.value)}
+                  spellCheck={false}
+                />
+                <Input
+                  aria-label={t14.proxyUser}
+                  placeholder={t14.proxyUser}
+                  value={proxyUser}
+                  onChange={(e) => setProxyUser(e.target.value)}
+                  autoComplete="off"
+                />
+                <Input
+                  aria-label={t14.proxyPassword}
+                  placeholder={t14.proxyPassword}
+                  type="password"
+                  value={proxyPassword}
+                  onChange={(e) => setProxyPassword(e.target.value)}
+                  autoComplete="new-password"
+                />
+              </div>
+            )}
+            <label className="block text-[11.5px] text-[var(--c-cbd5e1)]">
+              {t14.userAgent}
+              <Input
+                placeholder={t14.userAgentHint}
+                value={userAgent}
+                onChange={(e) => setUserAgent(e.target.value)}
+                spellCheck={false}
+              />
+            </label>
+            <label className="block text-[11.5px] text-[var(--c-cbd5e1)]">
+              {t14.headers}
+              <textarea
+                className="w-full rounded-md border border-[var(--c-263244)] bg-[var(--c-0b0f19)] p-2 font-mono text-[12px] text-[var(--c-e5e7eb)]"
+                rows={3}
+                value={headerText}
+                onChange={(e) => setHeaderText(e.target.value)}
+                spellCheck={false}
+              />
+              <span className="text-[11px] text-[var(--c-64748b)]">
+                {t14.perDownloadHeadersHint}
+              </span>
+            </label>
+          </div>
+        </details>
+
         {error && (
           <div
             role="alert"
-            className="rounded-md border border-[#5B222C] bg-[#2A1419] px-3 py-2 text-[12px] text-[#FCA5A5]"
+            className="rounded-md border border-[var(--c-5b222c)] bg-[var(--c-2a1419)] px-3 py-2 text-[12px] text-[var(--c-fca5a5)]"
           >
             {error}
           </div>
