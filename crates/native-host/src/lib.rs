@@ -59,6 +59,27 @@ pub struct Request {
     pub selection: Option<MediaSelection>,
     #[serde(default, deserialize_with = "present")]
     pub title: Option<String>,
+    /// Whole files a page player fetched by script, for `inspectMedia` and
+    /// `addMedia` instead of `url`.
+    #[serde(default, deserialize_with = "present")]
+    pub tracks: Option<Vec<TrackSpec>>,
+}
+/// One script-fetched file with the site cookie and referrer the browser
+/// used for it. The cookie must never be logged.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TrackSpec {
+    pub url: String,
+    #[serde(default, deserialize_with = "present")]
+    pub cookie: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub referer: Option<String>,
+}
+pub const MAX_TRACKS: usize = 8;
+impl std::fmt::Debug for TrackSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TrackSpec").finish_non_exhaustive()
+    }
 }
 /// Stream choice for `addMedia`, using IDs from `inspectMedia`.
 #[derive(Deserialize, Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -143,7 +164,12 @@ pub fn decode(data: &[u8]) -> Result<Request> {
         r.op,
         Prepare | AddDownload | CaptureMedia | InspectMedia | AddMedia
     );
-    if single != r.url.is_some()
+    let tracked = r.tracks.is_some();
+    if tracked && !matches!(r.op, InspectMedia | AddMedia) {
+        return Err("schema");
+    }
+    if single != (r.url.is_some() || tracked)
+        || (r.url.is_some() && tracked)
         || (r.op == AddMedia) != r.selection.is_some()
         || (r.title.is_some() && r.op != AddMedia)
         || matches!(r.op, Commit | Release) != r.reservation.is_some()
@@ -167,6 +193,19 @@ pub fn decode(data: &[u8]) -> Result<Request> {
             || (sel.audio_only && (sel.video.is_none() || sel.audio.is_some())))
     {
         return Err("selection");
+    }
+    if let Some(tracks) = &r.tracks
+        && (!(1..=MAX_TRACKS).contains(&tracks.len())
+            || tracks.iter().enumerate().any(|(i, t)| {
+                !valid_media_url(&t.url)
+                    || tracks[..i].iter().any(|o| o.url == t.url)
+                    || t.cookie.as_deref().is_some_and(|c| {
+                        c.is_empty() || c.len() > 8192 || c.chars().any(|ch| ch.is_control())
+                    })
+                    || t.referer.as_deref().is_some_and(|v| !valid_url(v))
+            }))
+    {
+        return Err("tracks");
     }
     if r.title
         .as_deref()

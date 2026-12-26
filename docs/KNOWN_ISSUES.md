@@ -65,14 +65,16 @@
   invalidated" because reading `chrome.runtime.id` throws once the context is
   gone, and that check was outside the try block. All runtime access is now
   inside it, and panel promises stop the script on failure.
-- TikTok shows no button, the same class as Facebook: the player uses a blob
-  (MediaSource) URL and fetches its MP4 by script, and the CDN expects
-  TikTok's session cookies, which DKM's cookie-free requests do not carry.
-  Deferred with Facebook.
-- Deferred (user decision, 2026-12-26): Facebook video detection, which
-  would read the DASH manifest or SD/HD links embedded in page data. It needs
-  site-specific parsing and an architecture approval, since the extension
-  currently records network responses only. Not scheduled.
+- Facebook and TikTok (ADR-022, implemented 2026-12-26): page tracks are
+  detected from script-fetched files and downloaded with site cookies.
+  Limits:
+  - Only files the player has already fetched are known: a video appears
+    after it starts playing.
+  - A feed can hold several videos. Choices whose length matches the
+    playing video come first, and every choice shows its length.
+  - Cookies live in memory only. A cookie-dependent job resumed after a
+    desktop restart fails and must be added again.
+  - File names come from the page title, for example "Facebook".
 - P13-R15 (fixed): "Remove https://www.youtube.com/*" in the popup did
   nothing. The browser refuses to remove a site grant that install-time access
   already covers. Such grants are no longer listed.

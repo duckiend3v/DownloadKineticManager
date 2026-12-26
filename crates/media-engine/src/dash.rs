@@ -217,6 +217,7 @@ pub fn parse(manifest: &Url, text: &str) -> Result<Catalog> {
                 list_track(&rep_base, list, kind, total)?
             } else if rep_has || set_has {
                 Track {
+                    auth: None,
                     kind,
                     init: None,
                     segments: vec![Segment {
@@ -246,6 +247,7 @@ pub fn parse(manifest: &Url, text: &str) -> Result<Catalog> {
                 audio_group: None,
                 group: None,
                 default: false,
+                duration: None,
                 source: Source::Track(track),
             });
         }
@@ -338,6 +340,7 @@ fn template_track(
         })
         .transpose()?;
     Ok(Track {
+        auth: None,
         kind,
         init,
         segments,
@@ -373,6 +376,7 @@ fn list_track(base: &Url, list: &Element, kind: Kind, total: Option<f64>) -> Res
         return Err(bad("empty SegmentList"));
     }
     Ok(Track {
+        auth: None,
         kind,
         init,
         segments,

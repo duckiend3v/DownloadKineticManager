@@ -85,6 +85,7 @@ pub fn parse(base: &Url, text: &str) -> Result<Catalog> {
                 audio_group: None,
                 group: None,
                 default: true,
+                duration: None,
                 source: Source::Track(track),
             }],
         })
@@ -124,6 +125,7 @@ fn master(base: &Url, lines: &[&str]) -> Result<Catalog> {
                 audio_group: None,
                 group: Some(group.into()),
                 default: get(&a, "DEFAULT").is_some_and(|d| d.eq_ignore_ascii_case("YES")),
+                duration: None,
                 source: Source::Playlist(join(base, uri)?),
             });
         } else if !line.starts_with('#')
@@ -149,6 +151,7 @@ fn master(base: &Url, lines: &[&str]) -> Result<Catalog> {
                 audio_group: get(&a, "AUDIO").map(String::from),
                 group: None,
                 default: false,
+                duration: None,
                 source: Source::Playlist(join(base, line)?),
             });
         }
@@ -276,6 +279,7 @@ pub fn media(base: &Url, text: &str, kind: Kind) -> Result<Track> {
         return Err(MediaError::Manifest("no segments".into()));
     }
     Ok(Track {
+        auth: None,
         kind,
         init,
         segments,

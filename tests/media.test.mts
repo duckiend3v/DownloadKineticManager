@@ -53,9 +53,12 @@ test('only manifests and whole media files are candidates', () => {
   assert.equal(classify(u + 'page.m3u8', 'text/html', 200), null);
   assert.equal(classify(u + 'clip.mp4', 'video/mp4', 404), null);
   assert.equal(classify(u + 'app.js', 'application/javascript', 200), null);
-  // MediaSource players fetch chunks or separate tracks by script: not files.
-  assert.equal(classify(u + 'v/AQNFCc', 'video/mp4', 200, 'xmlhttprequest'), null);
-  assert.equal(classify(u + 'clip.mp4', 'video/mp4', 206, 'other'), null);
+  // Files a player fetches by script are tracks for the desktop to identify;
+  // segments of a stream are not.
+  assert.equal(classify(u + 'v/AQNFCc', 'video/mp4', 200, 'xmlhttprequest'), 'track');
+  assert.equal(classify(u + 'clip.mp4', 'audio/mp4', 206, 'other'), 'track');
+  assert.equal(classify(u + 'seg-1.m4s', 'video/mp4', 200, 'xmlhttprequest'), null);
+  assert.equal(classify(u + 'x.bin', 'application/octet-stream', 200, 'xmlhttprequest'), null);
   // Manifests are found whichever way the player loads them.
   assert.equal(classify(u + 'a.m3u8', '', 200, 'xmlhttprequest'), 'hls');
 });
@@ -172,4 +175,62 @@ test('an HLS master hides the playlists it references and counts its qualities',
   // Seeing the master again keeps what was learned.
   list = rememberMedia(list, { url: base, kind: 'hls', time: 9 }, 9);
   assert.equal(list.find((c) => c.url === base)!.variants, 2);
+});
+
+test('ranged chunks of one file collapse, and tracks hide behind a manifest', async () => {
+  const { trackUrl, ordered } = await import('../apps/browser-extension/src/media.ts');
+  assert.equal(
+    trackUrl('https://cdn.example/v/a.mp4?oh=1&bytestart=0&byteend=999&efg=x'),
+    'https://cdn.example/v/a.mp4?oh=1&efg=x',
+  );
+  assert.equal(trackUrl('https://cdn.example/v/a.mp4?sig=1'), 'https://cdn.example/v/a.mp4?sig=1');
+  const t = (url: string, kind: 'hls' | 'track' | 'direct', time = 1) => ({ url, kind, time });
+  assert.deepEqual(
+    ordered([t('https://h/a.mp4', 'track'), t('https://h/m.m3u8', 'hls')]).map((c) => c.kind),
+    ['hls'],
+  );
+  assert.deepEqual(
+    ordered([t('https://h/a.mp4', 'track'), t('https://h/f.mp4', 'direct')]).map((c) => c.kind),
+    ['direct', 'track'],
+  );
+});
+
+test('page tracks: video-only choices leave pairing to the desktop', async () => {
+  const { catalog, options } = await import('../apps/browser-extension/src/media.ts');
+  const c = catalog({
+    protocol: 'tracks',
+    choices: [
+      { id: 't0', kind: 'video', height: 720 },
+      { id: 't1', kind: 'audio' },
+      { id: 't2', kind: 'muxed', height: 540, codecs: 'h264,aac' },
+    ],
+  });
+  assert.ok(c);
+  assert.deepEqual(options(c), [
+    { label: '720p', video: 't0', audio: undefined },
+    { label: '540p', video: 't2', audio: undefined },
+    { label: 'Audio only', audio: 't1' },
+  ]);
+  assert.equal(catalog({ protocol: 'blob', choices: [] }), null);
+});
+
+test('page tracks of the playing video come first and show their length', async () => {
+  const { catalog, options } = await import('../apps/browser-extension/src/media.ts');
+  const c = catalog({
+    protocol: 'tracks',
+    choices: [
+      { id: 't0', kind: 'muxed', height: 1024, duration: 31.2 },
+      { id: 't1', kind: 'muxed', height: 576, duration: 11.04 },
+      { id: 't2', kind: 'muxed', height: 1024, duration: 64 },
+    ],
+  });
+  assert.ok(c);
+  assert.deepEqual(
+    options(c, undefined, 11).map((o) => o.label),
+    ['576p · 0:11', '1024p · 0:31', '1024p · 1:04'],
+  );
+  assert.equal(
+    catalog({ protocol: 'tracks', choices: [{ id: 't0', kind: 'muxed', duration: -1 }] }),
+    null,
+  );
 });

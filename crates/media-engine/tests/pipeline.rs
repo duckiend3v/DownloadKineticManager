@@ -1,10 +1,11 @@
 //! End-to-end media pipeline against a local HTTP server and fixtures that
 //! FFmpeg synthesises from test sources (no third-party content).
 use media_engine::{
-    MediaError, Selection,
-    fetch::Fetcher,
+    Kind, MediaError, Protocol, Selection,
+    fetch::{Auth, Fetcher},
     job::{self, Options, Progress, Stage},
     tools::Tools,
+    tracks::{self, TrackRef},
 };
 use std::{
     collections::HashMap,
@@ -88,6 +89,16 @@ fn fixtures() -> Option<&'static Fixtures> {
             ffmpeg(t, &dir.join(name), &["-i", "../src.mp4", "-i", "../lo.mp4", "-map", "0:v", "-map", "1:v", "-map", "0:a", "-c", "copy", "-f", "dash",
                 "-seg_duration", "1", "-use_template", "1", "-use_timeline", timeline, "-adaptation_sets", "id=0,streams=v id=1,streams=a", "manifest.mpd"]);
         }
+        // Whole per-track files, as MediaSource players fetch them by script.
+        std::fs::create_dir_all(dir.join("tracks")).unwrap();
+        let frag = "frag_keyframe+empty_moov+default_base_moof";
+        ffmpeg(t, &dir.join("tracks"), &["-i", "../src.mp4", "-map", "0:v", "-c", "copy", "-movflags", frag, "v.mp4"]);
+        ffmpeg(t, &dir.join("tracks"), &["-i", "../src.mp4", "-map", "0:a", "-c", "copy", "-movflags", frag, "a.mp4"]);
+        ffmpeg(t, &dir.join("tracks"), &["-i", "../src.mp4", "-c", "copy", "-movflags", "+faststart", "m.mp4"]);
+        ffmpeg(t, &dir.join("tracks"), &["-f", "lavfi", "-i", "sine=frequency=220:duration=3", "-c:a", "aac", "-movflags", frag, "short.mp4"]);
+        let mut enc = b"\0\0\0\x10ftypisom\0\0\0\0\0\0\0\x10moovencv\0\0\0\0".to_vec();
+        enc.extend_from_slice(&[0; 64]);
+        std::fs::write(dir.join("tracks/enc.mp4"), enc).unwrap();
         std::fs::write(dir.join("drm.mpd"), r#"<MPD type="static" mediaPresentationDuration="PT6S"><Period><AdaptationSet mimeType="video/mp4"><ContentProtection schemeIdUri="urn:mpeg:dash:mp4protection:2011" value="cenc"/><Representation id="v"><BaseURL>v.mp4</BaseURL></Representation></AdaptationSet></Period></MPD>"#).unwrap();
         std::fs::write(dir.join("aes.m3u8"), "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXTINF:1,\nmuxed/m_000.ts\n#EXT-X-ENDLIST\n").unwrap();
         std::fs::write(dir.join("live.m3u8"), "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nmuxed/m_000.ts\n").unwrap();
@@ -139,6 +150,10 @@ struct Rules {
     slow: Vec<String>,
     hits: HashMap<String, u32>,
     ranged: u32,
+    /// Cookie and Referer of the last request per path.
+    headers: HashMap<String, (Option<String>, Option<String>)>,
+    /// Paths answered with a redirect to another URL.
+    redirects: HashMap<String, String>,
 }
 type Shared = Arc<Mutex<Rules>>;
 
@@ -175,6 +190,24 @@ async fn serve(root: PathBuf) -> (Url, Shared) {
                         .strip_prefix("range: bytes=")
                         .map(String::from)
                 });
+                let header = |name: &str| {
+                    req.lines().find_map(|l| {
+                        let (k, v) = l.split_once(':')?;
+                        k.eq_ignore_ascii_case(name).then(|| v.trim().to_string())
+                    })
+                };
+                let redirect = {
+                    let mut r = rules.lock().unwrap();
+                    r.headers
+                        .insert(path.clone(), (header("cookie"), header("referer")));
+                    r.redirects.get(&path).cloned()
+                };
+                if let Some(to) = redirect {
+                    let _ = s
+                        .write_all(format!("HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes())
+                        .await;
+                    return;
+                }
                 let (status, delay) = {
                     let mut r = rules.lock().unwrap();
                     *r.hits.entry(path.clone()).or_default() += 1;
@@ -635,5 +668,117 @@ async fn protected_live_and_non_manifest_resources_are_refused() {
     assert!(matches!(
         inspect("src.mp4").await,
         Err(MediaError::Unsupported(_)) | Err(MediaError::Manifest(_))
+    ));
+}
+
+#[tokio::test]
+async fn script_fetched_tracks_are_identified_paired_and_merged_with_site_cookies() {
+    let Some(f) = fixtures() else { return };
+    let (base, rules) = serve(f.dir.join("tracks")).await;
+    let (other, other_rules) = serve(f.dir.join("tracks")).await;
+    // A redirect to another origin must not carry the cookie along.
+    rules
+        .lock()
+        .unwrap()
+        .redirects
+        .insert("hop.mp4".into(), other.join("v.mp4").unwrap().to_string());
+    let auth = Some(Arc::new(
+        Auth::new(Some("sid=s3cret"), Some("https://site.example/watch")).unwrap(),
+    ));
+    let refs: Vec<TrackRef> = ["v.mp4", "a.mp4", "m.mp4", "short.mp4", "hop.mp4"]
+        .iter()
+        .map(|p| TrackRef {
+            url: base.join(p).unwrap(),
+            auth: auth.clone(),
+        })
+        .collect();
+    let fetcher = Fetcher::new(2)
+        .unwrap()
+        .with_backoff(Duration::from_millis(10));
+    let cancel = CancellationToken::new();
+    let catalog = tracks::inspect(&fetcher, &f.tools, &refs, &cancel)
+        .await
+        .unwrap();
+    assert_eq!(catalog.protocol, Protocol::Tracks);
+    let kinds: Vec<_> = catalog
+        .choices
+        .iter()
+        .map(|c| (c.id.as_str(), c.kind, c.height))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("t0", Kind::Video, Some(180)),
+            ("t1", Kind::Audio, None),
+            ("t2", Kind::Muxed, Some(180)),
+            ("t3", Kind::Audio, None),
+            ("t4", Kind::Video, Some(180)),
+        ]
+    );
+    {
+        let r = rules.lock().unwrap();
+        assert_eq!(
+            r.headers["v.mp4"],
+            (
+                Some("sid=s3cret".into()),
+                Some("https://site.example/watch".into())
+            )
+        );
+        assert!(r.ranged >= 4, "files are identified from a byte range");
+    }
+    assert_eq!(other_rules.lock().unwrap().headers["v.mp4"].0, None);
+
+    // The 6 s video pairs with the 6 s audio, not the 3 s one.
+    let selection = sel(Some("t0"), None, false);
+    let chosen: Vec<_> = catalog
+        .select(&selection)
+        .unwrap()
+        .iter()
+        .map(|c| c.id.clone())
+        .collect();
+    assert_eq!(chosen, ["t0", "t1"]);
+    let plan = job::plan(&fetcher, &catalog, &selection, &cancel)
+        .await
+        .unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let run = run_plan(
+        &fetcher,
+        &f.tools,
+        &plan,
+        &tmp.path().join("w"),
+        tmp.path(),
+        &cancel,
+    )
+    .await
+    .unwrap();
+    let probe = f.tools.probe(&run.output, &cancel).await.unwrap();
+    assert_eq!((probe.video.len(), probe.audio.len()), (1, 1));
+    assert!((probe.duration.unwrap() - 6.0).abs() < 0.5);
+    check_progress(&run.progress);
+    // Saved plans never contain the cookie.
+    plan.save(tmp.path()).await.unwrap();
+    let saved = std::fs::read_to_string(tmp.path().join("plan.json")).unwrap();
+    assert!(!saved.contains("s3cret") && !saved.contains("site.example"));
+
+    // Encrypted tracks are refused, whatever else the page has.
+    let enc = [
+        refs[0].clone(),
+        TrackRef {
+            url: base.join("enc.mp4").unwrap(),
+            auth: None,
+        },
+    ];
+    assert!(matches!(
+        tracks::inspect(&fetcher, &f.tools, &enc, &cancel).await,
+        Err(MediaError::Protected(_))
+    ));
+    // Nothing playable: refused rather than offered.
+    let none = [TrackRef {
+        url: base.join("missing.mp4").unwrap(),
+        auth: None,
+    }];
+    assert!(matches!(
+        tracks::inspect(&fetcher, &f.tools, &none, &cancel).await,
+        Err(MediaError::Unsupported(_))
     ));
 }

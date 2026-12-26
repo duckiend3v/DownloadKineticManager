@@ -10,6 +10,7 @@ pub mod fetch;
 pub mod hls;
 pub mod job;
 pub mod tools;
+pub mod tracks;
 mod xml;
 
 use serde::{Deserialize, Serialize};
@@ -88,6 +89,8 @@ pub type Result<T> = std::result::Result<T, MediaError>;
 pub enum Protocol {
     Hls,
     Dash,
+    /// Whole video and audio files that a page player fetched by script.
+    Tracks,
 }
 
 /// What a choice carries.
@@ -119,6 +122,10 @@ pub struct Track {
     pub init: Option<Segment>,
     pub segments: Vec<Segment>,
     pub duration: Option<f64>,
+    /// Site cookies and referrer for this track. Held in memory only, never
+    /// saved with the plan or logged.
+    #[serde(skip)]
+    pub auth: Option<std::sync::Arc<fetch::Auth>>,
 }
 
 /// Where the segments of a choice come from.
@@ -148,6 +155,9 @@ pub struct Choice {
     /// HLS audio rendition group membership.
     pub group: Option<String>,
     pub default: bool,
+    /// Seconds, when known per choice (page tracks).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration: Option<f64>,
     #[serde(skip)]
     pub source: Source,
 }

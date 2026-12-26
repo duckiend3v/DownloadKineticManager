@@ -381,6 +381,56 @@ Trade-offs accepted:
 - Stricter store review.
 - The extension sees media responses from the moment it is installed.
 
+## ADR-022 - Page tracks: script-fetched media files with site cookies
+
+Status: accepted by the user on 2026-12-26 ("Bắt request chung").
+
+Problem: Facebook, TikTok and similar players feed MediaSource from whole
+MP4 files that they fetch by script in byte ranges, often one file per video
+and audio track. ADR-020 (P13-R14) stopped listing those chunks as files, so
+such sites showed no button. TikTok's CDN also expects the site's cookies.
+
+Options considered:
+
+1. Generic request capture (chosen). Record script-fetched video and audio
+   responses, collapse byte-range parameters to one file URL, let the
+   desktop identify each file from its first bytes and pair video with audio.
+2. Record MediaSource buffers in the page. Works with any player but needs
+   the whole video played, holds it in memory and must detect EME.
+3. Site-specific parsers of page data. Breaks whenever a site changes.
+
+Decision:
+
+- Extension: responses of resource type `xmlhttprequest` or `other` with a
+  video or audio content type become `track` candidates. `bytestart`,
+  `byteend` and `range` query parameters are removed. Tracks are hidden when
+  the tab has an HLS or DASH manifest. They are offered as one item, "Page
+  video · N files", up to 8 newest files.
+- New `cookies` permission. When the user opens that item, the worker reads
+  the browser's cookies for each file URL (`chrome.cookies.getAll`) and
+  sends them with the tab origin as referrer in `inspectMedia`/`addMedia`
+  `tracks`. Session storage keeps only URLs.
+- Native protocol: `tracks` (1-8 entries of url, cookie, referer) replaces
+  `url` for those two operations. Cookies are limited to 8 KiB without
+  control characters; referrers must be plain HTTP(S) URLs.
+- Media engine: `tracks::inspect` reads 1 MiB from each file with a Range
+  request, refuses encrypted tracks (`encv`, `enca` or `pssh` before `mdat`),
+  identifies kind and size with FFprobe and pairs each video-only file with
+  the audio file of the closest duration (within 1.5 s), or none.
+  Choices report their duration. The extension lists choices whose duration
+  matches the playing video first.
+- `fetch::Auth` holds the cookie as a sensitive header value. It is attached
+  per track, never serialised into the plan, never logged, and kept in
+  memory by the desktop job. reqwest removes it on cross-origin redirects;
+  a test covers this.
+
+Consequences: no page markup or site data format is read, so a site changing
+its layout does not break detection. A job that needs cookies and is resumed
+after a desktop restart fails with the server's status and must be added
+again. The native mailbox briefly stores the request, including cookies, in
+the local profile database (secure_delete is on, and the row is removed
+after delivery). DRM and encrypted streams remain refused.
+
 ## Changing a decision
 
 Document the problem, options, trade-offs, test plan and impact on existing

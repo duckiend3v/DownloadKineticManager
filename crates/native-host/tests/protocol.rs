@@ -124,3 +124,48 @@ fn media_operations_allow_query_but_validate_selection_and_title() {
     assert!(ok(json!({"v":1,"id":id(),"op":"inspectMedia","url":url,"title":"x"})).is_err());
     assert!(ok(json!({"v":1,"id":id(),"op":"addMedia","url":url})).is_err());
 }
+
+#[test]
+fn script_fetched_tracks_replace_the_url_and_are_validated() {
+    let id = || uuid::Uuid::new_v4().to_string();
+    let ok = |v: serde_json::Value| decode(v.to_string().as_bytes());
+    let t = |u: &str| json!({"url":u,"cookie":"sid=1; a=b","referer":"https://site.example/"});
+    let tracks = json!([t("https://cdn.example/v.mp4?oh=1"), {"url":"https://cdn.example/a.mp4"}]);
+    assert!(ok(json!({"v":1,"id":id(),"op":"inspectMedia","tracks":tracks})).is_ok());
+    assert!(
+        ok(json!({"v":1,"id":id(),"op":"addMedia","tracks":tracks,"selection":{"video":"t0"}}))
+            .is_ok()
+    );
+    // Exactly one of url and tracks, and only for these operations.
+    let url = "https://cdn.example/m.m3u8";
+    assert!(ok(json!({"v":1,"id":id(),"op":"inspectMedia","url":url,"tracks":tracks})).is_err());
+    assert!(ok(json!({"v":1,"id":id(),"op":"captureMedia","tracks":tracks})).is_err());
+    assert!(ok(json!({"v":1,"id":id(),"op":"addDownload","tracks":tracks})).is_err());
+    let nine: Vec<_> = (0..9)
+        .map(|i| t(&format!("https://cdn.example/{i}.mp4")))
+        .collect();
+    let dup = [
+        t("https://cdn.example/v.mp4"),
+        t("https://cdn.example/v.mp4"),
+    ];
+    let bad_cookie = json!({"url":"https://cdn.example/v.mp4","cookie":"a=1\r\nX: y"});
+    let empty_cookie = json!({"url":"https://cdn.example/v.mp4","cookie":""});
+    let bad_ref = json!({"url":"https://cdn.example/v.mp4","referer":"javascript:x"});
+    let extra = json!({"url":"https://cdn.example/v.mp4","authorization":"x"});
+    let blob = json!({"url":"blob:https://site.example/1"});
+    for bad in [
+        json!([]),
+        json!(nine),
+        json!(dup),
+        json!([bad_cookie]),
+        json!([empty_cookie]),
+        json!([bad_ref]),
+        json!([extra]),
+        json!([blob]),
+    ] {
+        assert!(
+            ok(json!({"v":1,"id":id(),"op":"inspectMedia","tracks":bad.clone()})).is_err(),
+            "{bad}"
+        );
+    }
+}

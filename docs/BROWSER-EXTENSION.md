@@ -37,7 +37,8 @@ not a claim of test coverage on every version.
    request fresh GET downloads in Chromium or **Send to DKM** when online.
    Only use these commands for known direct links. Queries may contain
    credentials. The full URL goes to the chosen recipient. Browser GETs
-   use Chromium's own credential policy. No cookies are extracted by DKM.
+   use Chromium's own credential policy. Link downloads never carry cookies;
+   only page-video files do (ADR-022).
    Keep the popup or review window open until the batch finishes.
 4. Save file extensions such as `zip, pdf, tar.gz`, bare excluded domains
    such as `example.org` (also excludes subdomains), and the minimum size
@@ -68,8 +69,9 @@ not a claim of test coverage on every version.
 | nativeMessaging                      | One local port per ping, prepare or commit, closed on reply or timeout                                                                 |
 | webRequest, HTTP(S) host access at install (ADR-021) | Read attachment evidence and media response types on sites the user has not restricted, without blocking traffic or reading request headers |
 | alarms                               | Expire unused reviews and session metadata across worker restarts                                                                      |
+| cookies (ADR-022)                    | Read the browser's cookies for a page-video file, only when the user opens that item, and pass them to DKM in memory                 |
 
-No history permission, cookies permission, remote code, static content
+No history permission, remote code, static content
 scripts or incognito support. The media button script is registered at
 runtime and stops when the user turns media detection off. API listeners register at module
 evaluation. Only the bundled popup may send commands. A context review uses

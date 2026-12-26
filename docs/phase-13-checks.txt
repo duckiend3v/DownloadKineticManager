@@ -90,3 +90,15 @@ R14, R15 and extension language (2026-12-26)
 - English/Vietnamese UI: popup, context menus, floating panel, quality labels, desktop error messages
 - pnpm format:check, lint, typecheck, build: pass; pnpm test 43/43 (new tests/i18n.test.mts)
 - extension:smoke: Brave 159, Chrome 160, Edge 159 pass
+
+ADR-022 page tracks (2026-12-26)
+- cargo fmt --check, clippy -D warnings: pass; cargo test --workspace --locked (DKM_REQUIRE_FFMPEG=1): 154 passed, 0 failed, 4 ignored
+  New: tracks::encryption_is_found_in_metadata_but_not_in_media_data, video_tracks_pair_with_audio_of_the_same_length_only,
+  pipeline script_fetched_tracks_are_identified_paired_and_merged_with_site_cookies (cookie and referer sent, cookie dropped on cross-origin redirect,
+  6 s video paired with the 6 s audio, not the 3 s one, merged output verified, plan.json without cookie, encrypted refused, nothing playable refused),
+  protocol script_fetched_tracks_replace_the_url_and_are_validated
+- pnpm format:check, lint, typecheck, build: pass; pnpm test 46/46; extension:smoke Brave 159: pass
+- Binaries outputs/Phase13: dkm.exe 0C628722…1EE2, dkm-native.exe CBF106EB…E253
+- Live Brave, TikTok For You: "Page video · 7 files"; the playing 7:35 video listed first; downloaded h264 1024x576 + aac, 455.25 s, 51.6 MB
+- Live Brave, Facebook reel: 720p/1020p/1080p/718p + audio; 720p · 0:30 chosen: av1 1280x720 + aac, 30.04 s (separate tracks merged)
+- After both: no dkm-native process left, no .dkm-media folder

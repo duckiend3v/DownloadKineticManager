@@ -222,10 +222,42 @@ async fn one(
 /// Most choices one reply carries, keeping frames well under the limit.
 const MAX_CHOICES: usize = 48;
 
+/// The URL a media job is recorded under: the manifest, or the first track.
+fn media_url(r: &Request) -> Result<url::Url> {
+    let s = match &r.tracks {
+        Some(t) => t.first().map(|t| t.url.as_str()),
+        None => r.url.as_deref(),
+    };
+    url::Url::parse(s.ok_or("url")?).map_err(|_| "url")
+}
+
 async fn catalog(m: &DownloadManager, d: &Delivery, r: &Request) -> Result<media_engine::Catalog> {
-    let url = url::Url::parse(r.url.as_deref().ok_or("url")?).map_err(|_| "url")?;
     let cancel = tokio_util::sync::CancellationToken::new();
-    match tokio::time::timeout(d.remaining(), m.media.inspect(&url, &cancel)).await {
+    let work = async {
+        match &r.tracks {
+            Some(tracks) => {
+                let mut refs = vec![];
+                for t in tracks {
+                    let url = url::Url::parse(&t.url).map_err(|_| media_engine::MediaError::Url)?;
+                    let auth =
+                        media_engine::fetch::Auth::new(t.cookie.as_deref(), t.referer.as_deref())?;
+                    refs.push(media_engine::tracks::TrackRef {
+                        url,
+                        auth: Some(std::sync::Arc::new(auth)),
+                    });
+                }
+                let dir = m.get_settings().await.ffmpeg_dir;
+                m.media
+                    .inspect_tracks(&refs, dir.as_deref().map(std::path::Path::new), &cancel)
+                    .await
+            }
+            None => {
+                let url = media_url(r).map_err(|_| media_engine::MediaError::Url)?;
+                m.media.inspect(&url, &cancel).await
+            }
+        }
+    };
+    match tokio::time::timeout(d.remaining(), work).await {
         Ok(Ok(c)) => Ok(c),
         Ok(Err(e)) => Err(e.code()),
         Err(_) => {
@@ -253,7 +285,7 @@ async fn add_media(m: &DownloadManager, d: &Delivery, r: &Request, key: String) 
         audio_only: sel.audio_only,
     };
     c.select(&selection).map_err(|e| e.code())?;
-    let url = url::Url::parse(r.url.as_deref().ok_or("url")?).map_err(|_| "url")?;
+    let url = media_url(r)?;
     if d.expired() || m.is_quitting() {
         return Err("timeout");
     }

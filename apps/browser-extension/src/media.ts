@@ -1,6 +1,7 @@
 // Media candidate rules shared by the worker and tests. Only response
 // metadata of media-like requests is examined; nothing else is stored.
-export type MediaKind = 'hls' | 'dash' | 'direct';
+/** `track`: a whole video or audio file that a player fetched by script. */
+export type MediaKind = 'hls' | 'dash' | 'direct' | 'track';
 export type Candidate = {
   url: string;
   kind: MediaKind;
@@ -41,9 +42,10 @@ const dashTypes = /^application\/dash\+xml$/;
 const directTypes =
   /^(?:video\/(?:mp4|webm|ogg|quicktime|x-matroska)|audio\/(?:mp4|mpeg|ogg|webm|aac|flac|wav|x-m4a))$/;
 
-/** `type` is the webRequest resource type. A whole file is one that a media
- * element loads itself; MediaSource players fetch partial chunks or separate
- * video and audio tracks by script, which are not downloadable files. */
+/** `kind` is the webRequest resource type. A file a media element loads
+ * itself is `direct`. MediaSource players fetch whole files by script, in
+ * byte ranges, often one per video and audio track: those are `track`, which
+ * the desktop identifies and pairs before offering them. */
 export function classify(
   url: string,
   contentType: string,
@@ -65,10 +67,20 @@ export function classify(
   )
     return 'dash';
   // Fragmented-MP4 segments of a stream are not whole files.
-  if (directTypes.test(type) && kind === 'media' && !/\.(?:m4s|ts|cmfv|cmfa)$/.test(path))
-    return 'direct';
-  return null;
+  // Fragmented-MP4 segments of a stream are not whole files.
+  if (!directTypes.test(type) || /\.(?:m4s|ts|cmfv|cmfa)$/.test(path)) return null;
+  return kind === 'media' ? 'direct' : 'track';
 }
+
+/** Query parameters some CDNs use to address a byte range of one file. */
+const rangeParams = ['bytestart', 'byteend', 'range'];
+/** The whole file behind a ranged request, so its chunks count once. */
+export function trackUrl(url: string): string {
+  const u = new URL(url);
+  for (const p of rangeParams) u.searchParams.delete(p);
+  return u.href;
+}
+export const maxTracks = 8;
 
 /** Add a candidate, newest last, dropping stale and duplicate entries. */
 export function rememberMedia(list: Candidate[], next: Candidate, now: number): Candidate[] {
@@ -114,9 +126,11 @@ export function hlsLinks(
  * Show manifests first, then direct files. */
 export function ordered(list: Candidate[]): Candidate[] {
   const hidden = new Set(list.flatMap((c) => c.children ?? []));
-  const rank = { hls: 0, dash: 0, direct: 1 };
+  // With a manifest, script-fetched files are its segments, not recordings.
+  const manifest = list.some((c) => c.kind === 'hls' || c.kind === 'dash');
+  const rank = { hls: 0, dash: 0, direct: 1, track: 2 };
   return list
-    .filter((c) => !hidden.has(c.url))
+    .filter((c) => !hidden.has(c.url) && !(manifest && c.kind === 'track'))
     .sort((a, b) => rank[a.kind] - rank[b.kind] || b.time - a.time);
 }
 
@@ -131,8 +145,14 @@ export type Choice = {
   name?: string;
   audioGroup?: string;
   group?: string;
+  /** Seconds; page tracks only. */
+  duration?: number;
 };
-export type Catalog = { protocol: 'hls' | 'dash'; duration?: number; choices: Choice[] };
+export type Catalog = {
+  protocol: 'hls' | 'dash' | 'tracks';
+  duration?: number;
+  choices: Choice[];
+};
 const str = (v: unknown, max = 200) => typeof v === 'string' && v.length <= max;
 const num = (v: unknown) =>
   v === undefined || v === null || (Number.isSafeInteger(v) && (v as number) >= 0);
@@ -144,7 +164,7 @@ export function catalog(value: unknown): Catalog | null {
   if (
     !c ||
     typeof c !== 'object' ||
-    (c.protocol !== 'hls' && c.protocol !== 'dash') ||
+    !['hls', 'dash', 'tracks'].includes(c.protocol) ||
     !Array.isArray(c.choices) ||
     c.choices.length > 48
   )
@@ -157,7 +177,11 @@ export function catalog(value: unknown): Catalog | null {
       !/^[a-z0-9]{1,8}$/.test(o.id as string) ||
       !['muxed', 'video', 'audio'].includes(o.kind as string) ||
       ![o.bandwidth, o.width, o.height].every(num) ||
-      ![o.codecs, o.language, o.name, o.audioGroup, o.group].every(opt)
+      ![o.codecs, o.language, o.name, o.audioGroup, o.group].every(opt) ||
+      !(
+        o.duration === undefined ||
+        (typeof o.duration === 'number' && o.duration >= 0 && o.duration < 1e7)
+      )
     )
       return null;
   }
@@ -169,24 +193,49 @@ export type Option = { label: string; video?: string; audio?: string; audioOnly?
 /** Offer each video quality with its default audio, plus audio-only. */
 export type Words = { video: string; videoOnly: string; audioOnly: string };
 const english: Words = { video: 'Video', videoOnly: 'Video only', audioOnly: 'Audio only' };
-export function options(c: Catalog, w: Words = english): Option[] {
-  const audio = c.choices.filter((x) => x.kind === 'audio');
-  const bestAudio = [...audio].sort((a, b) => (b.bandwidth ?? 0) - (a.bandwidth ?? 0))[0];
+const clock = (s?: number) =>
+  s === undefined
+    ? ''
+    : ' · ' + Math.floor(s / 60) + ':' + String(Math.round(s % 60) % 60).padStart(2, '0');
+/** `playing`: duration of the video the button belongs to. A page may have
+ * fetched files of several videos; those of matching length come first. */
+export function options(c: Catalog, w: Words = english, playing?: number): Option[] {
+  const near = (x: Choice) =>
+    playing !== undefined && x.duration !== undefined && Math.abs(x.duration - playing) <= 1.5
+      ? 0
+      : 1;
+  const audio = c.choices
+    .filter((x) => x.kind === 'audio')
+    .sort((a, b) => near(a) - near(b) || (b.bandwidth ?? 0) - (a.bandwidth ?? 0));
+  const bestAudio = audio[0];
   const visual = c.choices
     .filter((x) => x.kind !== 'audio')
-    .sort((a, b) => (b.height ?? 0) - (a.height ?? 0) || (b.bandwidth ?? 0) - (a.bandwidth ?? 0));
+    .sort(
+      (a, b) =>
+        near(a) - near(b) ||
+        (b.height ?? 0) - (a.height ?? 0) ||
+        (b.bandwidth ?? 0) - (a.bandwidth ?? 0),
+    );
   const rate = (b?: number) => (b ? ' · ' + Math.round(b / 1000) + ' kbps' : '');
   const out: Option[] = visual.map((v) => ({
     label:
-      (v.height ? v.height + 'p' : v.kind === 'muxed' ? w.video : w.videoOnly) + rate(v.bandwidth),
+      (v.height ? v.height + 'p' : v.kind === 'muxed' ? w.video : w.videoOnly) +
+      rate(v.bandwidth) +
+      clock(v.duration),
     video: v.id,
-    // HLS picks the group's default rendition; DASH needs one named.
+    // HLS picks the group's default rendition and the desktop pairs page
+    // tracks by duration; DASH needs one named.
     audio: c.protocol === 'dash' && v.kind === 'video' && bestAudio ? bestAudio.id : undefined,
   }));
-  if (bestAudio) out.push({ label: w.audioOnly + rate(bestAudio.bandwidth), audio: bestAudio.id });
+  if (bestAudio)
+    out.push({
+      label: w.audioOnly + rate(bestAudio.bandwidth) + clock(bestAudio.duration),
+      audio: bestAudio.id,
+    });
   else {
     const muxed = visual.find(
-      (v) => v.kind === 'muxed' && v.codecs && /mp4a|opus|vorbis|ac-3|ec-3/.test(v.codecs),
+      (v) =>
+        v.kind === 'muxed' && v.codecs && /mp4a|aac|mp3|opus|vorbis|ac-?3|ec-?3/.test(v.codecs),
     );
     if (muxed) out.push({ label: w.audioOnly, video: muxed.id, audioOnly: true });
   }

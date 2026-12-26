@@ -32,6 +32,8 @@ import {
   hlsLinks,
   peekLimit,
   rememberMedia,
+  maxTracks,
+  trackUrl,
   type Candidate,
 } from './media.ts';
 
@@ -497,10 +499,11 @@ function serialMedia<T>(action: () => Promise<T>) {
 chrome.webRequest.onHeadersReceived.addListener(
   (d): undefined => {
     if (d.tabId < 0 || d.method !== 'GET') return;
-    const url = mediaUrl(d.url);
+    const seen = mediaUrl(d.url);
     const type = (d.responseHeaders ?? []).find((h) => h.name.toLowerCase() === 'content-type');
-    const kind = url && classify(url, type?.value ?? '', d.statusCode, d.type);
-    if (!url || !kind) return;
+    const kind = seen && classify(seen, type?.value ?? '', d.statusCode, d.type);
+    if (!seen || !kind) return;
+    const url = kind === 'track' ? trackUrl(seen) : seen;
     // Only the URL, its kind and the time are kept, per tab, in session storage.
     void serialMedia(async () => {
       if (!(await mediaOn()) || !allowed(new URL(url), await config())) return;
@@ -547,7 +550,7 @@ chrome.tabs.onUpdated.addListener((id, change) => {
 const label = (c: Candidate, t: Text) =>
   (c.variants
     ? 'HLS · ' + c.variants + ' ' + (c.variants === 1 ? t.quality : t.qualities)
-    : { hls: t.hlsStream, dash: t.dashStream, direct: t.mediaFile }[c.kind]) +
+    : { hls: t.hlsStream, dash: t.dashStream, direct: t.mediaFile, track: t.mediaFile }[c.kind]) +
   ' · ' +
   safeLabel(c.url);
 // Read the start of an HLS playlist, without cookies, to learn whether it is
@@ -601,22 +604,71 @@ async function native(op: string, extra: object, ms: number) {
     controller.abort();
   }
 }
-type Inspected = { key: string; options: ReturnType<typeof options>; time: number };
+type Inspected = {
+  key: string;
+  options: ReturnType<typeof options>;
+  time: number;
+  /** Track URLs the options refer to, in the order the desktop numbered them. */
+  tracks?: string[];
+};
+const tracksKey = 'tracks';
+/** Native messages are limited to 64 KiB; leave room for the envelope. */
+const frameBudget = 60000;
+/** The cookie and referrer the browser itself would send for each file.
+ * They go to the desktop only, which keeps them in memory. */
+async function trackSpecs(tabId: number, urls: string[]) {
+  const page = site((await chrome.tabs.get(tabId)).url);
+  const referer = page ? page + '/' : undefined;
+  const specs = await Promise.all(
+    urls.map(async (url) => {
+      const jar = await chrome.cookies.getAll({ url });
+      const cookie = jar.map((c) => c.name + '=' + c.value).join('; ');
+      return {
+        url,
+        ...(cookie && cookie.length <= 8192 ? { cookie } : {}),
+        ...(referer ? { referer } : {}),
+      };
+    }),
+  );
+  // Drop the oldest files until the request fits in one message.
+  while (specs.length > 1 && JSON.stringify(specs).length > frameBudget) specs.shift();
+  return specs;
+}
 async function page(tabId: number, m: Record<string, unknown>) {
   if (!(await mediaOn())) throw Error('off');
   const list = ordered((await tabsMedia())[tabId] ?? []);
   const key = (c: Candidate) => digest(c.url).then((h) => h.slice(0, 16));
   const t = await words();
+  // Script-fetched files are offered as one item: the desktop identifies
+  // which are video, audio or both, and pairs them.
+  const tracks = list
+    .filter((c) => c.kind === 'track')
+    .sort((a, b) => a.time - b.time)
+    .slice(-maxTracks)
+    .map((c) => c.url);
+  const files = list.filter((c) => c.kind !== 'track');
   if (m.op === 'mediaList')
     return {
       text: Object.fromEntries(panelKeys.map((k) => [k, t[k]])),
-      items: await Promise.all(
-        list.map(async (c) => ({ key: await key(c), kind: c.kind, label: label(c, t) })),
-      ),
+      items: [
+        ...(await Promise.all(
+          files.map(async (c) => ({ key: await key(c), kind: c.kind, label: label(c, t) })),
+        )),
+        ...(tracks.length
+          ? [
+              {
+                key: tracksKey,
+                kind: 'tracks',
+                label: t.pageVideo + ' · ' + tracks.length + ' ' + t.files,
+              },
+            ]
+          : []),
+      ],
     };
+  if (m.key === tracksKey) return pageTracks(tabId, m, tracks, t);
   // Content scripts name candidates by key; a page cannot supply its own URL.
   let found: Candidate | undefined;
-  for (const c of list) if ((await key(c)) === m.key) found = c;
+  for (const c of files) if ((await key(c)) === m.key) found = c;
   if (!found) throw Error('unsupported');
   const { url } = found;
   if (m.op === 'mediaDirect') {
@@ -666,6 +718,72 @@ async function page(tabId: number, m: Record<string, unknown>) {
           audioOnly: !!chosen.audioOnly,
         },
         ...(title ? { title } : {}),
+      },
+      30000,
+    );
+    return t.sentTo + ': ' + chosen.label;
+  }
+  throw Error('unsupported');
+}
+
+const title = (v: unknown) =>
+  typeof v === 'string'
+    ? v
+        .replace(/\p{Cc}/gu, ' ')
+        .trim()
+        .slice(0, 200)
+    : '';
+async function rememberInspected(tabId: number, entry: Inspected) {
+  await serialMedia(async () => {
+    const { inspected } = (await session.get('inspected')) as {
+      inspected?: Record<string, Inspected>;
+    };
+    await session.set({ inspected: { ...inspected, [tabId]: entry } });
+  });
+}
+async function pageTracks(tabId: number, m: Record<string, unknown>, urls: string[], t: Text) {
+  if (!urls.length) throw Error('unsupported');
+  if (m.op === 'mediaInspect') {
+    const specs = await trackSpecs(tabId, urls);
+    const r = await native('inspectMedia', { tracks: specs }, 15000);
+    const c = catalog(r.media);
+    if (!c || c.protocol !== 'tracks') throw Error('unsupported');
+    const playing =
+      typeof m.duration === 'number' && Number.isFinite(m.duration) && m.duration > 0
+        ? m.duration
+        : undefined;
+    const opts = options(c, t, playing);
+    // Only URLs are kept; cookies are read again when the user chooses.
+    await rememberInspected(tabId, {
+      key: tracksKey,
+      options: opts,
+      time: Date.now(),
+      tracks: specs.map((s) => s.url),
+    });
+    return opts.map((o, index) => ({ label: o.label, index }));
+  }
+  if (m.op === 'mediaAdd') {
+    const inspected = (
+      (await session.get('inspected')) as { inspected?: Record<string, Inspected> }
+    ).inspected?.[tabId];
+    if (!inspected?.tracks || inspected.key !== tracksKey || Date.now() - inspected.time > 600000)
+      throw Error('unsupported');
+    const chosen = Number.isSafeInteger(m.index) ? inspected.options[m.index as number] : undefined;
+    if (!chosen) throw Error('unsupported');
+    const specs = await trackSpecs(tabId, inspected.tracks);
+    // The desktop numbers tracks by position: the list must be unchanged.
+    if (specs.length !== inspected.tracks.length) throw Error('unsupported');
+    const name = title(m.title);
+    await native(
+      'addMedia',
+      {
+        tracks: specs,
+        selection: {
+          ...(chosen.video ? { video: chosen.video } : {}),
+          ...(chosen.audio ? { audio: chosen.audio } : {}),
+          audioOnly: !!chosen.audioOnly,
+        },
+        ...(name ? { title: name } : {}),
       },
       30000,
     );

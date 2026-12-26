@@ -19,7 +19,8 @@
     "activeTab",
     "scripting",
     "webRequest",
-    "alarms"
+    "alarms",
+    "cookies"
   ],
   "background": {
     "service_worker": "worker.js",

@@ -106,7 +106,8 @@
       const r = await send<string>({ op: 'mediaDirect', key: item.key });
       return heading(r.value ?? r.error ?? t.failed!);
     }
-    const r = await send<Option[]>({ op: 'mediaInspect', key: item.key });
+    const length = target && Number.isFinite(target.duration) ? target.duration : undefined;
+    const r = await send<Option[]>({ op: 'mediaInspect', key: item.key, duration: length });
     if (!r.value) return heading(r.error ?? t.failed!);
     heading(r.value.length ? t.choose! : t.noStreams!);
     for (const o of r.value)

@@ -1,7 +1,7 @@
 //! Resolve a selection into a plan and run it to a verified output file.
 use crate::{
     Catalog, Kind, MediaError, Protocol, Result, Segment, Selection, Source, Track,
-    fetch::Fetcher,
+    fetch::{Auth, Fetcher},
     tools::{Container, Tools},
 };
 use serde::{Deserialize, Serialize};
@@ -68,7 +68,9 @@ pub async fn inspect(fetcher: &Fetcher, url: &Url, cancel: &CancellationToken) -
     ) {
         Some(Protocol::Hls) => crate::hls::parse(&text.url, &text.body),
         Some(Protocol::Dash) => crate::dash::parse(&text.url, &text.body),
-        None => Err(MediaError::Unsupported("not an HLS or DASH manifest")),
+        None | Some(Protocol::Tracks) => {
+            Err(MediaError::Unsupported("not an HLS or DASH manifest"))
+        }
     }
 }
 
@@ -260,7 +262,7 @@ async fn download(
     progress: &watch::Sender<Progress>,
     cancel: &CancellationToken,
 ) -> Result<()> {
-    let mut queue: Vec<(Segment, PathBuf)> = vec![];
+    let mut queue: Vec<(Segment, Option<Arc<Auth>>, PathBuf)> = vec![];
     let mut done = 0u64;
     let mut bytes = 0u64;
     for (i, track) in plan.tracks.iter().enumerate() {
@@ -277,7 +279,7 @@ async fn download(
                     done += 1;
                     bytes += m.len();
                 }
-                _ => queue.push((seg.clone(), path)),
+                _ => queue.push((seg.clone(), track.auth.clone(), path)),
             }
         }
     }
@@ -300,11 +302,11 @@ async fn download(
     let mut failure = None;
     loop {
         while failure.is_none() && tasks.len() < limit {
-            let Some((seg, path)) = pending.next() else {
+            let Some((seg, auth, path)) = pending.next() else {
                 break;
             };
             let (f, live, stop) = (fetcher.clone(), live.clone(), stop.clone());
-            tasks.spawn(async move { f.segment(&seg, &path, &live, &stop).await });
+            tasks.spawn(async move { f.segment(&seg, auth.as_deref(), &path, &live, &stop).await });
         }
         if tasks.is_empty() {
             break;

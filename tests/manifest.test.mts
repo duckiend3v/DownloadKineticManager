@@ -24,6 +24,7 @@ test('MV3 uses a local worker, install-time http(s) access and no static scripts
     manifest.permissions.sort(),
     [
       'downloads',
+      'cookies',
       'activeTab',
       'scripting',
       'storage',

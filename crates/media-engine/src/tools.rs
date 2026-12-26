@@ -100,7 +100,7 @@ impl Tools {
             "-v",
             "error",
             "-show_entries",
-            "stream=codec_type,codec_name:format=duration,format_name",
+            "stream=codec_type,codec_name,width,height:format=duration,format_name",
             "-of",
             "json",
         ])
@@ -149,6 +149,9 @@ pub struct Probe {
     pub audio: Vec<String>,
     pub duration: Option<f64>,
     pub format: String,
+    /// Size of the first video stream.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
 }
 impl Probe {
     pub fn parse(json: &[u8]) -> Result<Self> {
@@ -159,11 +162,20 @@ impl Probe {
             audio: vec![],
             duration: None,
             format: String::new(),
+            width: None,
+            height: None,
         };
         for s in v["streams"].as_array().into_iter().flatten() {
             let name = s["codec_name"].as_str().unwrap_or("").to_string();
             match s["codec_type"].as_str() {
-                Some("video") => p.video.push(name),
+                Some("video") => {
+                    if p.video.is_empty() {
+                        let dim = |k: &str| s[k].as_u64().and_then(|v| u32::try_from(v).ok());
+                        p.width = dim("width");
+                        p.height = dim("height");
+                    }
+                    p.video.push(name)
+                }
                 Some("audio") => p.audio.push(name),
                 _ => {}
             }

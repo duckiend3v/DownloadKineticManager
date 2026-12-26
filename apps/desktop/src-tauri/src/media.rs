@@ -56,6 +56,9 @@ struct Job {
     sample: Option<(Instant, u64)>,
     bps: Option<f64>,
     history: Vec<SpeedPoint>,
+    /// Site cookies per plan track. Memory only: after a restart a job
+    /// that needs them fails with the server's status and must be re-added.
+    auth: Vec<Option<Arc<media_engine::fetch::Auth>>>,
 }
 
 struct Shared {
@@ -186,6 +189,7 @@ impl MediaJobs {
                         sample: None,
                         bps: None,
                         history: vec![],
+                        auth: vec![],
                     },
                 )
             })
@@ -293,6 +297,17 @@ impl MediaJobs {
         job::inspect(&self.0.fetcher, url, cancel).await
     }
 
+    /// Identify script-fetched files of a page.
+    pub async fn inspect_tracks(
+        &self,
+        refs: &[media_engine::tracks::TrackRef],
+        tools: Option<&Path>,
+        cancel: &CancellationToken,
+    ) -> Result<Catalog, MediaError> {
+        let tools = locate(tools.map(Path::to_path_buf)).await?;
+        media_engine::tracks::inspect(&self.0.fetcher, &tools, refs, cancel).await
+    }
+
     /// Resolve and record a new job, then queue it. A repeated `request`
     /// returns the job created the first time.
     #[allow(clippy::too_many_arguments)]
@@ -316,6 +331,7 @@ impl MediaJobs {
         let _guard = self.claim(request.clone())?;
         locate(tools.map(Path::to_path_buf)).await?;
         let plan = job::plan(&self.0.fetcher, catalog, &selection, cancel).await?;
+        let auth: Vec<_> = plan.tracks.iter().map(|t| t.auth.clone()).collect();
         let work = dest.join(".dkm-media").join(id.to_string());
         let created = async {
             tokio::fs::create_dir_all(&work)
@@ -361,6 +377,7 @@ impl MediaJobs {
                 sample: None,
                 bps: None,
                 history: vec![],
+                auth,
             },
         );
         self.start(id, tools.map(Path::to_path_buf)).await;
@@ -420,7 +437,18 @@ impl MediaJobs {
             s = self.0.slots.clone().acquire_owned() => s.map_err(|_| MediaError::Cancelled)?,
         };
         let tools = locate(tools.map(Path::to_path_buf)).await?;
-        let plan = Plan::load(&row.work).await?;
+        let mut plan = Plan::load(&row.work).await?;
+        let auth = self
+            .0
+            .jobs
+            .lock()
+            .await
+            .get(&row.id)
+            .map(|j| j.auth.clone())
+            .unwrap_or_default();
+        for (track, auth) in plan.tracks.iter_mut().zip(auth) {
+            track.auth = auth;
+        }
         self.update(row.id, |j| {
             j.row.state = "Downloading".into();
             j.started = Some(Instant::now());
@@ -743,11 +771,13 @@ mod tests {
             audio_group: None,
             group: None,
             default: false,
+            duration: None,
             source: Source::Track(Track {
                 kind,
                 init: None,
                 segments: vec![],
                 duration: None,
+                auth: None,
             }),
         };
         Catalog {
