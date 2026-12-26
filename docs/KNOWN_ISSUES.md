@@ -26,10 +26,8 @@
   below run-to-run noise.
 - P14-L10: OS toast delivery and cancelling a running Windows shutdown
   countdown were not exercised manually; they are covered by unit tests.
-- P14-L11: While DKM sits in the tray, starting it again (Start menu,
-  shortcut) exits silently instead of showing the window; the tray icon
-  restores it. Fix needs a second-instance signal (e.g.
-  `tauri-plugin-single-instance`, not yet approved).
+- Fixed (P14-L11): starting DKM again while it sat in the tray exited
+  silently. The second launch now shows the running app's window.
 - Fixed during manual checks: arming "shut down when done" while idle used
   to start the 60 s Windows shutdown at once. Arming now requires pending
   work and only completion of that work triggers it.

@@ -31,4 +31,6 @@ Manual Windows checks (release build, 2026-12-26):
   S2 palette "Shut down when done": warning confirmation shown; Yes while
      idle -> error toast "Nothing is downloading; shutdown was not
      scheduled" (after fixing immediate shutdown on idle arm).
-  Found: relaunch while in tray exits silently (P14-L11).
+  Found: relaunch while in tray exited silently (P14-L11). Fixed with
+     tauri-plugin-single-instance; retest: window hidden to tray, second
+     start -> main window shown, one dkm.exe process remains.

@@ -15,13 +15,18 @@ mod tray;
 use manager::DownloadManager;
 use tauri::{Manager, WindowEvent};
 
+/// Held for the app's lifetime; dropping it releases the profile lock.
+struct DesktopLock(#[allow(dead_code)] std::fs::File);
+
 fn main() -> tauri::Result<()> {
     tracing_subscriber::fmt().json().init();
-    let Some(_instance) = browser::instance().expect("desktop lock") else {
-        return Ok(());
-    };
     let minimized = std::env::args().any(|a| a == "--minimized");
     tauri::Builder::default()
+        // Registered first: a second launch hands over to the running app,
+        // which shows its window, and then exits before any setup runs.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tray::show_main(app);
+        }))
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
@@ -31,6 +36,12 @@ fn main() -> tauri::Result<()> {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
+            // The data directory lock still guards against any other process
+            // using the same profile (e.g. a copy started from another path).
+            let Some(instance) = browser::instance()? else {
+                return Err("DKM is already running with this profile".into());
+            };
+            app.manage(DesktopLock(instance));
             let handle = app.handle().clone();
             let manager = tauri::async_runtime::block_on(DownloadManager::init(handle))
                 .map_err(std::io::Error::other)?;

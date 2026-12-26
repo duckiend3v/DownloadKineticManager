@@ -464,6 +464,9 @@ Additions made during implementation, confirmed by the user on 2026-12-26:
 - npm `@tauri-apps/plugin-dialog` is the JavaScript side of the approved
   dialog plugin.
 - No CSV crate: imports use a small RFC 4180 line parser with tests.
+- `tauri-plugin-single-instance` (approved 2026-12-26): a second launch
+  shows the running app's window instead of exiting silently. The data
+  directory lock stays as a guard for other copies of the program.
 
 Design points that differ from the plan:
 
