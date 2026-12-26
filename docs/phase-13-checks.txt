@@ -70,3 +70,12 @@ ADR-021 install-time access (2026-12-26)
 - extension:smoke, now including "PASS media button appears by default only where media was detected":
   Brave 159.0.8154.113 pass; Chrome 160.0.8195.44 pass; Edge 159.0.4402.78 pass
   The no-access variant (host_permissions removed) still keeps every download in the browser
+
+Public HLS on a real site (2026-12-26), user's Brave, after ADR-021
+- Page: official hls.js demo (hlsjs.video-dev.org/demo) playing the public Mux test stream test-streams.mux.dev/x36xhzz/x36xhzz.m3u8 (Big Buck Bunny)
+- The button appeared without any opt-in. The panel listed 3 detected playlists (master + 2 variants)
+- Master inspect returned real options: 1080p 6222, 720p 2149, 480p 836, 288p 461, 184p 246 kbps, Audio only
+- 480p: Completed in about 125 s, 64/64 segments, 71,878,228 bytes downloaded
+  ffprobe: h264 848x480 + aac, 634.62 s, 66,978,181 bytes -> D:\Downloads\hls.js demo.mp4
+- No dkm-native.exe was left running afterwards
+- YouTube watch page: no button, as designed. It loads one fetch to googlevideo.com/videoplayback (proprietary protocol), with no HLS, DASH or whole-file response

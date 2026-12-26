@@ -40,7 +40,15 @@
   automated test: the content script, the worker's per-tab storage, and the routing of
   `DownloadManager` commands for media. These need a Tauri `AppHandle` or a
   real permission prompt.
-- The desktop counts media progress in segments. The byte total is unknown
+- The live tests showed some UX gaps:
+  - The panel lists variant playlists next to their master, and long labels
+    overflow sideways.
+  - Twice, the first click on the button after page load did not open the
+    panel; the second click did. Not yet reproduced in an automated test.
+- YouTube and other sites with proprietary, signed or DRM delivery get no
+  button, by design (no circumvention of access controls).
+- The desktop counts media progress in segments. The live count is kept in
+  memory and `media.sqlite` stores it only on state changes. The byte total is unknown
   until all segments are downloaded.
 
 ## Phase 12 integration boundaries
