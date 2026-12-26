@@ -696,9 +696,17 @@ async fn script_fetched_tracks_are_identified_paired_and_merged_with_site_cookie
         .unwrap()
         .with_backoff(Duration::from_millis(10));
     let cancel = CancellationToken::new();
-    let catalog = tracks::inspect(&fetcher, &f.tools, &refs, &cancel)
-        .await
-        .unwrap();
+    let cache = tracks::ProbeCache::default();
+    let catalog = tracks::inspect(
+        &fetcher,
+        &f.tools,
+        &refs,
+        &cache,
+        Duration::from_secs(30),
+        &cancel,
+    )
+    .await
+    .unwrap();
     assert_eq!(catalog.protocol, Protocol::Tracks);
     let kinds: Vec<_> = catalog
         .choices
@@ -755,6 +763,48 @@ async fn script_fetched_tracks_are_identified_paired_and_merged_with_site_cookie
     assert_eq!((probe.video.len(), probe.audio.len()), (1, 1));
     assert!((probe.duration.unwrap() - 6.0).abs() < 0.5);
     check_progress(&run.progress);
+    // A second inspect is answered from the cache without reading files.
+    let before = rules.lock().unwrap().ranged;
+    let again = tracks::inspect(
+        &fetcher,
+        &f.tools,
+        &refs,
+        &cache,
+        Duration::from_secs(30),
+        &cancel,
+    )
+    .await
+    .unwrap();
+    assert_eq!(again.choices.len(), catalog.choices.len());
+    assert_eq!(rules.lock().unwrap().ranged, before);
+    // A slow file is skipped once the budget runs out; the rest is offered.
+    rules.lock().unwrap().slow.push("slow.mp4".into());
+    std::fs::copy(f.dir.join("tracks/m.mp4"), f.dir.join("tracks/slow.mp4")).unwrap();
+    let slow = [
+        TrackRef {
+            url: base.join("slow.mp4").unwrap(),
+            auth: None,
+        },
+        refs[2].clone(),
+    ];
+    let partial = tracks::inspect(
+        &fetcher,
+        &f.tools,
+        &slow,
+        &cache,
+        Duration::from_millis(150),
+        &cancel,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        partial
+            .choices
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect::<Vec<_>>(),
+        ["t1"]
+    );
     // Saved plans never contain the cookie.
     plan.save(tmp.path()).await.unwrap();
     let saved = std::fs::read_to_string(tmp.path().join("plan.json")).unwrap();
@@ -769,7 +819,15 @@ async fn script_fetched_tracks_are_identified_paired_and_merged_with_site_cookie
         },
     ];
     assert!(matches!(
-        tracks::inspect(&fetcher, &f.tools, &enc, &cancel).await,
+        tracks::inspect(
+            &fetcher,
+            &f.tools,
+            &enc,
+            &tracks::ProbeCache::default(),
+            Duration::from_secs(30),
+            &cancel
+        )
+        .await,
         Err(MediaError::Protected(_))
     ));
     // Nothing playable: refused rather than offered.
@@ -778,7 +836,15 @@ async fn script_fetched_tracks_are_identified_paired_and_merged_with_site_cookie
         auth: None,
     }];
     assert!(matches!(
-        tracks::inspect(&fetcher, &f.tools, &none, &cancel).await,
+        tracks::inspect(
+            &fetcher,
+            &f.tools,
+            &none,
+            &cache,
+            Duration::from_secs(30),
+            &cancel
+        )
+        .await,
         Err(MediaError::Unsupported(_))
     ));
 }

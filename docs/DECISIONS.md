@@ -424,7 +424,13 @@ Decision:
   memory by the desktop job. reqwest removes it on cross-origin redirects;
   a test covers this.
 
-Consequences: no page markup or site data format is read, so a site changing
+- File names: the content script reads, only when the user picks a quality,
+  the Media Session title or the caption-like text around the playing
+  element (no site-specific selectors), then og:title or the page title.
+- Identification runs within the reply deadline; late files are skipped,
+  and results are cached by URL for 10 minutes (no cookies cached).
+
+Consequences: no site data format is read, so a site changing
 its layout does not break detection. A job that needs cookies and is resumed
 after a desktop restart fails with the server's status and must be added
 again. The native mailbox briefly stores the request, including cookies, in

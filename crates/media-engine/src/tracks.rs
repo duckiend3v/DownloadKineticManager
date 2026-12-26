@@ -11,11 +11,13 @@ use crate::{
     tools::Tools,
 };
 use std::{
+    collections::HashMap,
     path::PathBuf,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
+    time::{Duration, Instant},
 };
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
@@ -67,6 +69,7 @@ pub fn encrypted(head: &[u8]) -> bool {
     false
 }
 
+#[derive(Clone)]
 struct Info {
     kind: Kind,
     width: Option<u32>,
@@ -76,6 +79,37 @@ struct Info {
 }
 
 static PROBE_ID: AtomicU64 = AtomicU64::new(0);
+
+/// How long an identified file is remembered.
+const CACHE_AGE: Duration = Duration::from_secs(600);
+const CACHE_SIZE: usize = 64;
+
+/// Results of identifying files, keyed by URL, so that adding a download
+/// right after inspecting it does not read every file again. Holds no
+/// cookies; memory only.
+#[derive(Clone, Default)]
+pub struct ProbeCache(Arc<Mutex<HashMap<String, (Instant, Info)>>>);
+impl ProbeCache {
+    fn get(&self, url: &Url) -> Option<Info> {
+        let map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        map.get(url.as_str())
+            .filter(|(t, _)| t.elapsed() < CACHE_AGE)
+            .map(|(_, i)| i.clone())
+    }
+    fn put(&self, url: &Url, info: &Info) {
+        let mut map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        map.retain(|_, (t, _)| t.elapsed() < CACHE_AGE);
+        if map.len() >= CACHE_SIZE
+            && let Some(oldest) = map
+                .iter()
+                .min_by_key(|(_, (t, _))| *t)
+                .map(|(k, _)| k.clone())
+        {
+            map.remove(&oldest);
+        }
+        map.insert(url.to_string(), (Instant::now(), info.clone()));
+    }
+}
 
 async fn identify(
     fetcher: &Fetcher,
@@ -121,23 +155,55 @@ async fn identify(
 }
 
 /// Identify the files and offer them as choices. IDs follow the order of
-/// `refs`, so the same list always yields the same IDs.
+/// `refs`, so the same list always yields the same IDs. Files not identified
+/// within `budget` are left out rather than failing the whole page.
 pub async fn inspect(
     fetcher: &Fetcher,
     tools: &Tools,
     refs: &[TrackRef],
+    cache: &ProbeCache,
+    budget: Duration,
     cancel: &CancellationToken,
 ) -> Result<Catalog> {
     if refs.is_empty() || refs.len() > MAX_TRACKS {
         return Err(MediaError::Selection);
     }
+    let deadline = tokio::time::Instant::now() + budget;
     let mut set = JoinSet::new();
-    for (i, r) in refs.iter().enumerate() {
-        let (f, t, r, c) = (fetcher.clone(), tools.clone(), r.clone(), cancel.clone());
-        set.spawn(async move { (i, identify(&f, &t, &r, &c).await) });
-    }
     let mut found: Vec<(usize, Info)> = vec![];
-    while let Some(joined) = set.join_next().await {
+    let stop = cancel.child_token();
+    for (i, r) in refs.iter().enumerate() {
+        if let Some(info) = cache.get(&r.url) {
+            found.push((i, info));
+            continue;
+        }
+        let (f, t, r, c, cache) = (
+            fetcher.clone(),
+            tools.clone(),
+            r.clone(),
+            stop.clone(),
+            cache.clone(),
+        );
+        set.spawn(async move {
+            let result = identify(&f, &t, &r, &c).await;
+            if let Ok(Some(info)) = &result {
+                cache.put(&r.url, info);
+            }
+            (i, result)
+        });
+    }
+    loop {
+        let joined = match tokio::time::timeout_at(deadline, set.join_next()).await {
+            Ok(Some(j)) => j,
+            Ok(None) => break,
+            Err(_) => {
+                // Out of time: keep what is known; FFprobe children end with
+                // their tasks.
+                stop.cancel();
+                set.abort_all();
+                break;
+            }
+        };
         match joined {
             Ok((i, Ok(Some(info)))) => found.push((i, info)),
             Ok((_, Err(e @ (MediaError::Protected(_) | MediaError::Cancelled)))) => {
@@ -147,6 +213,9 @@ pub async fn inspect(
             Ok((_, Ok(None) | Err(_))) => {}
             Err(_) => return Err(MediaError::Cancelled),
         }
+    }
+    if cancel.is_cancelled() {
+        return Err(MediaError::Cancelled);
     }
     found.sort_by_key(|(i, _)| *i);
     let mut choices: Vec<Choice> = found

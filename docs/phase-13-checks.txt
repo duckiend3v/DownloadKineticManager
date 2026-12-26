@@ -102,3 +102,11 @@ ADR-022 page tracks (2026-12-26)
 - Live Brave, TikTok For You: "Page video · 7 files"; the playing 7:35 video listed first; downloaded h264 1024x576 + aac, 455.25 s, 51.6 MB
 - Live Brave, Facebook reel: 720p/1020p/1080p/718p + audio; 720p · 0:30 chosen: av1 1280x720 + aac, 30.04 s (separate tracks merged)
 - After both: no dkm-native process left, no .dkm-media folder
+
+ADR-022 follow-up: file names and identification budget (2026-12-26)
+- Live TikTok before the budget: inspect failed with "timeout" (8 files on a slow CDN). After: 7 choices in time
+- cargo clippy -D warnings: pass; cargo test --workspace --locked: 154 passed, 0 failed (pipeline test extended: cache hit makes no new requests; a slow file is skipped within a 150 ms budget)
+- pnpm format:check, lint, typecheck, build: pass; pnpm test 47/47; extension:smoke Brave: pass; dist/content.js has no imports
+- dkm.exe 315B7A47…5D6C
+- Live TikTok: saved as "Sao Em Vô Tình - Tomrry…Demo NST Bay Phòng Vol 19 - 2H NguyenEm mix.mp4" (64.3 MB), from the Media Session title
+- Live Facebook reel: saved as the group name "Nghiện AI (…)": the longest nearby line. Fixed so that a line cut with "Xem thêm"/"See more" or carrying hashtags wins (unit test); not yet re-verified live

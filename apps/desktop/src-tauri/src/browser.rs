@@ -247,8 +247,18 @@ async fn catalog(m: &DownloadManager, d: &Delivery, r: &Request) -> Result<media
                     });
                 }
                 let dir = m.get_settings().await.ffmpeg_dir;
+                // Answer before the reply deadline with whatever was
+                // identified in time.
+                let budget = d
+                    .remaining()
+                    .saturating_sub(std::time::Duration::from_millis(900));
                 m.media
-                    .inspect_tracks(&refs, dir.as_deref().map(std::path::Path::new), &cancel)
+                    .inspect_tracks(
+                        &refs,
+                        dir.as_deref().map(std::path::Path::new),
+                        budget,
+                        &cancel,
+                    )
                     .await
             }
             None => {

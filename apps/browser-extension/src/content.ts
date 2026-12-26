@@ -1,6 +1,8 @@
 // Floating "Download Video" button. Runs only after the user turned on
-// media detection. Reads no page text; it only sees whether audio or video
-// elements exist and talks to the extension worker.
+// media detection. It sees whether audio or video elements exist and talks
+// to the extension worker. Only when the user picks a quality does it read
+// the text around the playing element, to name the file sent to DKM.
+import { caption, choose as pickTitle, pageTitle } from './title.ts';
 (() => {
   type Item = { key: string; kind: string; label: string };
   // Text comes from the worker in the user's language; English until then.
@@ -46,6 +48,38 @@
   let items: Item[] = [];
   let target: HTMLMediaElement | null = null;
 
+  /** Caption-like text in the nearest container of the playing element
+   * that is still smaller than the whole page. */
+  function nearbyCaption(el: Element | null): string {
+    for (
+      let node = el?.parentElement, depth = 0;
+      node && depth < 12;
+      node = node.parentElement, depth++
+    ) {
+      if (node === document.body || node === document.documentElement) break;
+      if (node.getElementsByTagName('*').length > 3000) break;
+      const text = caption(node.innerText || '');
+      if (text) return text;
+    }
+    return '';
+  }
+  function mediaTitle(): string {
+    let session: string;
+    try {
+      const m = navigator.mediaSession?.metadata;
+      session = m?.title ? m.title + (m.artist ? ' - ' + m.artist : '') : '';
+    } catch {
+      session = '';
+    }
+    const og = document.querySelector<HTMLMetaElement>('meta[property="og:title"]')?.content;
+    return pickTitle([
+      session,
+      nearbyCaption(target),
+      og && pageTitle(og, location.hostname),
+      pageTitle(document.title, location.hostname),
+      location.hostname,
+    ]).slice(0, 200);
+  }
   function largest() {
     let best: HTMLMediaElement | null = null,
       area = 0;
@@ -117,7 +151,7 @@
           op: 'mediaAdd',
           key: item.key,
           index: o.index,
-          title: document.title.slice(0, 200),
+          title: mediaTitle(),
         });
         heading(res.value ?? res.error ?? t.failed!);
       });

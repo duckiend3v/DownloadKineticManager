@@ -74,7 +74,15 @@
     playing video come first, and every choice shows its length.
   - Cookies live in memory only. A cookie-dependent job resumed after a
     desktop restart fails and must be added again.
-  - File names come from the page title, for example "Facebook".
+  - File names follow the post: the Media Session title, else the caption
+    near the playing video (a line cut with "see more" or carrying hashtags
+    is preferred, otherwise the longest line), else og:title or the page
+    title without the site name. A page with no caption may still get a
+    generic name.
+  - Identification has a time budget of the 6.5 s reply deadline minus
+    0.9 s. Files not identified in time are left out; results are cached in
+    memory for 10 minutes so that adding the download does not read them
+    again.
 - P13-R15 (fixed): "Remove https://www.youtube.com/*" in the popup did
   nothing. The browser refuses to remove a site grant that install-time access
   already covers. Such grants are no longer listed.

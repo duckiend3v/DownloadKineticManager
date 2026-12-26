@@ -70,6 +70,8 @@ struct Shared {
     /// Request keys being planned, so a retried request cannot create a
     /// second job (and an orphaned work directory) while the first plans.
     adding: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// Identified page tracks, so `addMedia` need not read them again.
+    probes: media_engine::tracks::ProbeCache,
 }
 
 /// Removes its key from `adding` when the add finishes or is dropped.
@@ -200,6 +202,7 @@ impl MediaJobs {
             slots: Arc::new(Semaphore::new(SLOTS)),
             changed: Notify::new(),
             fetcher: Fetcher::new(5).map_err(|e| e.to_string())?,
+            probes: Default::default(),
             adding: Default::default(),
         })))
     }
@@ -302,10 +305,19 @@ impl MediaJobs {
         &self,
         refs: &[media_engine::tracks::TrackRef],
         tools: Option<&Path>,
+        budget: std::time::Duration,
         cancel: &CancellationToken,
     ) -> Result<Catalog, MediaError> {
         let tools = locate(tools.map(Path::to_path_buf)).await?;
-        media_engine::tracks::inspect(&self.0.fetcher, &tools, refs, cancel).await
+        media_engine::tracks::inspect(
+            &self.0.fetcher,
+            &tools,
+            refs,
+            &self.0.probes,
+            budget,
+            cancel,
+        )
+        .await
     }
 
     /// Resolve and record a new job, then queue it. A repeated `request`

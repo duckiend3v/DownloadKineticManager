@@ -234,3 +234,33 @@ test('page tracks of the playing video come first and show their length', async 
     null,
   );
 });
+
+test('file names come from the caption, then the page title without the site', async () => {
+  const { caption, choose, pageTitle } = await import('../apps/browser-extension/src/title.ts');
+  const block = [
+    '@FB:Trang Ey',
+    'Follow',
+    'Mẹ em thấy bả lắc đầu 🤣 #xuhuong',
+    '10.8K',
+    '277',
+    '00:08 / 00:11',
+    'Dân tổ ... xích lô phố cổ Hà Nội... Xem thêm',
+  ].join('\n');
+  assert.equal(caption(block), 'Mẹ em thấy bả lắc đầu 🤣 #xuhuong');
+  assert.equal(
+    caption('Dân tổ ... xích lô phố cổ Hà Nội... Xem thêm'),
+    'Dân tổ ... xích lô phố cổ Hà Nội',
+  );
+  assert.equal(caption('1.2K\n0:13\nShare'), '');
+  // A group name longer than the truncated caption must not win.
+  assert.equal(
+    caption(
+      'Nghiện AI (một phiên bản mới của cộng đồng Nghiện AI)\nHoang Tran · 24 Tháng 12\nDân tổ ... xích lô phố cổ Hà Nội... Xem thêm',
+    ),
+    'Dân tổ ... xích lô phố cổ Hà Nội',
+  );
+  assert.equal(pageTitle('(3) Big Buck Bunny | Facebook', 'web.facebook.com'), 'Big Buck Bunny');
+  assert.equal(pageTitle('Facebook', 'web.facebook.com'), '');
+  assert.equal(pageTitle('Clip name - TikTok', 'www.tiktok.com'), 'Clip name');
+  assert.equal(choose(['', '  ', 'Caption a\nb', 'fallback']), 'Caption a b');
+});
