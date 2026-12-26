@@ -1,9 +1,9 @@
 # Phase 14 - Advanced download manager features
 
-Status: implemented. Automated criteria pass; manual Windows checks W1, W2
-(tray) and S2 recorded on 2026-12-26. OS toast delivery (W2) and the
-running countdown cancel (S2) are covered by unit tests only (P14-L10).
-Dependencies approved in ADR-023, additions confirmed by the user.
+Status: complete. Automated criteria pass and manual Windows checks W1, W2
+and S2 were recorded on 2026-12-26, including toast delivery and cancelling
+a running shutdown countdown. Dependencies approved in ADR-023, additions
+confirmed by the user.
 
 ## Scope
 
@@ -133,11 +133,11 @@ Test files: `crates/download-engine/tests/{proxy,limits,redaction}.rs`,
 | D9 | Pass | `history_export_quotes_and_defuses_formulas` (query values hidden, formulas defused) |
 | D10 | Pass (automated) | `clipboard_detection_only_offers_downloadable_links`; default off in settings tests |
 | W1 | Pass | Manual: enabling adds HKCU `Run` value `"…\\dkm.exe" --minimized`; disabling removes it |
-| W2 | Pass (tray), partial (toasts) | Manual: minimize hides the window to the tray, tray click restores it. Toast delivery not observed |
+| W2 | Pass | Manual: minimize hides the window to the tray, tray click and a second launch restore it; a failed download produced a Windows toast (see checks) |
 | W3 | Pass (automated) | `executables_are_recognized`, frontend `isExecutableName`; open asks first, never auto-runs |
 | W4 | Pass | `shortcuts map keys to actions…` frontend test |
 | W5 | Pass | settings export/import tests reject wrong format, version and invalid values |
 | W6 | Pass (automated) | key parity and theme variable tests in `desktop-phase14.test.mts` |
 | S1 | Pass | `secrets_never_reach_the_logs` (TRACE level, proxy password, Authorization, Cookie, signed query) |
-| S2 | Pass | Manual: palette command shows a warning confirmation; confirming while idle is refused ("Nothing is downloading; shutdown was not scheduled"). Unit: `shutdown_uses_the_system_program_with_a_grace_period` |
+| S2 | Pass | Manual: palette command shows a warning confirmation; confirming while idle is refused ("Nothing is downloading; shutdown was not scheduled"); armed during a download, Windows logged event 1074 from `shutdown.exe` on completion and DKM's Cancel aborted it (`shutdown /a` then reported 1116, nothing pending). Unit: `shutdown_uses_the_system_program_with_a_grace_period` |
 | P1 | Pass within noise | Two paired A/B runs, see Benchmarks and P14-L9 |

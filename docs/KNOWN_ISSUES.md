@@ -24,8 +24,9 @@
   the baseline within overlapping ranges (see Benchmarks). A longer
   isolated run (RAM disk or fixed CPU clocks) is needed to resolve a cost
   below run-to-run noise.
-- P14-L10: OS toast delivery and cancelling a running Windows shutdown
-  countdown were not exercised manually; they are covered by unit tests.
+- P14-L10: In an unpackaged build, Windows lists DKM's toasts under
+  "Windows PowerShell", the notification plugin's fallback sender. An
+  installed build registers its own AppUserModelID.
 - Fixed (P14-L11): starting DKM again while it sat in the tray exited
   silently. The second launch now shows the running app's window.
 - Fixed during manual checks: arming "shut down when done" while idle used

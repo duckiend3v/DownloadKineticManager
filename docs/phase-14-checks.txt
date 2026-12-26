@@ -34,3 +34,14 @@ Manual Windows checks (release build, 2026-12-26):
   Found: relaunch while in tray exited silently (P14-L11). Fixed with
      tauri-plugin-single-instance; retest: window hidden to tray, second
      start -> main window shown, one dkm.exe process remains.
+
+Remaining manual checks (2026-12-26, release build, local origin
+127.0.0.1:18099 serving /slow.bin at ~2 MB/s and 404 otherwise):
+  W2 toast: download of /missing.bin failed with HTTP 404; Windows
+     notification database gained a toast "missing.bin / HTTP status 404"
+     (sender shown as Windows PowerShell in this unpackaged build, P14-L10).
+  S2 countdown: armed "shut down when done" while /slow.bin downloaded
+     (confirmation dialog -> Yes, banner shown). On completion the banner
+     showed the 60 s countdown and System event 1074 recorded
+     shutdown.exe at 22:53:27. DKM Cancel removed the banner; `shutdown /a`
+     then returned 1116 "no shutdown was in progress".
