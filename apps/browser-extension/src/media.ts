@@ -41,7 +41,15 @@ const dashTypes = /^application\/dash\+xml$/;
 const directTypes =
   /^(?:video\/(?:mp4|webm|ogg|quicktime|x-matroska)|audio\/(?:mp4|mpeg|ogg|webm|aac|flac|wav|x-m4a))$/;
 
-export function classify(url: string, contentType: string, status: number): MediaKind | null {
+/** `type` is the webRequest resource type. A whole file is one that a media
+ * element loads itself; MediaSource players fetch partial chunks or separate
+ * video and audio tracks by script, which are not downloadable files. */
+export function classify(
+  url: string,
+  contentType: string,
+  status: number,
+  kind = 'media',
+): MediaKind | null {
   if (status !== 200 && status !== 206) return null;
   const type = contentType.split(';')[0]!.trim().toLowerCase();
   const path = new URL(url).pathname.toLowerCase();
@@ -57,7 +65,8 @@ export function classify(url: string, contentType: string, status: number): Medi
   )
     return 'dash';
   // Fragmented-MP4 segments of a stream are not whole files.
-  if (directTypes.test(type) && !/\.(?:m4s|ts|cmfv|cmfa)$/.test(path)) return 'direct';
+  if (directTypes.test(type) && kind === 'media' && !/\.(?:m4s|ts|cmfv|cmfa)$/.test(path))
+    return 'direct';
   return null;
 }
 
@@ -158,7 +167,9 @@ export function catalog(value: unknown): Catalog | null {
 export type Option = { label: string; video?: string; audio?: string; audioOnly?: boolean };
 
 /** Offer each video quality with its default audio, plus audio-only. */
-export function options(c: Catalog): Option[] {
+export type Words = { video: string; videoOnly: string; audioOnly: string };
+const english: Words = { video: 'Video', videoOnly: 'Video only', audioOnly: 'Audio only' };
+export function options(c: Catalog, w: Words = english): Option[] {
   const audio = c.choices.filter((x) => x.kind === 'audio');
   const bestAudio = [...audio].sort((a, b) => (b.bandwidth ?? 0) - (a.bandwidth ?? 0))[0];
   const visual = c.choices
@@ -167,28 +178,17 @@ export function options(c: Catalog): Option[] {
   const rate = (b?: number) => (b ? ' · ' + Math.round(b / 1000) + ' kbps' : '');
   const out: Option[] = visual.map((v) => ({
     label:
-      (v.height ? v.height + 'p' : v.kind === 'muxed' ? 'Video' : 'Video only') + rate(v.bandwidth),
+      (v.height ? v.height + 'p' : v.kind === 'muxed' ? w.video : w.videoOnly) + rate(v.bandwidth),
     video: v.id,
     // HLS picks the group's default rendition; DASH needs one named.
     audio: c.protocol === 'dash' && v.kind === 'video' && bestAudio ? bestAudio.id : undefined,
   }));
-  if (bestAudio) out.push({ label: 'Audio only' + rate(bestAudio.bandwidth), audio: bestAudio.id });
+  if (bestAudio) out.push({ label: w.audioOnly + rate(bestAudio.bandwidth), audio: bestAudio.id });
   else {
     const muxed = visual.find(
       (v) => v.kind === 'muxed' && v.codecs && /mp4a|opus|vorbis|ac-3|ec-3/.test(v.codecs),
     );
-    if (muxed) out.push({ label: 'Audio only', video: muxed.id, audioOnly: true });
+    if (muxed) out.push({ label: w.audioOnly, video: muxed.id, audioOnly: true });
   }
   return out;
 }
-
-/** Human-readable explanation for a desktop error code. */
-export const reasons: Record<string, string> = {
-  protected: 'This stream is DRM-protected or encrypted. DKM does not download protected media.',
-  live: 'Live streams are not supported.',
-  unsupported: 'This media format is not supported.',
-  ffmpegMissing: 'FFmpeg was not found. Set the FFmpeg folder in DKM settings.',
-  timeout: 'The desktop app did not answer in time.',
-  busy: 'This download is already being added.',
-  status: 'The server refused the media request.',
-};

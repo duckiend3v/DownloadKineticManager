@@ -3,6 +3,16 @@
 // elements exist and talks to the extension worker.
 (() => {
   type Item = { key: string; kind: string; label: string };
+  // Text comes from the worker in the user's language; English until then.
+  let t: Record<string, string> = {
+    downloadVideo: 'Download Video',
+    detected: 'Detected media',
+    reading: 'Reading',
+    sending: 'Sending',
+    choose: 'Choose a quality',
+    noStreams: 'No downloadable streams.',
+    failed: 'Request failed.',
+  };
   type Option = { label: string; index: number };
   // After the extension is reloaded or updated, this copy of the script is
   // orphaned: the runtime throws "Extension context invalidated". Remove the
@@ -68,8 +78,10 @@
   async function refresh() {
     target = largest();
     if (!target) return hide();
-    const reply = await send<Item[]>({ op: 'mediaList' });
-    items = Array.isArray(reply.value) ? reply.value : [];
+    const reply = await send<{ items: Item[]; text: Record<string, string> }>({ op: 'mediaList' });
+    items = Array.isArray(reply.value?.items) ? reply.value.items : [];
+    if (reply.value?.text) t = { ...t, ...reply.value.text };
+    button.textContent = t.downloadVideo!;
     // No valid media from the network: no download option.
     if (!items.length) return hide();
     if (!hostEl.isConnected) document.documentElement.append(hostEl);
@@ -91,24 +103,24 @@
     row(text);
   }
   async function choose(item: Item) {
-    heading('Reading ' + item.label + '…');
+    heading(t.reading + ' ' + item.label + '…');
     if (item.kind === 'direct') {
       const r = await send<string>({ op: 'mediaDirect', key: item.key });
-      return heading(r.value ?? r.error ?? 'Failed');
+      return heading(r.value ?? r.error ?? t.failed!);
     }
     const r = await send<Option[]>({ op: 'mediaInspect', key: item.key });
-    if (!r.value) return heading(r.error ?? 'Failed');
-    heading(r.value.length ? 'Choose a quality' : 'No downloadable streams.');
+    if (!r.value) return heading(r.error ?? t.failed!);
+    heading(r.value.length ? t.choose! : t.noStreams!);
     for (const o of r.value)
       row(o.label, async () => {
-        heading('Sending ' + o.label + '…');
+        heading(t.sending + ' ' + o.label + '…');
         const res = await send<string>({
           op: 'mediaAdd',
           key: item.key,
           index: o.index,
           title: document.title.slice(0, 200),
         });
-        heading(res.value ?? res.error ?? 'Failed');
+        heading(res.value ?? res.error ?? t.failed!);
       });
   }
   button.addEventListener('click', (e) => {
@@ -116,7 +128,7 @@
     if (!panel.hidden) return void (panel.hidden = true);
     panel.hidden = false;
     if (items.length === 1) return void choose(items[0]!);
-    heading('Detected media');
+    heading(t.detected!);
     for (const item of items) row(item.label, () => void choose(item));
   });
   // Throttle, not debounce: a page that mutates constantly must still be

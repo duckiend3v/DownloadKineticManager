@@ -12,13 +12,23 @@ import {
 } from './policy.ts';
 import { connectedToDesktop, host, settle, transfer, type Ticket, type Result } from './handoff.ts';
 import { safeLabel } from './policy.ts';
+import { panelKeys, resolveLang, text, type Text } from './i18n.ts';
+const words = async () => text(resolveLang((await config()).lang, chrome.i18n.getUILanguage()));
+const errorKeys: Record<string, keyof Text> = {
+  protected: 'protected',
+  live: 'live',
+  unsupported: 'unsupported',
+  ffmpegMissing: 'ffmpegMissing',
+  timeout: 'timeout',
+  busy: 'addBusy',
+  status: 'status',
+};
 import {
   catalog,
   classify,
   mediaUrl,
   options,
   ordered,
-  reasons,
   hlsLinks,
   peekLimit,
   rememberMedia,
@@ -221,17 +231,23 @@ chrome.downloads.onChanged.addListener((change) => {
     });
 });
 const menu = [
-  ['link', 'Download with DKM', ['link']],
-  ['selection', 'Download selected links with DKM', ['selection']],
-  ['page', 'Download all eligible links with DKM', ['page', 'link', 'selection']],
+  ['link', 'menuLink', ['link']],
+  ['selection', 'menuSelection', ['selection']],
+  ['page', 'menuPage', ['page', 'link', 'selection']],
 ] as const;
 async function menus() {
   await chrome.contextMenus.removeAll();
   if (!(await config()).enabled) return;
-  for (const [id, title, contexts] of menu)
+  const t = await words();
+  for (const [id, key, contexts] of menu)
     await new Promise<void>((ok, fail) => {
       chrome.contextMenus.create(
-        { id, title, contexts: [...contexts], documentUrlPatterns: ['https://*/*', 'http://*/*'] },
+        {
+          id,
+          title: t[key],
+          contexts: [...contexts],
+          documentUrlPatterns: ['https://*/*', 'http://*/*'],
+        },
         () => (chrome.runtime.lastError ? fail(Error('menu')) : ok()),
       );
     });
@@ -409,7 +425,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     // records candidates.
     void page(tab, message).then(
       (value) => reply({ value }),
-      (e: Error) => reply({ error: reasons[e.message] ?? 'Request failed.' }),
+      async (e: Error) => {
+        const t = await words().catch(() => text('en'));
+        const k = errorKeys[e.message];
+        reply({ error: k ? t[k] : t.failed });
+      },
     );
     return true;
   }
@@ -479,7 +499,7 @@ chrome.webRequest.onHeadersReceived.addListener(
     if (d.tabId < 0 || d.method !== 'GET') return;
     const url = mediaUrl(d.url);
     const type = (d.responseHeaders ?? []).find((h) => h.name.toLowerCase() === 'content-type');
-    const kind = url && classify(url, type?.value ?? '', d.statusCode);
+    const kind = url && classify(url, type?.value ?? '', d.statusCode, d.type);
     if (!url || !kind) return;
     // Only the URL, its kind and the time are kept, per tab, in session storage.
     void serialMedia(async () => {
@@ -524,10 +544,10 @@ chrome.tabs.onRemoved.addListener(forget);
 chrome.tabs.onUpdated.addListener((id, change) => {
   if (change.url) forget(id);
 });
-const label = (c: Candidate) =>
+const label = (c: Candidate, t: Text) =>
   (c.variants
-    ? 'HLS · ' + c.variants + (c.variants === 1 ? ' quality' : ' qualities')
-    : { hls: 'HLS stream', dash: 'DASH stream', direct: 'Media file' }[c.kind]) +
+    ? 'HLS · ' + c.variants + ' ' + (c.variants === 1 ? t.quality : t.qualities)
+    : { hls: t.hlsStream, dash: t.dashStream, direct: t.mediaFile }[c.kind]) +
   ' · ' +
   safeLabel(c.url);
 // Read the start of an HLS playlist, without cookies, to learn whether it is
@@ -586,10 +606,14 @@ async function page(tabId: number, m: Record<string, unknown>) {
   if (!(await mediaOn())) throw Error('off');
   const list = ordered((await tabsMedia())[tabId] ?? []);
   const key = (c: Candidate) => digest(c.url).then((h) => h.slice(0, 16));
+  const t = await words();
   if (m.op === 'mediaList')
-    return Promise.all(
-      list.map(async (c) => ({ key: await key(c), kind: c.kind, label: label(c) })),
-    );
+    return {
+      text: Object.fromEntries(panelKeys.map((k) => [k, t[k]])),
+      items: await Promise.all(
+        list.map(async (c) => ({ key: await key(c), kind: c.kind, label: label(c, t) })),
+      ),
+    };
   // Content scripts name candidates by key; a page cannot supply its own URL.
   let found: Candidate | undefined;
   for (const c of list) if ((await key(c)) === m.key) found = c;
@@ -597,13 +621,13 @@ async function page(tabId: number, m: Record<string, unknown>) {
   const { url } = found;
   if (m.op === 'mediaDirect') {
     await native('captureMedia', { url }, 8000);
-    return 'Sent to DKM.';
+    return t.sentTo + '.';
   }
   if (m.op === 'mediaInspect') {
     const r = await native('inspectMedia', { url }, 8000);
     const c = catalog(r.media);
     if (!c) throw Error('unsupported');
-    const opts = options(c);
+    const opts = options(c, t);
     await serialMedia(async () => {
       const { inspected } = (await session.get('inspected')) as {
         inspected?: Record<string, Inspected>;
@@ -645,7 +669,7 @@ async function page(tabId: number, m: Record<string, unknown>) {
       },
       30000,
     );
-    return 'Sent to DKM: ' + chosen.label;
+    return t.sentTo + ': ' + chosen.label;
   }
   throw Error('unsupported');
 }

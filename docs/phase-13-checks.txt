@@ -83,3 +83,10 @@ Public HLS on a real site (2026-12-26), user's Brave, after ADR-021
 P13-R11 and R13 (2026-12-26)
 - Brave live re-test: the panel shows only the master and lists 1080p/720p/480p/288p/184p/Audio only directly
 - Content script handles an invalidated extension context (R13): build, typecheck and lint pass; pnpm test 39/39; extension:smoke on Brave pass
+
+R14, R15 and extension language (2026-12-26)
+- Facebook live check (Brave): before the fix, the panel listed fbcdn "Media file" chunks fetched by XHR (DASH video-only or audio-only). Fixed: direct files need webRequest type "media"
+- Popup Remove: grants already covered by install-time access are hidden
+- English/Vietnamese UI: popup, context menus, floating panel, quality labels, desktop error messages
+- pnpm format:check, lint, typecheck, build: pass; pnpm test 43/43 (new tests/i18n.test.mts)
+- extension:smoke: Brave 159, Chrome 160, Edge 159 pass

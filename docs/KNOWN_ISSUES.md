@@ -55,6 +55,15 @@
   in open tabs kept calling `chrome.runtime.sendMessage`. The browser logged
   "Extension context invalidated" as an uncaught error. The script now detects
   this, removes its button and stops observing the page.
+- P13-R14 (fixed): on Facebook the panel listed "Media file" entries. These
+  were partial video-only or audio-only DASH chunks that the player fetched by
+  script, not whole files. A direct file now counts only when a media element
+  loads it itself (webRequest type `media`). Facebook, whose DASH manifest is
+  embedded in the page rather than fetched, therefore shows no button.
+  Supporting it would mean reading page data, which is a separate feature.
+- P13-R15 (fixed): "Remove https://www.youtube.com/*" in the popup did
+  nothing. The browser refuses to remove a site grant that install-time access
+  already covers. Such grants are no longer listed.
 - Re-verified on Brave with hls.js demo and the Mux stream: only the master
   is listed, so the panel goes straight to its six quality options.
 - YouTube and other sites with proprietary, signed or DRM delivery get no

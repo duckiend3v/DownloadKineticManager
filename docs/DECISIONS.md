@@ -341,7 +341,13 @@ architecture; no stack change.
   request the extension makes on its own; it fetches a URL the page already
   loaded.
 
-Findings and evidence are in [Known issues](KNOWN_ISSUES.md) (P13-R1 to R12).
+- A direct media file counts only when a media element loads it (P13-R14).
+- The extension UI is available in English and Vietnamese, chosen in the
+  popup. It follows the browser language until the user picks one. Code,
+  logs and documentation stay English (AGENTS rule 16 covers code, not UI
+  text).
+
+Findings and evidence are in [Known issues](KNOWN_ISSUES.md) (P13-R1 to R15).
 
 ## ADR-021 - Install-time site access and media detection on by default
 

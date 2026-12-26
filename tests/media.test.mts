@@ -53,6 +53,11 @@ test('only manifests and whole media files are candidates', () => {
   assert.equal(classify(u + 'page.m3u8', 'text/html', 200), null);
   assert.equal(classify(u + 'clip.mp4', 'video/mp4', 404), null);
   assert.equal(classify(u + 'app.js', 'application/javascript', 200), null);
+  // MediaSource players fetch chunks or separate tracks by script: not files.
+  assert.equal(classify(u + 'v/AQNFCc', 'video/mp4', 200, 'xmlhttprequest'), null);
+  assert.equal(classify(u + 'clip.mp4', 'video/mp4', 206, 'other'), null);
+  // Manifests are found whichever way the player loads them.
+  assert.equal(classify(u + 'a.m3u8', '', 200, 'xmlhttprequest'), 'hls');
 });
 
 test('per-tab candidates are bounded, deduplicated, expire and list manifests first', () => {

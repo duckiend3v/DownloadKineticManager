@@ -9,21 +9,36 @@
     <header>
       <img width="32" height="32" src="/dkm-32.png" alt="" /><strong
         >Download Kinetic Manager</strong
-      ><button id="refresh" title="Check connection" aria-label="Check connection">↻</button>
+      ><button
+        id="refresh"
+        data-i18n-title="checkConnection"
+        title="Check connection"
+        aria-label="Check connection"
+      >
+        ↻
+      </button>
     </header>
     <main>
       <div class="row">
-        <span id="status" role="status">Checking desktop…</span
+        <span id="status" role="status" data-i18n="checking">Checking desktop…</span
         ><label class="toggle"
-          >Integration<input id="enabled" type="checkbox" role="switch" disabled
+          ><span data-i18n="integration">Integration</span
+          ><input id="enabled" type="checkbox" role="switch" disabled
         /></label>
       </div>
+      <label class="toggle"
+        ><span data-i18n="language">Language</span
+        ><select id="lang" aria-label="Language">
+          <option value="vi">Tiếng Việt</option>
+          <option value="en">English</option>
+        </select></label
+      >
       <p id="result" aria-live="polite"></p>
       <div id="pending"></div>
       <fieldset id="controls" disabled>
         <div id="active"></div>
         <form id="manual">
-          <label for="url">Direct download link</label>
+          <label for="url" data-i18n="directLink">Direct download link</label>
           <div class="row">
             <input
               id="url"
@@ -32,38 +47,42 @@
               maxlength="4096"
               autocomplete="off"
               placeholder="https://example.org/file.zip"
-            /><button type="submit">Review</button>
+            /><button type="submit" data-i18n="review">Review</button>
           </div>
         </form>
         <div class="row">
-          <button id="selection">Selected links</button
-          ><button id="page">All eligible links</button>
+          <button id="selection" data-i18n="selectedLinks">Selected links</button
+          ><button id="page" data-i18n="allLinks">All eligible links</button>
         </div>
         <section id="review" hidden>
-          <div class="row"><strong id="count"></strong><button id="clear">Clear</button></div>
+          <div class="row">
+            <strong id="count"></strong><button id="clear" data-i18n="clear">Clear</button>
+          </div>
           <div id="items"></div>
-          <p>
+          <p data-i18n="reviewHint">
             Choose direct GET links only. DKM receives the full URL including any query. Keep signed
             or login-only links in the browser.
           </p>
           <div class="row">
-            <button id="send" class="primary">Send to DKM</button
-            ><button id="browser">Use browser</button>
+            <button id="send" class="primary" data-i18n="send">Send to DKM</button
+            ><button id="browser" data-i18n="useBrowser">Use browser</button>
           </div>
         </section>
         <details>
-          <summary>Capture &amp; filters</summary>
+          <summary data-i18n="captureFilters">Capture &amp; filters</summary>
           <label class="toggle"
-            >Automatic capture<input id="auto" type="checkbox" role="switch"
+            ><span data-i18n="autoCapture">Automatic capture</span
+            ><input id="auto" type="checkbox" role="switch"
           /></label>
-          <p>
+          <p data-i18n="autoHint">
             Only verified GET attachments from allowed sites. Otherwise, the browser keeps the
             download.
           </p>
           <label class="toggle"
-            >Video &amp; audio detection<input id="media" type="checkbox" role="switch"
+            ><span data-i18n="mediaDetection">Video &amp; audio detection</span
+            ><input id="media" type="checkbox" role="switch"
           /></label>
-          <p>
+          <p data-i18n="mediaHint">
             Shows a Download Video button on pages with detected HLS, DASH or media files. Only
             media responses are recorded. Protected streams are refused.
           </p>
@@ -71,27 +90,18 @@
           <div id="grants"></div>
           <form id="filters">
             <label
-              >File extensions · empty allows all<input
-                id="extensions"
-                placeholder="zip, pdf, tar.gz"
-                maxlength="2000"
+              ><span data-i18n="extensionsLabel">File extensions · empty allows all</span
+              ><input id="extensions" placeholder="zip, pdf, tar.gz" maxlength="2000"
             /></label>
             <label
-              >Excluded domains · includes subdomains<input
-                id="excluded"
-                placeholder="example.org, example.net"
-                maxlength="4000"
+              ><span data-i18n="excludedLabel">Excluded domains · includes subdomains</span
+              ><input id="excluded" placeholder="example.org, example.net" maxlength="4000"
             /></label>
             <label
-              >Minimum known size (KiB)<input
-                id="minimum"
-                type="number"
-                min="0"
-                max="8796093022207"
-                step="1"
-                required
+              ><span data-i18n="minimumLabel">Minimum known size (KiB)</span
+              ><input id="minimum" type="number" min="0" max="8796093022207" step="1" required
             /></label>
-            <button class="primary">Save filters</button>
+            <button class="primary" data-i18n="saveFilters">Save filters</button>
           </form>
         </details>
       </fieldset>

@@ -6,6 +6,8 @@ export type Settings = {
   minimum: number;
   /** Detect page media and show the floating button. On by default (ADR-021). */
   media: boolean;
+  /** UI language; absent follows the browser. */
+  lang?: 'en' | 'vi';
 };
 export const defaults: Settings = {
   enabled: true,
@@ -66,7 +68,8 @@ export function settings(value: unknown): Settings {
     typeof s.auto !== 'boolean' ||
     !Number.isSafeInteger(s.minimum) ||
     s.minimum < 0 ||
-    (s.media !== undefined && typeof s.media !== 'boolean')
+    (s.media !== undefined && typeof s.media !== 'boolean') ||
+    (s.lang !== undefined && s.lang !== 'en' && s.lang !== 'vi')
   )
     throw Error('settings');
   return {
@@ -74,6 +77,7 @@ export function settings(value: unknown): Settings {
     auto: s.auto,
     minimum: s.minimum,
     media: s.media !== false,
+    ...(s.lang ? { lang: s.lang } : {}),
     extensions: entries(s.extensions, false),
     excluded: entries(s.excluded, true),
   };
