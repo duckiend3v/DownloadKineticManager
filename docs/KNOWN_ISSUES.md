@@ -61,6 +61,10 @@
   loads it itself (webRequest type `media`). Facebook, whose DASH manifest is
   embedded in the page rather than fetched, therefore shows no button.
   Supporting it would mean reading page data, which is a separate feature.
+- Deferred (user decision, 2026-12-26): Facebook video detection, which
+  would read the DASH manifest or SD/HD links embedded in page data. It needs
+  site-specific parsing and an architecture approval, since the extension
+  currently records network responses only. Not scheduled.
 - P13-R15 (fixed): "Remove https://www.youtube.com/*" in the popup did
   nothing. The browser refuses to remove a site grant that install-time access
   already covers. Such grants are no longer listed.
