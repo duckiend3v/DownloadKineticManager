@@ -437,6 +437,24 @@ again. The native mailbox briefly stores the request, including cookies, in
 the local profile database (secure_delete is on, and the row is removed
 after delivery). DRM and encrypted streams remain refused.
 
+## ADR-023 - Phase 14 dependencies and delivery
+
+Status: accepted by the user on 2026-12-26 ("Duyệt tất cả", "Làm liên tục cả
+4 phần").
+
+New dependencies:
+
+- `keyring` for proxy and header secrets in Windows Credential Manager. The
+  crate wraps the Win32 calls, so DKM keeps `unsafe_code = "forbid"`.
+- reqwest feature `socks` for SOCKS5 (socks5h by default).
+- `md-5` and `sha1` next to the existing `sha2` for user checksums.
+- Official Tauri plugins: `autostart`, `notification`, `clipboard-manager`,
+  `opener` and `dialog`.
+
+Delivery: slices 14A Network, 14B Download, 14C Desktop and 14D Hardening
+are implemented one after another, each tested and committed, with one
+report at the end of the phase. See [Phase 14](PHASE-14.md).
+
 ## Changing a decision
 
 Document the problem, options, trade-offs, test plan and impact on existing
