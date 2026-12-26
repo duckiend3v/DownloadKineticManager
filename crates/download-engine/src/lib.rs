@@ -17,6 +17,9 @@ use std::{
 };
 pub use tokio_util::sync::CancellationToken;
 pub use transfer::store::{Control, JobDetails, JobInfo, Reservation, Store, redact_url};
+pub mod checksum;
+pub mod limit;
+pub use limit::SpeedLimit;
 pub use transfer::{
     DiskConfig, DiskStats, DynamicConfig, Progress, Receipt, ScheduleStats, SegmentProgress,
     TransferOptions,
@@ -30,6 +33,8 @@ pub struct Engine {
     dynamic: Option<DynamicConfig>,
     started: Instant,
     active: std::sync::Arc<tokio::sync::Semaphore>,
+    /// Shared by every transfer this engine (and its clones) runs.
+    speed: SpeedLimit,
 }
 impl Default for Engine {
     fn default() -> Self {
@@ -39,6 +44,7 @@ impl Default for Engine {
             dynamic: None,
             started: Instant::now(),
             active: std::sync::Arc::new(tokio::sync::Semaphore::new(1)),
+            speed: SpeedLimit::default(),
         }
     }
 }
@@ -64,6 +70,16 @@ impl Engine {
     ) -> Self {
         self.connections = manager;
         self.active = std::sync::Arc::new(tokio::sync::Semaphore::new(jobs.get().into()));
+        self
+    }
+
+    /// The global speed limit, adjustable while transfers run.
+    pub fn speed_limit(&self) -> &SpeedLimit {
+        &self.speed
+    }
+    /// Use `limit` as the global speed limit (shared with other engines).
+    pub fn with_speed_limit(mut self, limit: SpeedLimit) -> Self {
+        self.speed = limit;
         self
     }
 

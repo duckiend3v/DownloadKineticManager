@@ -5,12 +5,13 @@ mod metrics;
 pub use manager::ConnectionManager;
 use manager::Exchange;
 pub use metrics::{Metrics, NetworkMonitor};
+pub mod diagnose;
 mod profile;
 mod ranges;
 pub use bytes::Bytes;
 pub use filename::{safe_component, suggested_name};
 pub use profile::{
-    MAX_HEADERS, Profile, ProfileError, Proxy, ProxyMode, check_header, is_sensitive,
+    MAX_HEADERS, Profile, ProfileError, Proxy, ProxyMode, RetryPolicy, check_header, is_sensitive,
 };
 pub use ranges::Verified;
 use reqwest::{Client, Method, Response, StatusCode, header::*, redirect::Policy};
@@ -171,6 +172,7 @@ pub struct Transport {
     client: Client,
     /// Extra request headers from the task's profile.
     headers: std::sync::Arc<[(HeaderName, HeaderValue)]>,
+    retry: RetryPolicy,
     manager: ConnectionManager,
     monitor: NetworkMonitor,
     redirects: u8,

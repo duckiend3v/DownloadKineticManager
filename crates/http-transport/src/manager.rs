@@ -140,6 +140,7 @@ impl ConnectionManager {
         Ok(Transport {
             client,
             headers: profile.headers().into(),
+            retry: profile.retry,
             redirects,
             manager: self.clone(),
             monitor,
@@ -405,12 +406,7 @@ impl Transport {
         if !retryable(&error) || !self.monitor.reserve_retry() {
             return Err(error);
         }
-        let base = 100u64 << attempt.min(5);
-        wait(
-            Duration::from_millis(rand::random_range(base / 2..=base)),
-            token,
-        )
-        .await
+        wait(self.retry.delay(attempt), token).await
     }
     pub(crate) async fn exchange(
         &self,

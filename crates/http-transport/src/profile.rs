@@ -97,6 +97,9 @@ impl Proxy {
     pub fn url(&self) -> &Url {
         &self.url
     }
+    pub(crate) fn credentials(&self) -> Option<(&str, &str)> {
+        self.auth.as_ref().map(|(u, p)| (u.as_str(), p.as_str()))
+    }
     pub fn username(&self) -> Option<&str> {
         self.auth.as_ref().map(|(u, _)| u.as_str())
     }
@@ -136,10 +139,49 @@ impl Proxy {
     }
 }
 
+/// Backoff between attempts of one request. The jittered delay doubles from
+/// `base` up to `max`; a server's Retry-After still takes precedence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RetryPolicy {
+    base: std::time::Duration,
+    max: std::time::Duration,
+}
+impl Default for RetryPolicy {
+    fn default() -> Self {
+        Self {
+            base: std::time::Duration::from_millis(100),
+            max: std::time::Duration::from_millis(3200),
+        }
+    }
+}
+impl RetryPolicy {
+    pub fn new(base_ms: u64, max_ms: u64) -> Result<Self, ProfileError> {
+        if !(50..=60_000).contains(&base_ms) || !(base_ms..=300_000).contains(&max_ms) {
+            return Err(ProfileError(
+                "retry delays must be 50 ms to 60 s, max up to 300 s",
+            ));
+        }
+        Ok(Self {
+            base: std::time::Duration::from_millis(base_ms),
+            max: std::time::Duration::from_millis(max_ms),
+        })
+    }
+    /// Delay before retry `attempt` (0-based), jittered to half..full.
+    pub fn delay(&self, attempt: u32) -> std::time::Duration {
+        let full = self
+            .base
+            .saturating_mul(1u32 << attempt.min(16))
+            .min(self.max)
+            .as_millis() as u64;
+        std::time::Duration::from_millis(rand::random_range(full / 2..=full))
+    }
+}
+
 /// Network settings for one task. Equality decides client reuse.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Profile {
     pub proxy: ProxyMode,
+    pub retry: RetryPolicy,
     user_agent: Option<HeaderValue>,
     headers: Vec<(HeaderName, HeaderValue)>,
 }
@@ -256,6 +298,21 @@ mod tests {
         }
         assert!(Proxy::new("p:1", Some("a\nb"), None).is_err());
         assert!(Proxy::new("p:1", Some(&"u".repeat(300)), None).is_err());
+    }
+    #[test]
+    fn retry_delays_grow_and_are_capped() {
+        let r = RetryPolicy::new(200, 1000).unwrap();
+        for _ in 0..50 {
+            let d = r.delay(0).as_millis();
+            assert!((100..=200).contains(&d), "{d}");
+            let d = r.delay(10).as_millis();
+            assert!((500..=1000).contains(&d), "{d}");
+        }
+        assert!(RetryPolicy::new(10, 100).is_err());
+        assert!(RetryPolicy::new(500, 100).is_err());
+        assert!(RetryPolicy::new(100, 400_000).is_err());
+        let d = RetryPolicy::default().delay(5).as_millis();
+        assert!((1600..=3200).contains(&d));
     }
     #[test]
     fn headers_are_controlled() {

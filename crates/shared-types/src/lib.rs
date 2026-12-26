@@ -59,6 +59,8 @@ pub enum DownloadError {
     Disk(&'static str, std::io::ErrorKind),
     #[error("SHA-256 mismatch")]
     Integrity,
+    #[error("invalid setting: {0}")]
+    InvalidSetting(&'static str),
     #[error("source must be an HTTP or HTTPS URL without embedded credentials")]
     InvalidSource,
     #[error("a destination file name is required")]

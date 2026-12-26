@@ -56,6 +56,7 @@ async fn drop_during_write(expected: DownloadStatus) {
                 expected_sha256: None,
                 additional_ca_pem: None,
                 profile: Default::default(),
+                speed_limit: Default::default(),
             },
             caller.clone(),
             tx,
@@ -137,6 +138,7 @@ async fn full_queue_shutdown_preserves_cause_and_cleans_up() {
                 expected_sha256: None,
                 additional_ca_pem: None,
                 profile: Default::default(),
+                speed_limit: Default::default(),
             },
             token.clone(),
             tx,
@@ -252,6 +254,7 @@ fn sample() {
                     expected_sha256: Some(expected),
                     additional_ca_pem: None,
                     profile: Default::default(),
+                    speed_limit: Default::default(),
                 };
                 tokio::time::timeout(
                     Duration::from_secs(60),

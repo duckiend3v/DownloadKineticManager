@@ -36,6 +36,7 @@ fn options() -> TransferOptions {
         expected_sha256: None,
         additional_ca_pem: None,
         profile: Default::default(),
+        speed_limit: Default::default(),
     }
 }
 async fn download(s: &Origin, len: u64, count: u16, limit: u16) -> Result<Receipt, Error> {

@@ -384,3 +384,72 @@ async fn user_agent_and_headers_are_sent_but_credentials_stay_on_the_origin() {
             .all(|r| r.contains("x-team: blue") && !r.contains("authorization"))
     );
 }
+
+#[tokio::test]
+async fn diagnostics_report_each_stage_and_proxy_failures() {
+    use http_transport::diagnose::{Failure, diagnose};
+    let t = Duration::from_secs(3);
+    let c = CancellationToken::new();
+    let tls = Server::start(true).await;
+    let url = format!("{}/plain.bin", tls.base);
+    let ok = diagnose(&url, &Profile::default(), tls.pem.as_deref(), t, &c).await;
+    assert_eq!(ok.failure, None, "{ok:?}");
+    assert_eq!(ok.status, Some(200));
+    assert!(ok.dns_ms.is_some() && ok.connect_ms.is_some() && ok.response_ms.is_some());
+    assert_eq!(ok.length, Some(DATA.len() as u64));
+    // TLS stays verified: without the fixture CA the handshake fails.
+    let bad = diagnose(&url, &Profile::default(), None, t, &c).await;
+    assert_eq!(bad.failure, Some(Failure::Tls), "{bad:?}");
+    // Proxy test: good credentials, missing credentials, dead proxy.
+    let (proxy, _) = http_proxy(true).await;
+    let good = diagnose(&url, &manual(&proxy, true), tls.pem.as_deref(), t, &c).await;
+    assert_eq!(good.failure, None, "{good:?}");
+    assert!(good.first_hop.starts_with("127.0.0.1:"));
+    let denied = diagnose(&url, &manual(&proxy, false), tls.pem.as_deref(), t, &c).await;
+    assert_eq!(denied.failure, Some(Failure::ProxyAuth), "{denied:?}");
+    let plain = Server::start(false).await;
+    let denied = diagnose(
+        &format!("{}/plain.bin", plain.base),
+        &manual(&proxy, false),
+        None,
+        t,
+        &c,
+    )
+    .await;
+    assert_eq!(denied.failure, Some(Failure::ProxyAuth), "{denied:?}");
+    let dead = {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let a = l.local_addr().unwrap();
+        drop(l);
+        format!("http://{a}")
+    };
+    let down = diagnose(&url, &manual(&dead, false), tls.pem.as_deref(), t, &c).await;
+    assert_eq!(down.failure, Some(Failure::Connect), "{down:?}");
+    let dns = diagnose(
+        "https://dkm-test.invalid/",
+        &Profile::default(),
+        None,
+        t,
+        &c,
+    )
+    .await;
+    assert_eq!(dns.failure, Some(Failure::Dns), "{dns:?}");
+    let missing = diagnose(
+        &format!("{}/missing", plain.base),
+        &Profile::default(),
+        None,
+        t,
+        &c,
+    )
+    .await;
+    assert_eq!(
+        (missing.failure, missing.status),
+        (Some(Failure::Http), Some(404))
+    );
+    assert_eq!(
+        diagnose("ftp://x/", &Profile::default(), None, t, &c)
+            .await
+            .failure,
+        Some(Failure::InvalidUrl)
+    );
+}

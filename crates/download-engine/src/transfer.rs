@@ -30,6 +30,8 @@ pub struct TransferOptions {
     pub additional_ca_pem: Option<Vec<u8>>,
     /// Proxy, User-Agent and extra headers for this task.
     pub profile: http_transport::Profile,
+    /// This task's speed limit, adjustable while it runs. Unlimited by default.
+    pub speed_limit: crate::SpeedLimit,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -580,6 +582,9 @@ async fn pump(
             next=body.next_chunk()=>next?
         };
         let Some(chunk) = next else { break };
+        for limit in &tx.limits {
+            limit.take(chunk.len(), token).await?;
+        }
         #[cfg(test)]
         let bypass = tx.buffers.config.bypass && (32768..=size).contains(&chunk.len());
         #[cfg(test)]
@@ -740,6 +745,7 @@ impl Engine {
                     .unwrap_or_default(),
                 sender: tx,
                 buffers: buffers.clone(),
+                limits: [self.speed.clone(), options.speed_limit.clone()],
             };
             let path = task.destination().to_owned();
             let total = metadata.length;
@@ -833,6 +839,7 @@ mod tests {
                 .await
                 .unwrap()
                 .into_shared(1),
+            limits: Default::default(),
         };
         let mut cursor = Cursor::default();
         let block = || Block::Shared(Bytes::from_static(b"a"));

@@ -17,6 +17,8 @@ tokio = { workspace = true, features = ["signal","fs"] }
 tokio-util.workspace = true
 tempfile = "3"
 sha2 = "0.10"
+md-5 = "0.10"
+sha1 = "0.10"
 clap = { version = "4", features = ["derive"] }
 tracing-subscriber = { version = "0.3", features = ["json"] }
 url = "2"
@@ -35,5 +37,5 @@ h2 = "0.4"
 http = "1"
 rcgen = "0.13"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
-tokio = { workspace = true, features = ["net"] }
+tokio = { workspace = true, features = ["net", "test-util"] }
 proptest = { version = "1", default-features = false, features = ["std"] }

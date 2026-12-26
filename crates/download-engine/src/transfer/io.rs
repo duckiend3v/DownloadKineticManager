@@ -221,6 +221,8 @@ pub(super) struct Pipe {
     pub resume: Vec<(shared_types::DownloadSegment, u64)>,
     pub sender: mpsc::Sender<Message>,
     pub buffers: Arc<Buffers>,
+    /// Global and per-task limits, each applied to every received chunk.
+    pub limits: [crate::SpeedLimit; 2],
 }
 
 pub(super) fn prepare(

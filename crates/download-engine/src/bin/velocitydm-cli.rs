@@ -188,6 +188,7 @@ async fn run(args: Args) -> Result<(), shared_types::DownloadError> {
         expected_sha256: args.sha256,
         additional_ca_pem,
         profile: Default::default(),
+        speed_limit: Default::default(),
     };
     let token = CancellationToken::new();
     let (tx, mut rx) = watch::channel(None);

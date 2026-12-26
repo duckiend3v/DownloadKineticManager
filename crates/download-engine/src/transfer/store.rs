@@ -681,6 +681,7 @@ CREATE TABLE IF NOT EXISTS request_bindings(request TEXT PRIMARY KEY,digest BLOB
                     expected_sha256: expected,
                     additional_ca_pem: None,
                     profile: Default::default(),
+                    speed_limit: Default::default(),
                 },
             ))
         })

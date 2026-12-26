@@ -35,6 +35,7 @@ fn options() -> TransferOptions {
         expected_sha256: None,
         additional_ca_pem: None,
         profile: Default::default(),
+        speed_limit: Default::default(),
     }
 }
 
