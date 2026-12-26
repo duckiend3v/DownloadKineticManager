@@ -56,6 +56,10 @@ bypasses DRM, encryption, paywalls or access controls.
 | A10 | Native media ops validate URL, selection and title before any side effect | `crates/native-host/tests/protocol.rs` media test |
 | A11 | Extension records only media responses, bounded per tab; detection is on by default and can be turned off (ADR-021); options come from a validated inspect reply | `tests/media.test.mts` |
 | A12 | The button appears only with detected media, and only trusted clicks act | `extension:smoke` on Brave, Chrome and Edge (button by default only on the HLS page; ADR-021); manual live test on Brave, 2026-12-26 (phase-13-checks.txt): no button before detection was on; after it was on, the button and real 720p/360p/audio options appeared, and both jobs completed |
+| A13 | Script-fetched page tracks (ADR-022): range parameters collapse, tracks hide behind a manifest, encrypted tracks are refused, video pairs with audio of the same duration, cookies are sent but not saved and dropped on cross-origin redirects | `tracks.rs` unit tests; pipeline `script_fetched_tracks_are_identified_paired_and_merged_with_site_cookies`; protocol `script_fetched_tracks_replace_the_url_and_are_validated`; `tests/media.test.mts`; live TikTok and Facebook downloads on Brave (phase-13-checks.txt) |
+| A14 | Identification answers within the native deadline and reuses earlier results | pipeline test (150 ms budget skips the slow file; cache makes no new requests); live TikTok with 7 choices |
+| A15 | The button follows the visible, playing video; matching choices are marked; files are named after the post | `tests/media.test.mts` (caption and title rules, ▶ marking); live Facebook reel: 43 s output named after its caption |
+| A16 | Extension UI in English and Vietnamese | `tests/i18n.test.mts` |
 
 ## Checks
 

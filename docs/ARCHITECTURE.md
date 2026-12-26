@@ -526,6 +526,10 @@ FFmpeg distribution remains open.
 depends on Tokio, Reqwest with rustls, quick-xml and url.
 
 - `hls` and `dash` turn a manifest into a `Catalog` of choices.
+- `tracks` turns whole files that a page player fetched by script into a
+  `Catalog` (ADR-022): it reads each file's start with a site `fetch::Auth`
+  (cookie and referrer, memory only), refuses encryption, identifies it with
+  FFprobe and pairs video with audio by duration.
 - `job::plan` resolves the selected choices into tracks of ordered segments.
 - `job::run` downloads segments with a bounded `JoinSet` and writes each one
   through `.part` and rename. It concatenates them on a blocking thread and
@@ -538,4 +542,4 @@ semaphore. `DownloadManager` merges media snapshots into its list and
 progress batches, and routes commands by ID. One ID allocator serves both
 kinds, so IDs never collide. The extension reaches media through
 `inspectMedia` and `addMedia` (see [Native Messaging](NATIVE-MESSAGING.md),
-ADR-017 to ADR-019).
+ADR-017 to ADR-022).
