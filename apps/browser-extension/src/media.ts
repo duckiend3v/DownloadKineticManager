@@ -217,8 +217,11 @@ export function options(c: Catalog, w: Words = english, playing?: number): Optio
         (b.bandwidth ?? 0) - (a.bandwidth ?? 0),
     );
   const rate = (b?: number) => (b ? ' · ' + Math.round(b / 1000) + ' kbps' : '');
+  // Mark what matches the playing video, so the right one is obvious.
+  const mark = (x: Choice) => (playing !== undefined && near(x) === 0 ? '▶ ' : '');
   const out: Option[] = visual.map((v) => ({
     label:
+      mark(v) +
       (v.height ? v.height + 'p' : v.kind === 'muxed' ? w.video : w.videoOnly) +
       rate(v.bandwidth) +
       clock(v.duration),
@@ -229,7 +232,7 @@ export function options(c: Catalog, w: Words = english, playing?: number): Optio
   }));
   if (bestAudio)
     out.push({
-      label: w.audioOnly + rate(bestAudio.bandwidth) + clock(bestAudio.duration),
+      label: mark(bestAudio) + w.audioOnly + rate(bestAudio.bandwidth) + clock(bestAudio.duration),
       audio: bestAudio.id,
     });
   else {

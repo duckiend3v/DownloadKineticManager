@@ -71,7 +71,14 @@
   - Only files the player has already fetched are known: a video appears
     after it starts playing.
   - A feed can hold several videos. Choices whose length matches the
-    playing video come first, and every choice shows its length.
+    playing video come first, are marked with ▶, and every choice shows its
+    length.
+- P13-R17 (fixed): on Facebook reels the button could attach to the next,
+  preloaded reel: it is a same-size video element off screen, and the
+  button picked the largest element regardless of visibility. The wrong
+  length then put another video first. Now only the visible area counts and
+  a playing element is preferred. Verified live: a 43 s reel listed
+  "▶ 720p · 0:43" first and downloaded as 43.0 s av1 720p + aac.
   - Cookies live in memory only. A cookie-dependent job resumed after a
     desktop restart fails and must be added again.
   - File names follow the post: the Media Session title, else the caption

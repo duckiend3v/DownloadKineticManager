@@ -227,7 +227,7 @@ test('page tracks of the playing video come first and show their length', async 
   assert.ok(c);
   assert.deepEqual(
     options(c, undefined, 11).map((o) => o.label),
-    ['576p · 0:11', '1024p · 0:31', '1024p · 1:04'],
+    ['▶ 576p · 0:11', '1024p · 0:31', '1024p · 1:04'],
   );
   assert.equal(
     catalog({ protocol: 'tracks', choices: [{ id: 't0', kind: 'muxed', duration: -1 }] }),

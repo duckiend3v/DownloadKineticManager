@@ -110,3 +110,9 @@ ADR-022 follow-up: file names and identification budget (2026-12-26)
 - dkm.exe 315B7A47…5D6C
 - Live TikTok: saved as "Sao Em Vô Tình - Tomrry…Demo NST Bay Phòng Vol 19 - 2H NguyenEm mix.mp4" (64.3 MB), from the Media Session title
 - Live Facebook reel: saved as the group name "Nghiện AI (…)": the longest nearby line. Fixed so that a line cut with "Xem thêm"/"See more" or carrying hashtags wins (unit test); not yet re-verified live
+
+P13-R17 (2026-12-26)
+- User report: a Facebook reel downloaded another (preloaded) video. Cause: off-screen same-size <video> chosen as the target
+- Fix: visible area only, playing element preferred; matching choices marked with ▶
+- pnpm format:check, lint, typecheck, build: pass; pnpm test 47/47; extension:smoke Brave: pass
+- Live Brave, reel 1659824409251362 (43 s): "▶ 720p · 0:43" first; output av1 1280x720 + aac, 43.000 s, named after the caption

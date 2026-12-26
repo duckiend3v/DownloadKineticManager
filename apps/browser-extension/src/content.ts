@@ -80,15 +80,26 @@ import { caption, choose as pickTitle, pageTitle } from './title.ts';
       location.hostname,
     ]).slice(0, 200);
   }
+  /** The video the user is watching: the largest visible area, a playing
+   * element first. Feeds keep preloaded videos off screen at full size. */
   function largest() {
     let best: HTMLMediaElement | null = null,
-      area = 0;
+      score = 0;
     for (const el of Array.from(document.querySelectorAll<HTMLMediaElement>('video, audio'))) {
-      const r = el.getBoundingClientRect();
-      const a = el instanceof HTMLAudioElement ? 1 : r.width * r.height;
-      if (a > area && (el instanceof HTMLAudioElement || (r.width >= 120 && r.height >= 68))) {
+      let area: number;
+      if (el instanceof HTMLAudioElement) area = 1;
+      else {
+        const r = el.getBoundingClientRect();
+        if (r.width < 120 || r.height < 68) continue;
+        const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
+        const h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+        if (w <= 0 || h <= 0) continue;
+        area = w * h;
+      }
+      const s = area * (el.paused ? 1 : 4);
+      if (s > score) {
         best = el;
-        area = a;
+        score = s;
       }
     }
     return best;
