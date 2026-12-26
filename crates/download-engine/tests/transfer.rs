@@ -34,6 +34,7 @@ fn options() -> TransferOptions {
         max_redirects: 2,
         expected_sha256: None,
         additional_ca_pem: None,
+        profile: Default::default(),
     }
 }
 

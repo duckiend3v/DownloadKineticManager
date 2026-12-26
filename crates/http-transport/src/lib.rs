@@ -5,9 +5,13 @@ mod metrics;
 pub use manager::ConnectionManager;
 use manager::Exchange;
 pub use metrics::{Metrics, NetworkMonitor};
+mod profile;
 mod ranges;
 pub use bytes::Bytes;
 pub use filename::{safe_component, suggested_name};
+pub use profile::{
+    MAX_HEADERS, Profile, ProfileError, Proxy, ProxyMode, check_header, is_sensitive,
+};
 pub use ranges::Verified;
 use reqwest::{Client, Method, Response, StatusCode, header::*, redirect::Policy};
 use shared_types::{DownloadError as Error, NetworkConfig};
@@ -165,6 +169,8 @@ fn classify(err: reqwest::Error) -> Error {
 #[derive(Clone)]
 pub struct Transport {
     client: Client,
+    /// Extra request headers from the task's profile.
+    headers: std::sync::Arc<[(HeaderName, HeaderValue)]>,
     manager: ConnectionManager,
     monitor: NetworkMonitor,
     redirects: u8,
@@ -255,7 +261,11 @@ impl Transport {
             NetworkMonitor::new(network, network.per_origin().get(), 0),
         )
     }
-    fn build(network: NetworkConfig, additional_ca: Option<&[u8]>) -> Result<Client, Error> {
+    fn build(
+        network: NetworkConfig,
+        additional_ca: Option<&[u8]>,
+        profile: &Profile,
+    ) -> Result<Client, Error> {
         let mut builder = Client::builder()
             .pool_idle_timeout(network.pool_idle())
             .tcp_keepalive(network.keepalive())
@@ -273,6 +283,17 @@ impl Transport {
             .no_deflate()
             .no_brotli()
             .no_zstd();
+        builder = match &profile.proxy {
+            ProxyMode::System => builder,
+            ProxyMode::Direct => builder.no_proxy(),
+            ProxyMode::Manual(p) => builder.proxy(
+                p.reqwest()
+                    .map_err(|_| Error::Network("proxy configuration"))?,
+            ),
+        };
+        if let Some(ua) = profile.user_agent() {
+            builder = builder.user_agent(ua.clone());
+        }
         if let Some(pem) = additional_ca {
             builder = builder.add_root_certificate(
                 reqwest::Certificate::from_pem(pem)
@@ -289,12 +310,20 @@ impl Transport {
         range: bool,
         token: &CancellationToken,
     ) -> Result<Exchange, Error> {
+        let origin = url.origin();
         for hop in 0..=self.redirects {
             check_url(&url)?;
             let mut request = self
                 .client
                 .request(method.clone(), url.clone())
                 .header(ACCEPT_ENCODING, "identity");
+            // Credentials never follow a redirect to another origin.
+            let same = url.origin() == origin;
+            for (name, value) in self.headers.iter() {
+                if same || !is_sensitive(name) {
+                    request = request.header(name, value.clone());
+                }
+            }
             if range {
                 request = request.header(RANGE, "bytes=0-0")
             }

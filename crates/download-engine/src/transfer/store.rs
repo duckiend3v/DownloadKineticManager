@@ -680,6 +680,7 @@ CREATE TABLE IF NOT EXISTS request_bindings(request TEXT PRIMARY KEY,digest BLOB
                     max_redirects: redirects,
                     expected_sha256: expected,
                     additional_ca_pem: None,
+                    profile: Default::default(),
                 },
             ))
         })

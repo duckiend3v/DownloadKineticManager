@@ -23,10 +23,13 @@ use std::{
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
+#[derive(Clone, Debug, Default)]
 pub struct TransferOptions {
     pub max_redirects: u8,
     pub expected_sha256: Option<[u8; 32]>,
     pub additional_ca_pem: Option<Vec<u8>>,
+    /// Proxy, User-Agent and extra headers for this task.
+    pub profile: http_transport::Profile,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -686,10 +689,11 @@ impl Engine {
         };
         let task = &mut *running.task;
         let result = async {
-            let transport = self.connections.transport(
+            let transport = self.connections.transport_with(
                 task.config().network,
                 options.max_redirects,
                 options.additional_ca_pem.as_deref(),
+                &options.profile,
                 task.monitor(),
             )?;
             if let Some(mtx) = monitor_tx {

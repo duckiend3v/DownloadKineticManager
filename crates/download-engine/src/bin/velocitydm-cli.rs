@@ -187,6 +187,7 @@ async fn run(args: Args) -> Result<(), shared_types::DownloadError> {
         max_redirects: effective_max_redirects(args.max_redirects, has_benchmark_ca),
         expected_sha256: args.sha256,
         additional_ca_pem,
+        profile: Default::default(),
     };
     let token = CancellationToken::new();
     let (tx, mut rx) = watch::channel(None);

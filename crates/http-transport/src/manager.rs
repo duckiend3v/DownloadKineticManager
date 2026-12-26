@@ -38,6 +38,7 @@ struct State {
 struct Cached {
     network: NetworkConfig,
     ca: Option<Vec<u8>>,
+    key: (crate::ProxyMode, Option<reqwest::header::HeaderValue>),
     client: Client,
 }
 struct Shared {
@@ -89,6 +90,17 @@ impl ConnectionManager {
         ca: Option<&[u8]>,
         monitor: NetworkMonitor,
     ) -> Result<Transport, Error> {
+        self.transport_with(network, redirects, ca, &crate::Profile::default(), monitor)
+    }
+    /// Like [`Self::transport`], with a proxy, User-Agent and extra headers.
+    pub fn transport_with(
+        &self,
+        network: NetworkConfig,
+        redirects: u8,
+        ca: Option<&[u8]>,
+        profile: &crate::Profile,
+        monitor: NetworkMonitor,
+    ) -> Result<Transport, Error> {
         // A monitor shares one wake-up domain. Mixing managers could strand
         // waiters when another manager drops the last active request.
         {
@@ -104,20 +116,22 @@ impl ConnectionManager {
             }
             task.owner = Some(owner);
         }
+        let key = profile.client_key();
         let mut clients = lock(&self.0.clients);
         let entry = if let Some(index) = clients
             .iter()
-            .position(|c| c.network == network && c.ca.as_deref() == ca)
+            .position(|c| c.network == network && c.ca.as_deref() == ca && c.key == key)
         {
             clients.remove(index).ok_or(Error::WorkerFailed)?
         } else {
-            let client = Transport::build(network, ca)?;
+            let client = Transport::build(network, ca, profile)?;
             if clients.len() >= 8 {
                 clients.pop_front();
             }
             Cached {
                 network,
                 ca: ca.map(<[u8]>::to_vec),
+                key,
                 client,
             }
         };
@@ -125,6 +139,7 @@ impl ConnectionManager {
         clients.push_back(entry);
         Ok(Transport {
             client,
+            headers: profile.headers().into(),
             redirects,
             manager: self.clone(),
             monitor,
