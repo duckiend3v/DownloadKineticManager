@@ -48,8 +48,15 @@
 - P13-R12 (not reproduced): twice, the first click on the button did not open
   the panel. A later run logged pointerdown, mousedown, mouseup and click, all
   trusted, reaching the button, and the panel opened on the first click. The
-  likely cause is the automation clicking a tab that had just been
-  activated. No code change was made.
+  likely cause is the automation: in one run the window was resized, the
+  coordinate frame changed from 1561x784 to 1512x809, and the click landed
+  beside the moved button. No code change was made.
+- P13-R13 (fixed): after the extension was reloaded, the content scripts left
+  in open tabs kept calling `chrome.runtime.sendMessage`. The browser logged
+  "Extension context invalidated" as an uncaught error. The script now detects
+  this, removes its button and stops observing the page.
+- Re-verified on Brave with hls.js demo and the Mux stream: only the master
+  is listed, so the panel goes straight to its six quality options.
 - YouTube and other sites with proprietary, signed or DRM delivery get no
   button, by design (no circumvention of access controls).
 - The desktop counts media progress in segments. The live count is kept in

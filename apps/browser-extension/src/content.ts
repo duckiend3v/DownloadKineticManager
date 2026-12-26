@@ -4,13 +4,26 @@
 (() => {
   type Item = { key: string; kind: string; label: string };
   type Option = { label: string; index: number };
+  // After the extension is reloaded or updated, this copy of the script is
+  // orphaned: the runtime throws "Extension context invalidated". Remove the
+  // button and stop watching the page instead of throwing.
+  let stopped = false;
   const send = <T>(message: object) =>
-    new Promise<{ value?: T; error?: string }>((resolve) =>
-      chrome.runtime.sendMessage(message, (reply) => {
-        void chrome.runtime.lastError;
-        resolve(reply ?? { error: 'offline' });
-      }),
-    );
+    new Promise<{ value?: T; error?: string }>((resolve) => {
+      if (stopped || !chrome.runtime?.id) {
+        stop();
+        return resolve({ error: 'offline' });
+      }
+      try {
+        chrome.runtime.sendMessage(message, (reply) => {
+          void chrome.runtime.lastError;
+          resolve(reply ?? { error: 'offline' });
+        });
+      } catch {
+        stop();
+        resolve({ error: 'offline' });
+      }
+    });
   const hostEl = document.createElement('dkm-media');
   const root = hostEl.attachShadow({ mode: 'closed' });
   root.innerHTML = `<style>
@@ -110,17 +123,30 @@
   // checked, and at most once per 800 ms.
   let pending = 0;
   const later = () => {
-    if (pending) return;
+    if (pending || stopped) return;
     pending = window.setTimeout(() => {
       pending = 0;
       void refresh();
     }, 800);
   };
   // Media requests usually start after playback begins.
+  const observer = new MutationObserver(later);
+  const onMove = () => requestAnimationFrame(place);
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(pending);
+    observer.disconnect();
+    document.removeEventListener('play', later, true);
+    document.removeEventListener('loadedmetadata', later, true);
+    removeEventListener('scroll', onMove);
+    removeEventListener('resize', onMove);
+    hostEl.remove();
+  }
   document.addEventListener('play', later, true);
   document.addEventListener('loadedmetadata', later, true);
-  new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true });
-  addEventListener('scroll', () => requestAnimationFrame(place), { passive: true });
-  addEventListener('resize', () => requestAnimationFrame(place));
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+  addEventListener('scroll', onMove, { passive: true });
+  addEventListener('resize', onMove);
   later();
 })();

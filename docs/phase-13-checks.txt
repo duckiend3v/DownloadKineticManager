@@ -79,3 +79,7 @@ Public HLS on a real site (2026-12-26), user's Brave, after ADR-021
   ffprobe: h264 848x480 + aac, 634.62 s, 66,978,181 bytes -> D:\Downloads\hls.js demo.mp4
 - No dkm-native.exe was left running afterwards
 - YouTube watch page: no button, as designed. It loads one fetch to googlevideo.com/videoplayback (proprietary protocol), with no HLS, DASH or whole-file response
+
+P13-R11 and R13 (2026-12-26)
+- Brave live re-test: the panel shows only the master and lists 1080p/720p/480p/288p/184p/Audio only directly
+- Content script handles an invalidated extension context (R13): build, typecheck and lint pass; pnpm test 39/39; extension:smoke on Brave pass
