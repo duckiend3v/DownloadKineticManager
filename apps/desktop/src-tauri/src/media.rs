@@ -64,10 +64,34 @@ struct Shared {
     slots: Arc<Semaphore>,
     changed: Notify,
     fetcher: Fetcher,
+    /// Request keys being planned, so a retried request cannot create a
+    /// second job (and an orphaned work directory) while the first plans.
+    adding: std::sync::Mutex<std::collections::HashSet<String>>,
+}
+
+/// Removes its key from `adding` when the add finishes or is dropped.
+struct Adding<'a>(&'a Shared, Option<String>);
+impl Drop for Adding<'_> {
+    fn drop(&mut self) {
+        if let Some(k) = self.1.take() {
+            self.0
+                .adding
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&k);
+        }
+    }
 }
 
 #[derive(Clone)]
 pub struct MediaJobs(Arc<Shared>);
+
+/// Searching PATH touches the disk, so it runs off the async workers.
+async fn locate(dir: Option<PathBuf>) -> Result<Tools, MediaError> {
+    tokio::task::spawn_blocking(move || Tools::locate(dir.as_deref()))
+        .await
+        .map_err(|_| MediaError::Cancelled)?
+}
 
 fn now() -> i64 {
     SystemTime::now()
@@ -90,7 +114,12 @@ pub fn label(catalog: &Catalog, s: &Selection) -> String {
     chosen
         .iter()
         .find_map(|c| c.height.map(|h| format!("{h}p")))
-        .or_else(|| chosen[0].bandwidth.map(|b| format!("{} kbps", b / 1000)))
+        .or_else(|| {
+            chosen
+                .first()?
+                .bandwidth
+                .map(|b| format!("{} kbps", b / 1000))
+        })
         .unwrap_or_else(|| "video".into())
 }
 
@@ -167,6 +196,7 @@ impl MediaJobs {
             slots: Arc::new(Semaphore::new(SLOTS)),
             changed: Notify::new(),
             fetcher: Fetcher::new(5).map_err(|e| e.to_string())?,
+            adding: Default::default(),
         })))
     }
 
@@ -175,7 +205,9 @@ impl MediaJobs {
         self.0.changed.notified().await
     }
     fn notify(&self) {
-        self.0.changed.notify_waiters();
+        // notify_one stores a permit when nobody is waiting, so a change made
+        // while the listener is busy emitting is not lost.
+        self.0.changed.notify_one();
     }
 
     pub async fn max_id(&self) -> u64 {
@@ -281,13 +313,20 @@ impl MediaJobs {
         {
             return Ok(existing);
         }
-        Tools::locate(tools)?;
+        let _guard = self.claim(request.clone())?;
+        locate(tools.map(Path::to_path_buf)).await?;
         let plan = job::plan(&self.0.fetcher, catalog, &selection, cancel).await?;
         let work = dest.join(".dkm-media").join(id.to_string());
-        tokio::fs::create_dir_all(&work)
-            .await
-            .map_err(|e| MediaError::Io(e.kind().to_string()))?;
-        plan.save(&work).await?;
+        let created = async {
+            tokio::fs::create_dir_all(&work)
+                .await
+                .map_err(|e| MediaError::Io(e.kind().to_string()))?;
+            plan.save(&work).await
+        };
+        if let Err(e) = created.await {
+            let _ = tokio::fs::remove_dir_all(&work).await;
+            return Err(e);
+        }
         let t = now();
         let row = Row {
             id,
@@ -307,7 +346,10 @@ impl MediaJobs {
             done: 0,
             total: plan.segment_count(),
         };
-        self.persist(row.clone()).await.map_err(MediaError::Io)?;
+        if let Err(e) = self.persist(row.clone()).await {
+            let _ = tokio::fs::remove_dir_all(&row.work).await;
+            return Err(MediaError::Io(e));
+        }
         self.0.jobs.lock().await.insert(
             id,
             Job {
@@ -323,6 +365,20 @@ impl MediaJobs {
         );
         self.start(id, tools.map(Path::to_path_buf)).await;
         Ok(id)
+    }
+
+    fn claim(&self, request: Option<String>) -> Result<Adding<'_>, MediaError> {
+        if let Some(k) = &request
+            && !self
+                .0
+                .adding
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(k.clone())
+        {
+            return Err(MediaError::Busy);
+        }
+        Ok(Adding(&self.0, request))
     }
 
     async fn start(&self, id: u64, tools: Option<PathBuf>) {
@@ -363,7 +419,7 @@ impl MediaJobs {
             _ = cancel.cancelled() => return Err(MediaError::Cancelled),
             s = self.0.slots.clone().acquire_owned() => s.map_err(|_| MediaError::Cancelled)?,
         };
-        let tools = Tools::locate(tools)?;
+        let tools = locate(tools.map(Path::to_path_buf)).await?;
         let plan = Plan::load(&row.work).await?;
         self.update(row.id, |j| {
             j.row.state = "Downloading".into();
@@ -495,6 +551,40 @@ impl MediaJobs {
         }
         self.notify();
         Ok(())
+    }
+
+    /// Forget completed jobs; their output file stays.
+    pub async fn clear_completed(&self) -> usize {
+        let ids: Vec<u64> = self
+            .0
+            .jobs
+            .lock()
+            .await
+            .values()
+            .filter(|j| j.cancel.is_none() && j.row.state == "Completed")
+            .map(|j| j.row.id)
+            .collect();
+        let mut n = 0;
+        for id in ids {
+            n += usize::from(self.remove(id).await.is_ok());
+        }
+        n
+    }
+
+    pub async fn resume_all(&self, tools: Option<PathBuf>) {
+        let mut ids: Vec<u64> = self
+            .0
+            .jobs
+            .lock()
+            .await
+            .values()
+            .filter(|j| j.cancel.is_none() && matches!(j.row.state.as_str(), "Paused" | "Failed"))
+            .map(|j| j.row.id)
+            .collect();
+        ids.sort();
+        for id in ids {
+            let _ = self.resume(id, tools.clone()).await;
+        }
     }
 
     pub async fn pause_all(&self) {
@@ -684,6 +774,30 @@ mod tests {
             "audio"
         );
         assert_eq!(label(&c, &Selection::default()), "media");
+    }
+
+    #[tokio::test]
+    async fn a_change_while_nobody_listens_is_not_lost() {
+        let dir = tempfile::tempdir().unwrap();
+        let jobs = MediaJobs::open(dir.path().join("m.sqlite")).await.unwrap();
+        jobs.notify();
+        tokio::time::timeout(std::time::Duration::from_secs(1), jobs.changed())
+            .await
+            .expect("the stored permit wakes the next listener");
+    }
+
+    #[tokio::test]
+    async fn a_request_being_planned_cannot_be_added_twice() {
+        let dir = tempfile::tempdir().unwrap();
+        let jobs = MediaJobs::open(dir.path().join("m.sqlite")).await.unwrap();
+        let first = jobs.claim(Some("o/r".into())).unwrap();
+        assert!(matches!(
+            jobs.claim(Some("o/r".into())),
+            Err(MediaError::Busy)
+        ));
+        assert!(jobs.claim(Some("o/other".into())).is_ok());
+        drop(first);
+        assert!(jobs.claim(Some("o/r".into())).is_ok(), "released on drop");
     }
 
     #[tokio::test]

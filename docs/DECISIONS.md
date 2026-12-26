@@ -321,6 +321,20 @@ popup switch calls `chrome.permissions.request` for `http://*/*` and
 - Turning detection off unregisters the script and clears candidates.
   Revoking the permission does the same.
 
+## ADR-020 - Phase 13 review corrections
+
+Status: implemented. These are corrections within the approved
+architecture; no stack change.
+
+- Media state changes use `Notify::notify_one`, so a change is never lost.
+- `MediaJobs::add` claims the request key before planning and removes its
+  work folder on any later failure. A concurrent retry gets `busy`.
+- Content-script checks are throttled, not debounced.
+- In the extension worker, native media calls run outside the queue that
+  records candidates. Inspect results are kept per tab.
+
+Findings and evidence are in [Known issues](KNOWN_ISSUES.md) (P13-R1 to R8).
+
 ## Changing a decision
 
 Document the problem, options, trade-offs, test plan and impact on existing

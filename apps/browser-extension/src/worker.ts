@@ -399,7 +399,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     typeof message.op === 'string' &&
     message.op.startsWith('media')
   ) {
-    void serialMedia(() => page(tab, message)).then(
+    // Native calls can take seconds; they must not hold the queue that
+    // records candidates.
+    void page(tab, message).then(
       (value) => reply({ value }),
       (e: Error) => reply({ error: reasons[e.message] ?? 'Request failed.' }),
     );
@@ -442,7 +444,7 @@ async function mediaScripts() {
     ]);
   if (!on) {
     if (present) await chrome.scripting.unregisterContentScripts({ ids: ['dkm-media'] });
-    await session.remove('media');
+    await session.remove(['media', 'inspected']);
   }
 }
 chrome.permissions.onRemoved.addListener(() => event(mediaScripts));
@@ -489,6 +491,13 @@ const forget = (tabId: number) =>
     if (all[tabId]) {
       delete all[tabId];
       await session.set({ media: all });
+    }
+    const { inspected } = (await session.get('inspected')) as {
+      inspected?: Record<string, Inspected>;
+    };
+    if (inspected?.[tabId]) {
+      delete inspected[tabId];
+      await session.set({ inspected });
     }
   }).catch(() => {});
 chrome.tabs.onRemoved.addListener(forget);
@@ -538,11 +547,23 @@ async function page(tabId: number, m: Record<string, unknown>) {
     const c = catalog(r.media);
     if (!c) throw Error('unsupported');
     const opts = options(c);
-    await session.set({ inspected: { key: m.key, options: opts, time: Date.now() } as Inspected });
+    await serialMedia(async () => {
+      const { inspected } = (await session.get('inspected')) as {
+        inspected?: Record<string, Inspected>;
+      };
+      await session.set({
+        inspected: {
+          ...inspected,
+          [tabId]: { key: String(m.key), options: opts, time: Date.now() },
+        },
+      });
+    });
     return opts.map((o, index) => ({ label: o.label, index }));
   }
   if (m.op === 'mediaAdd') {
-    const { inspected } = (await session.get('inspected')) as { inspected?: Inspected };
+    const inspected = (
+      (await session.get('inspected')) as { inspected?: Record<string, Inspected> }
+    ).inspected?.[tabId];
     if (!inspected || inspected.key !== m.key || Date.now() - inspected.time > 600000)
       throw Error('unsupported');
     const chosen = Number.isSafeInteger(m.index) ? inspected.options[m.index as number] : undefined;

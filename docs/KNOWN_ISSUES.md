@@ -1,5 +1,18 @@
 # Download Kinetic Manager known issues
 
+## Phase 13 review
+
+| ID | Severity | Finding and impact | Fix and regression evidence |
+| --- | --- | --- | --- |
+| P13-R1 | Medium | `MediaJobs` woke the desktop with `notify_waiters`. A state change during an emit was lost, so the list could show a stale state. | `notify_one` keeps a permit. Test `media::tests::a_change_while_nobody_listens_is_not_lost`. |
+| P13-R2 | Medium | A retried `addMedia` while the first was still planning could create a second job. The UNIQUE failure left an orphan `.dkm-media/<id>` folder. Failed plan writes also left folders. | In-flight key guard released on drop; the work folder is removed on every failure after creation. Test `a_request_being_planned_cannot_be_added_twice`. |
+| P13-R3 | Low | "Clear completed" and "Resume all" ignored media jobs. | Routed to `MediaJobs::clear_completed` and `resume_all`. Not covered by an automated test: `DownloadManager` needs a Tauri `AppHandle`. |
+| P13-R4 | Low | FFmpeg lookup on PATH ran file-system checks on a Tokio worker (rule 10). | `locate` runs on `spawn_blocking`. |
+| P13-R5 | Medium | The content script debounced DOM mutations. A page that mutates constantly, such as a player UI, never got checked, so no button appeared. | Changed to an 800 ms throttle. Manual check only. |
+| P13-R6 | Medium | Media inspection and add went through the same queue that records candidates. During a 30 s add, new media responses were dropped. | Native calls no longer use that queue. |
+| P13-R7 | Low | The inspected options were stored in one global slot, so inspecting in tab B made tab A's selection fail. Entries were never cleared. | Stored per tab, removed when the tab closes or navigates, and cleared when detection is turned off. |
+| P13-R8 | Low | `label()` indexed `chosen[0]`. | Uses `first()`. |
+
 ## Phase 13 media limits
 
 - The floating button and the popup switch were built and type-checked but
@@ -17,6 +30,13 @@
   then sees `timeout`, and the job may still have been created.
 - A media URL's signed query can expire. A resume after expiry fails with
   `status`, and the user must start again from the page.
+- Merging uses about three times the media size on disk at its peak:
+  segments, one concatenated file per track, and the output. Deleting
+  segments early would lose resume after a failed merge.
+- Several rules are covered only by review, with no automated test: the
+  content script, the worker's per-tab storage, and the routing of
+  `DownloadManager` commands for media. These need a Tauri `AppHandle` or a
+  real permission prompt.
 - The desktop counts media progress in segments. The byte total is unknown
   until all segments are downloaded.
 

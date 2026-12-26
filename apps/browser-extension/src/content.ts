@@ -106,10 +106,15 @@
     heading('Detected media');
     for (const item of items) row(item.label, () => void choose(item));
   });
+  // Throttle, not debounce: a page that mutates constantly must still be
+  // checked, and at most once per 800 ms.
   let pending = 0;
   const later = () => {
-    clearTimeout(pending);
-    pending = window.setTimeout(() => void refresh(), 800);
+    if (pending) return;
+    pending = window.setTimeout(() => {
+      pending = 0;
+      void refresh();
+    }, 800);
   };
   // Media requests usually start after playback begins.
   document.addEventListener('play', later, true);

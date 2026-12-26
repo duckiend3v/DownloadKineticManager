@@ -37,3 +37,12 @@ Not automated
 - A12 floating button and popup switch: the all-site permission prompt cannot be
   accepted by the smoke harness. Manual check required; see KNOWN_ISSUES.md.
 - Real-site HLS/DASH: not tested; fixtures only.
+
+Review re-verification (2026-12-26), after the fixes for P13-R1 to R8
+- cargo fmt --check, clippy --workspace --all-targets --all-features --locked -D warnings: pass
+- cargo test --workspace --locked (DKM_REQUIRE_FFMPEG=1): 150 passed, 0 failed, 4 ignored
+  - new: media::tests::a_change_while_nobody_listens_is_not_lost, a_request_being_planned_cannot_be_added_twice
+  - the 6 media-engine pipeline tests pass
+- pnpm format:check, lint, typecheck, build: pass; pnpm test 38/38
+- extension:smoke on Chrome 160.0.8195.44: pass
+- Still not automated: A12 (floating button, all-site permission prompt)

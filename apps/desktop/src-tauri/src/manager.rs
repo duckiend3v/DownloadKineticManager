@@ -886,6 +886,7 @@ impl DownloadManager {
     }
 
     pub async fn resume_all(&self) -> Result<(), String> {
+        self.media.resume_all(self.ffmpeg_dir().await).await;
         {
             let mut inner = self.inner.lock().await;
             let mut candidates: Vec<u64> = inner
@@ -915,6 +916,7 @@ impl DownloadManager {
     }
 
     pub async fn clear_completed(&self) -> Result<usize, String> {
+        let media = self.media.clear_completed().await;
         let ids: Vec<u64> = {
             let inner = self.inner.lock().await;
             inner
@@ -939,7 +941,7 @@ impl DownloadManager {
         if removed > 0 {
             self.emit_changed().await;
         }
-        Ok(removed)
+        Ok(removed + media)
     }
 
     pub async fn reorder_queue(&self, id: u64, direction: i8) -> Result<(), String> {

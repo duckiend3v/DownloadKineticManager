@@ -142,5 +142,6 @@ export const reasons: Record<string, string> = {
   unsupported: 'This media format is not supported.',
   ffmpegMissing: 'FFmpeg was not found. Set the FFmpeg folder in DKM settings.',
   timeout: 'The desktop app did not answer in time.',
+  busy: 'This download is already being added.',
   status: 'The server refused the media request.',
 };

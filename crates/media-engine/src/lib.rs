@@ -52,6 +52,8 @@ pub enum MediaError {
     Io(String),
     #[error("cancelled")]
     Cancelled,
+    #[error("the same request is already being added")]
+    Busy,
 }
 impl MediaError {
     /// Stable short code for IPC.
@@ -72,6 +74,7 @@ impl MediaError {
             Self::Verify(_) => "verify",
             Self::Io(_) => "disk",
             Self::Cancelled => "cancelled",
+            Self::Busy => "busy",
         }
     }
 }
