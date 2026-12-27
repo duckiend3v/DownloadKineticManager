@@ -223,7 +223,7 @@ export function SettingsView({
                 <select
                   id="set-block"
                   value={form.blockKib}
-                  onChange={(e) => updateNum('blockKib', e.target.value, 256)}
+                  onChange={(e) => updateNum('blockKib', e.target.value, 1024)}
                   className="h-8 w-full rounded-md border border-[var(--c-263244)] bg-[var(--c-0d1320)] px-2 text-[12.5px] text-[var(--c-e5e7eb)]"
                 >
                   {[64, 128, 256, 512, 1024].map((kb) => (
@@ -246,7 +246,7 @@ export function SettingsView({
                   min={1}
                   max={2048}
                   value={form.memoryMib}
-                  onChange={(e) => updateNum('memoryMib', e.target.value, 64)}
+                  onChange={(e) => updateNum('memoryMib', e.target.value, 96)}
                 />
               </div>
               <div>

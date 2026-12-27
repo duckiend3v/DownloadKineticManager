@@ -1,5 +1,50 @@
 # Download Kinetic Manager known issues
 
+## Phase 16 review (2026-12-27)
+
+- Fixed (P16-R1): 1 MiB blocks with the engine's 64 MiB default budget let
+  a job reserve only 61 of the 64 allowed workers. The engine default is
+  now 96 MiB (`default_budget_admits_the_maximum_worker_count`, which
+  reports 61 against 64 with the old value).
+- Fixed (P16-R2): the digest buffer split kept the first half's full
+  capacity, using 1.5 MiB instead of 1 MiB. `halves` releases it; tested.
+- Fixed (P16-R3): no test covered a read failure on the digest reader
+  thread; one now checks it is reported as a disk error.
+- P16-R4 (accepted): peak working set rose with 1 MiB blocks: single
+  8.5 to 11.5 MiB, static 8 17.2 to 25.5, adaptive 12.2 to 18.4 (1 GB,
+  `phase-16/final-ab.jsonl`), for +3 % to +50 % median throughput.
+- P16-R5: when IDM times out, `idm-compare.ps1` cannot stop that IDM
+  download, which may still run during the next trial. The four timeouts
+  were consecutive and are excluded from medians.
+
+## Phase 16 performance (2026-12-27)
+
+- P16-L1: every IDM comparison is loopback HTTP/1.1 on one machine with a
+  DRAM-less NVMe SSD (HFS512GEJ9X125N). WAN, TLS, real CDNs and HDDs were
+  not measured; no claim beyond these profiles.
+- P16-L2: multi-connection writes are still 2-5x slower than a single
+  stream on this SSD (1 GB static `write_ms` about 1.0-1.9 s against
+  0.3 s). The cause is not established: repeated runs of the same write
+  pattern varied 0.4-2.1 s. A sparse-file experiment looked promising but
+  inconclusive and needs an unsafe-free way to set the flag.
+- P16-L3: the full-file SHA-256 after a multi-connection download still
+  costs about 0.48 s/GB (hash-bound with SHA-NI).
+- P16-L4: adaptive admission reaches 25.6 MB/s on 4 MB/s-per-connection
+  origins against 30.4 MB/s for a fixed 8, because it ramps up; starting
+  higher costs a 429 on limited origins.
+- P16-L5: 4 of 28 IDM runs in the final comparison timed out at 180 s
+  (IDM showed no progress; the cause, possibly a dialog, was not visible to
+  the harness). They count as failures and are excluded from medians.
+- P16-L6: the per-burst disconnect profile cannot be repeated in serve
+  mode (the server cuts only its first connections), so retry savings are
+  shown by `interrupted_segment_requests_only_uncommitted_suffix` only.
+- P16-L7: each progress event carries the full 120-point speed history
+  (5.7 KB per download against 0.93 KB for the newest point). Measured
+  serialization is 5.2 us per download, so it was left as is.
+- P16-L8 (pre-existing, seen during Phase 16): the Windows Credential
+  Manager tests failed once in seven runs (a deleted secret was still
+  readable right after deletion). Not reproduced in isolation.
+
 ## Phase 15 review (2026-12-27)
 
 - Fixed (P15-R1): a crash after the finalize intent but before the writer

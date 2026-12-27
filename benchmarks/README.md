@@ -2,6 +2,16 @@
 
 Run from the project root in PowerShell 7 with Node and Cargo on PATH.
 
+## Phase 16 DKM versus IDM and A/B runs
+
+```powershell
+# Alternate DKM (default and fixed 8) with IDM's command line; -BaselineCli
+# adds a second DKM binary, -NoIdm skips IDM, modes staticN/adaptiveN[bK].
+pwsh -NoProfile -File benchmarks/idm-compare.ps1 -SizeBytes 1000000000 -Rounds 7 -Vdm 'adaptive,static' -Out work/idm-1GB.jsonl
+node benchmarks/p16-idm-sum.cjs work/idm-1GB.jsonl
+node benchmarks/p16-sum.cjs work/p09-run/raw-runs.jsonl
+```
+
 ## Phase 09 reproducible suite, profiling, and IDM import
 
 ```powershell

@@ -443,22 +443,16 @@ fn write_stream(
         part.rewind().map_err(disk("rewind for digest"))?;
         // All producers have finished; release idle spares and cap at the
         // lesser of 1 MiB and the job's reserved payload permit budget.
-        let mut buffer = buffers.take_verify_buffer();
-        let mut checked = 0u64;
-        loop {
-            if token.is_cancelled() {
+        let buffer = buffers.take_verify_buffer();
+        let checked = match verify_digest(part.as_file(), buffer, &mut hash, &token) {
+            Err(Error::Cancelled) => {
                 if let Some(j) = journal {
                     j.save(part.as_file(), &spans, written, true)?;
                 }
                 return Err(Error::Cancelled);
             }
-            let n = part.read(&mut buffer).map_err(disk("read for digest"))?;
-            if n == 0 {
-                break;
-            }
-            hash.update(&buffer[..n]);
-            checked += n as u64;
-        }
+            other => other?,
+        };
         if checked != written {
             return Err(Error::Integrity);
         }
@@ -526,6 +520,68 @@ fn write_stream(
     })
 }
 
+/// Split a buffer into two halves whose combined capacity stays within the
+/// original length (`split_off` alone keeps the first half's old capacity).
+fn halves(mut buffer: Vec<u8>) -> (Vec<u8>, Vec<u8>) {
+    let second = buffer.split_off(buffer.len().div_ceil(2));
+    buffer.shrink_to_fit();
+    (buffer, second)
+}
+
+/// Hash `file` from its current position to the end and return the byte
+/// count. One thread reads while this one hashes, so the digest costs about
+/// the hashing time alone instead of reading plus hashing. `buffer` is split
+/// in two halves that alternate, keeping memory within the job's budget.
+fn verify_digest(
+    file: &std::fs::File,
+    buffer: Vec<u8>,
+    hash: &mut Sha256,
+    token: &CancellationToken,
+) -> Result<u64, Error> {
+    let (first, second) = halves(buffer);
+    let (full_tx, full_rx) = std::sync::mpsc::sync_channel::<(Vec<u8>, usize)>(1);
+    let (empty_tx, empty_rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(2);
+    for b in [first, second].into_iter().filter(|b| !b.is_empty()) {
+        empty_tx.send(b).expect("capacity two");
+    }
+    std::thread::scope(|scope| {
+        let reader = scope.spawn(move || -> Result<(), Error> {
+            let mut file = file;
+            // Ends when the hasher drops its receivers (done, failed or cancelled).
+            while let Ok(mut b) = empty_rx.recv() {
+                if token.is_cancelled() {
+                    return Err(Error::Cancelled);
+                }
+                let n = file.read(&mut b).map_err(disk("read for digest"))?;
+                if full_tx.send((b, n)).is_err() || n == 0 {
+                    break;
+                }
+            }
+            Ok(())
+        });
+        let mut checked = 0u64;
+        let result = loop {
+            let Ok((b, n)) = full_rx.recv() else {
+                break Ok(());
+            };
+            if n == 0 {
+                break Ok(());
+            }
+            if token.is_cancelled() {
+                break Err(Error::Cancelled);
+            }
+            hash.update(&b[..n]);
+            checked += n as u64;
+            // A closed reader shows up as the next recv failing.
+            let _ = empty_tx.send(b);
+        };
+        drop(full_rx);
+        drop(empty_tx);
+        let read = reader.join().map_err(|_| Error::WorkerFailed)?;
+        result.and(read).map(|()| checked)
+    })
+}
+
 async fn enqueue(tx: &Pipe, message: Message, token: &CancellationToken) -> Result<(), Error> {
     tokio::select! {biased;
         _=token.cancelled()=>Err(Error::Cancelled),
@@ -586,7 +642,18 @@ async fn pump(
                 cursor.submit(Block::Owned(std::mem::take(&mut block)),tx,token).await?;
                 continue;
             }
-            next=body.next_chunk()=>next?
+            next=body.next_chunk()=>match next {
+                Ok(next)=>next,
+                Err(e)=>{
+                    // Bytes before a broken body are a valid prefix of the
+                    // range. Keep them so a retry resumes after them instead
+                    // of downloading up to a whole block again.
+                    if !block.is_empty() {
+                        cursor.submit(Block::Owned(std::mem::take(&mut block)),tx,token).await?;
+                    }
+                    return Err(e);
+                }
+            }
         };
         let Some(chunk) = next else { break };
         for limit in &tx.limits {
@@ -866,6 +933,59 @@ mod tests {
             assert!(matches!(rx.try_recv(),Ok(Message::Data(0,n,_)) if n==offset as u64));
         }
         assert!(rx.is_empty());
+    }
+    #[test]
+    fn pipelined_digest_matches_and_cancels() {
+        use std::io::Write;
+        let mut f = tempfile::tempfile().unwrap();
+        let data: Vec<u8> = (0..3_000_017u32).map(|i| (i * 7 + i / 255) as u8).collect();
+        f.write_all(&data).unwrap();
+        let expected: [u8; 32] = Sha256::digest(&data).into();
+        for len in [1, 64, 65_537, 1 << 20] {
+            let (a, b) = halves(vec![0; len]);
+            assert_eq!(a.len() + b.len(), len);
+            assert!(!a.is_empty());
+            assert!(a.capacity() + b.capacity() <= len + 16, "{len}");
+        }
+        for len in [64, 4096, 65_537, 1 << 20, 8 << 20] {
+            f.rewind().unwrap();
+            let mut h = Sha256::new();
+            let n = verify_digest(&f, vec![0; len], &mut h, &CancellationToken::new()).unwrap();
+            assert_eq!(n, data.len() as u64, "{len}");
+            assert_eq!(<[u8; 32]>::from(h.finalize()), expected, "{len}");
+        }
+        // Reading from the middle hashes only the rest.
+        f.seek(SeekFrom::Start(17)).unwrap();
+        let mut h = Sha256::new();
+        assert_eq!(
+            verify_digest(&f, vec![0; 4096], &mut h, &CancellationToken::new()).unwrap(),
+            data.len() as u64 - 17
+        );
+        assert_eq!(
+            <[u8; 32]>::from(h.finalize()),
+            <[u8; 32]>::from(Sha256::digest(&data[17..]))
+        );
+        // A read failure on the reader thread is reported, not hidden.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("w");
+        std::fs::write(&path, &data).unwrap();
+        let write_only = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        assert!(matches!(
+            verify_digest(
+                &write_only,
+                vec![0; 4096],
+                &mut Sha256::new(),
+                &CancellationToken::new()
+            ),
+            Err(Error::Disk("read for digest", _))
+        ));
+        let token = CancellationToken::new();
+        token.cancel();
+        f.rewind().unwrap();
+        assert_eq!(
+            verify_digest(&f, vec![0; 4096], &mut Sha256::new(), &token),
+            Err(Error::Cancelled)
+        );
     }
     #[test]
     fn real_rate_and_eta() {

@@ -176,10 +176,12 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
             for _ in 0..4 {
                 stream.write_all(&block).await?;
                 stream.flush().await?;
+                // Paced spans longer than the 200 ms partial-block flush, so
+                // progress has intermediate samples with 1 MiB blocks too.
                 tokio::time::sleep(Duration::from_millis(if path == "/slow" {
                     3000
                 } else {
-                    60
+                    100
                 }))
                 .await;
             }

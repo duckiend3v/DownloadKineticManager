@@ -1,0 +1,12 @@
+{"utc":"2026-12-27T09:32:48.269Z","burstId":1,"payloadRequests":8,"peakConcurrentPayload":3,"bytesOffered":100000000,"burstDurationMs":10557.671300000002,"status429":2,"status503":0,"disconnects":0}
+{"utc":"2026-12-27T09:33:02.574Z","burstId":2,"payloadRequests":8,"peakConcurrentPayload":3,"bytesOffered":100000000,"burstDurationMs":10929.0883,"status429":2,"status503":0,"disconnects":0}
+{"utc":"2026-12-27T09:33:16.752Z","burstId":3,"payloadRequests":8,"peakConcurrentPayload":3,"bytesOffered":100000000,"burstDurationMs":10931.370300000002,"status429":2,"status503":0,"disconnects":0}
+{"utc":"2026-12-27T09:33:30.480Z","burstId":4,"payloadRequests":8,"peakConcurrentPayload":3,"bytesOffered":100000000,"burstDurationMs":10484.8286,"status429":2,"status503":0,"disconnects":0}
+{"utc":"2026-12-27T09:33:44.275Z","burstId":5,"payloadRequests":8,"peakConcurrentPayload":3,"bytesOffered":100000000,"burstDurationMs":10540.096599999997,"status429":2,"status503":0,"disconnects":0}
+{"utc":"2026-12-27T09:33:58.400Z","burstId":6,"payloadRequests":8,"peakConcurrentPayload":3,"bytesOffered":100000000,"burstDurationMs":10886.784899999999,"status429":2,"status503":0,"disconnects":0}
+{"utc":"2026-12-27T09:34:12.627Z","burstId":7,"payloadRequests":8,"peakConcurrentPayload":3,"bytesOffered":100000000,"burstDurationMs":10957.11450000001,"status429":2,"status503":0,"disconnects":0}
+{"utc":"2026-12-27T09:34:26.377Z","burstId":8,"payloadRequests":8,"peakConcurrentPayload":3,"bytesOffered":100000000,"burstDurationMs":10522.976500000004,"status429":2,"status503":0,"disconnects":0}
+{"utc":"2026-12-27T09:34:40.155Z","burstId":9,"payloadRequests":8,"peakConcurrentPayload":3,"bytesOffered":100000000,"burstDurationMs":10512.352599999998,"status429":2,"status503":0,"disconnects":0}
+{"utc":"2026-12-27T09:34:54.284Z","burstId":10,"payloadRequests":8,"peakConcurrentPayload":3,"bytesOffered":100000000,"burstDurationMs":10885.911299999992,"status429":2,"status503":0,"disconnects":0}
+{"utc":"2026-12-27T09:35:08.460Z","burstId":11,"payloadRequests":8,"peakConcurrentPayload":3,"bytesOffered":100000000,"burstDurationMs":10931.57699999999,"status429":2,"status503":0,"disconnects":0}
+{"utc":"2026-12-27T09:35:22.209Z","burstId":12,"payloadRequests":8,"peakConcurrentPayload":3,"bytesOffered":100000000,"burstDurationMs":10502.447000000015,"status429":2,"status503":0,"disconnects":0}

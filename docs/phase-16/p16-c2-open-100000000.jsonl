@@ -1,0 +1,16 @@
+{"utc":"2026-12-27T09:25:31.9683036Z","product":"dkm-adaptive","round":0,"size_bytes":100000000,"elapsed_ms":220.0,"mbps":454.62,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:25:36.3659537Z","product":"base-adaptive","round":0,"size_bytes":100000000,"elapsed_ms":188.9,"mbps":529.38,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:25:40.6996218Z","product":"base-adaptive","round":1,"size_bytes":100000000,"elapsed_ms":178.6,"mbps":559.89,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:25:45.0467740Z","product":"dkm-adaptive","round":1,"size_bytes":100000000,"elapsed_ms":197.1,"mbps":507.3,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:25:49.3958784Z","product":"dkm-adaptive","round":2,"size_bytes":100000000,"elapsed_ms":192.5,"mbps":519.44,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:25:53.7163734Z","product":"base-adaptive","round":2,"size_bytes":100000000,"elapsed_ms":172.0,"mbps":581.38,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:25:58.0571693Z","product":"base-adaptive","round":3,"size_bytes":100000000,"elapsed_ms":183.9,"mbps":543.84,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:26:02.3982737Z","product":"dkm-adaptive","round":3,"size_bytes":100000000,"elapsed_ms":192.3,"mbps":519.94,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:26:06.7394030Z","product":"dkm-adaptive","round":4,"size_bytes":100000000,"elapsed_ms":197.2,"mbps":507.03,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:26:11.1049408Z","product":"base-adaptive","round":4,"size_bytes":100000000,"elapsed_ms":212.5,"mbps":470.53,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:26:15.4414857Z","product":"base-adaptive","round":5,"size_bytes":100000000,"elapsed_ms":185.1,"mbps":540.29,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:26:19.7870600Z","product":"dkm-adaptive","round":5,"size_bytes":100000000,"elapsed_ms":197.7,"mbps":505.72,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:26:24.1294004Z","product":"dkm-adaptive","round":6,"size_bytes":100000000,"elapsed_ms":200.6,"mbps":498.44,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:26:28.4560917Z","product":"base-adaptive","round":6,"size_bytes":100000000,"elapsed_ms":183.9,"mbps":543.74,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:26:32.7679955Z","product":"base-adaptive","round":7,"size_bytes":100000000,"elapsed_ms":171.0,"mbps":584.79,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}
+{"utc":"2026-12-27T09:26:37.1135164Z","product":"dkm-adaptive","round":7,"size_bytes":100000000,"elapsed_ms":189.5,"mbps":527.63,"status":"ok","verified":true,"idm_version":"v6.43b21 Trial","server_args":""}

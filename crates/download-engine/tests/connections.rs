@@ -428,6 +428,9 @@ async fn controller_respects_a_limited_origin() {
     let s = Origin::start("limited").await;
     let m = s.download(&Engine::default(), cfg(8, true)).await.unwrap();
     assert!(m.increases >= 1);
+    // Slow start may overshoot the origin's limit once; it must then back off.
+    assert!(s.counts.rejected.load(SeqCst) <= 1);
+    assert!(m.limit <= 3);
     assert_eq!(s.counts.peak.load(SeqCst), 3);
     assert_eq!(m.active_requests, 0);
     assert_eq!(m.bytes, s.size as u64);

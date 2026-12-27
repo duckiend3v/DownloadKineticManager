@@ -508,6 +508,33 @@ Status: accepted under the Phase 15 request of 2026-12-27 (no stack change).
 - Review on 2026-12-27: crash recovery also writes Mark-of-the-Web before
   publishing a recovered file; no stack or architecture change.
 
+## ADR-025 - Phase 16 performance defaults
+
+Status: accepted under the Phase 16 request of 2026-12-27 (no stack or
+architecture change). Evidence in [Benchmarks](BENCHMARKS.md).
+
+- Adaptive admission keeps its start of two requests and now grows by
+  doubling until its first reduction (slow start), then by one. Rejected:
+  starting at four, which drew a 429 from a three-request origin on every
+  download.
+- The post-transfer SHA-256 reads on one thread while hashing on another,
+  within the job's existing buffer budget.
+- Default disk block 1 MiB (was 256 KiB). The default payload budget is
+  96 MiB (was 64) in both the engine and the desktop, so eight jobs of
+  eight connections, or one job of 64, fit. Peak memory per job rises by
+  3-8 MiB (review of 2026-12-27).
+  Existing saved settings are kept.
+- Bytes received before a broken response body are written before the
+  error is reported, so retries resume exactly after them.
+- Release profile unchanged: fat LTO with one codegen unit showed no
+  measurable benefit and a much longer build.
+- Default worker count stays 8 (IDM's default observed on the test machine
+  is also 8).
+- Benchmarks may drive IDM through its documented command line
+  (`IDMan.exe /d /p /f /n`) without changing its settings, approved by the
+  user on 2026-12-27. This supersedes the manual-only rule in
+  [the IDM guide](IDM-BENCHMARK-GUIDE.md).
+
 ## Changing a decision
 
 Document the problem, options, trade-offs, test plan and impact on existing

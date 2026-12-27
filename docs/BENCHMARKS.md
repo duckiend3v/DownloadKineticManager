@@ -1,5 +1,100 @@
 # VelocityDM benchmark protocol
 
+## Phase 16 final performance optimization
+
+Same machine as Phase 09 (Windows 11 Pro 22631, i5-13500HX, 15.7 GiB RAM,
+NVMe `HFS512GEJ9X125N` on `D:` NTFS, Rust 1.91.1 release, Node 26.15.0),
+2026-12-27. Baseline CLI: commit `8e21e93`, SHA-256 prefix `15692A21CF20`.
+Every output was verified by SHA-256 outside the timer and deleted; round
+0 is a warm-up and is excluded. Raw rows: [phase-16/](phase-16/).
+Medians with [min..max]; n is measured runs.
+
+### Baseline (run-benchmark.ps1, 5 rounds)
+
+| Size | Mode | MB/s | write ms | verify ms | RAM MiB |
+|---|---|---:|---:|---:|---:|
+| 100MB | single | 533.5 [445..718] | 20 | 0 | 8.5 |
+| 100MB | static 8 | 470.8 [246..504] | 71 | 62 | 17.1 |
+| 100MB | adaptive | 510.5 [310..543] | 42 | 62 | 10.4 |
+| 1GB | single | 645.9 [585..942] | 309 | 0 | 8.9 |
+| 1GB | static 8 | 419.3 [316..498] | 1053 | 626 | 17.7 |
+| 1GB | adaptive | 364.7 [319..505] | 1349 | 624 | 11.5 |
+
+Bottlenecks: (1) multi-connection writes to one NTFS file (see P16-L2);
+(2) the full-file SHA-256 after a multi-connection download, measured as
+510 ms/GiB hashing (SHA-NI) plus 167 ms/GiB cached reading; (3) adaptive
+admission ramping one connection per step. CPU stayed under 1 % of the 20
+logical processors. A standalone write test (1 GiB, 256 KiB blocks,
+5 random-order runs with 6 s pauses) gave sequential 1323 ms
+[411..2104], 8 interleaved regions 2003 [605..2366], set_len 1702,
+sparse 1249, one file per region plus merge 1842: all ranges overlap, so
+no write-path change was made.
+
+### Changes, before and after
+
+| Change | Workload | Before | After | Kept |
+|---|---|---:|---:|---|
+| Adaptive slow start | 100 MB, 4 MB/s per conn, 20 ms (n=7) | 18.1 [18..18] | 25.6 [25..26] | yes |
+| | 1 GB loopback (n=7) | 436.5 [353..502] | 437.9 [327..529] | |
+| | 3-request origin, 4 MB/s per conn, 20 MB / 100 MB (n=5) | 6.0 / 9.1 | 6.8 / 9.4, same 429 count (5 / 10) | |
+| Adaptive start at 4 | 100 MB, 4 MB/s per conn (n=5) | 25.5 | 28.5 | no: one 429 per download on a 3-request origin (`controller_respects_a_limited_origin`) |
+| Pipelined digest | verify ms, 1 GB static / adaptive (n=7) | 638 / 634 | 480 / 481 | yes |
+| | verify ms, 100 MB | 63 | 48 | |
+| 1 MiB blocks (vs 256 KiB) | 100 MB static / adaptive (n=7) | 498.9 / 606.3 | 618.7 / 602.2 | yes |
+| | 1 GB static / adaptive (n=7) | 529.1 / 576.9 | 600.8 / 646.6 | |
+| Keep bytes before a broken body | `interrupted_segment_requests_only_uncommitted_suffix` | retry from 262144 | retry from 300000 (cut point) | yes |
+| Fat LTO, 1 codegen unit | 100 MB and 1 GB, 3 modes (n=7) | -14 % to +3 % median, all ranges overlap; verify unchanged | | no (build 99 s; binary 8.09 to 7.31 MB) |
+
+Final build against the baseline (run-benchmark.ps1, 5 rounds, 1 GB,
+[final-ab.jsonl](phase-16/final-ab.jsonl)): single 736.2 to 772.1 MB/s,
+static 8 321.1 [289..356] to 480.3 [396..581], adaptive 365.2 to 520.6;
+peak working set 8.5 to 11.5, 17.2 to 25.5 and 12.2 to 18.4 MiB. At
+100 MB: single 605.7 to 626.2, static 419.1 to 447.6, adaptive 490.9 to
+696.7 MB/s.
+
+Block-size ranges overlap; the decision also uses the Phase 09 result
+(1 MiB won 5/5 static pairs). The 4 GiB `large_real_file` test verified
+4,295,032,835 bytes (sha256 `547375d0…b40e`) in 19.0 s.
+
+### Worker counts (static and adaptive, 3 rounds)
+
+| Workers | 100 MB, 4 MB/s per conn, 20 ms | 50 MB, 16 MB/s shared, 20 ms |
+|---:|---:|---:|
+| 1 | 4.0 | 15.9 |
+| 4 | 15.6 | 15.6 |
+| 8 | 30.2 (adaptive 25.5) | 15.6 (adaptive 15.6) |
+| 16 | 57.5 (adaptive 36.3) | 15.6 |
+| 32 | 103.4 (adaptive 42.2) | 15.6 |
+| 64 | 172.2 | 15.5 |
+
+More connections only help when the origin limits each connection; with a
+shared bottleneck every count reaches the cap. The default stays 8.
+
+### Comparison with IDM
+
+IDM `v6.43b21 Trial`, default settings (not changed), driven by
+`IDMan.exe /d /p /f /n` through
+[idm-compare.ps1](../benchmarks/idm-compare.ps1); DKM is the Phase 16
+release CLI with default settings (`adaptive`) and a fixed 8 (`static`).
+Same server instance, object, destination folder (`D:`), one product at a
+time, order reversed every round, 4 s pause, 7 measured rounds. DKM is
+timed process start to exit; IDM from the command to the final file being
+complete and released. IDM keeps its temporary parts in
+`%APPDATA%\IDM` (drive `C:`, same SSD) and copies to `D:`, which is part
+of its normal behavior and of its time. The server log showed IDM using up
+to 8 connections.
+
+| Profile | IDM MB/s (ok/n) | DKM adaptive | DKM static 8 | Adaptive vs IDM |
+|---|---:|---:|---:|---:|
+| 100 MB loopback | 163.8 [162..183] (7/7) | 607.5 [522..661] | 608.7 | 371 % |
+| 1 GB loopback | 224.3 [128..410] (7/7) | 503.6 [371..663] | 558.4 | 225 % |
+| 100 MB, 4 MB/s per conn, 20 ms | 22.6 [23..24] (5/7) | 25.6 [26..26] | 30.4 | 114 % |
+| 50 MB, 16 MB/s shared, 20 ms | 14.6 [14..15] (6/7) | 15.6 [16..16] | 15.6 | 107 % |
+
+Before Phase 16 the per-connection profile was IDM 22.4 against DKM
+adaptive 18.1 (81 %). Every DKM run verified; IDM failures were 180 s
+timeouts (P16-L5). These are local loopback results, not WAN results.
+
 ## Phase 14 performance guard (P1)
 
 Paired A/B on the Phase 09 harness, same machine and protocol as Phase 09

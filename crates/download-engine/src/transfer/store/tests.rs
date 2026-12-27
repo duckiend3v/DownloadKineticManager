@@ -214,6 +214,8 @@ async fn disk_full_preserves_previous_commit() {
     let store = setup(dir.path(), &server.url).await;
     let engine = Engine::default()
         .with_disk(DiskConfig {
+            // 22 writes of 256 KiB: past the 4 MiB checkpoint, before the end.
+            block_bytes: 256 * 1024,
             fail_after: Some(22),
             ..Default::default()
         })

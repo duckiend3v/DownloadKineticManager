@@ -309,7 +309,9 @@ async fn interrupted_segment_requests_only_uncommitted_suffix() {
     assert_eq!(r.retries, 1);
     let spans = s.stats.intervals.lock().unwrap();
     assert_eq!(spans.len(), 5);
-    assert!(spans.contains(&(262144, 524289)), "{spans:?}");
+    // The first 300000 bytes arrived before the cut and were all kept, so
+    // the retry asks for exactly the rest of the segment.
+    assert!(spans.contains(&(300000, 524289)), "{spans:?}");
 }
 
 #[tokio::test]

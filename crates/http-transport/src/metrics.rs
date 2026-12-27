@@ -106,6 +106,9 @@ impl NetworkMonitor {
             .min(network.per_origin().get())
             .min(network.max_connections().get());
         let adaptive = network.adaptive();
+        // Start at two. Four was 12 % faster on per-connection limited
+        // origins but drew a 429 from a three-request origin on every
+        // download (Phase 16, docs/BENCHMARKS.md).
         let limit = if adaptive { ceiling.min(2) } else { ceiling };
         Self(Arc::new(Mutex::new(Task {
             stats: Metrics {
@@ -185,7 +188,15 @@ impl Task {
             self.probing = false;
             if self.stats.limit < self.ceiling {
                 self.probing = true;
-                self.stats.limit += 1;
+                // Slow start: double while no reduction has happened, so a
+                // download limited per connection reaches its useful level in
+                // a few steps; after the first reduction grow one at a time.
+                let step = if self.stats.reductions == 0 {
+                    self.stats.limit
+                } else {
+                    1
+                };
+                self.stats.limit = self.stats.limit.saturating_add(step).min(self.ceiling);
                 self.stats.increases += 1;
                 self.next = now + Duration::from_millis(400);
                 return true;
@@ -230,17 +241,32 @@ mod tests {
         let m = NetworkMonitor::new(DownloadConfig::default().network, 8, 3);
         let mut t = lock(&m.0);
         let now = Instant::now();
-        t.stats.active_workers = 4;
+        t.stats.active_workers = 8;
+        t.stats.limit = 2;
         assert!(t.observe(100., now));
+        assert_eq!(t.stats.limit, 4, "slow start doubles");
         assert!(!t.observe(120., now));
         assert!(t.observe(120., now + Duration::from_secs(1)));
+        assert_eq!(t.stats.limit, 8);
         assert!(!t.observe(123., now + Duration::from_secs(2)));
         assert!(t.observe(122., now + Duration::from_secs(3)));
-        assert_eq!(t.stats.limit, 3);
+        assert_eq!(t.stats.limit, 7);
+        // After a reduction, growth is additive.
+        assert!(t.observe(100., now + Duration::from_secs(6)));
+        assert_eq!(t.stats.limit, 8);
+        t.stats.limit = 6;
+        assert!(t.observe(200., now + Duration::from_secs(7)));
+        assert_eq!(t.stats.limit, 7);
         assert!(!t.observe(200., now + Duration::from_secs(4)));
         t.failure(false);
         t.failure(false);
-        assert_eq!(t.stats.limit, 1);
+        assert_eq!(t.stats.limit, 3);
+    }
+    #[test]
+    fn adaptive_starts_at_two_within_the_ceiling() {
+        let n = DownloadConfig::default().network;
+        assert_eq!(lock(&NetworkMonitor::new(n, 8, 1).0).stats.limit, 2);
+        assert_eq!(lock(&NetworkMonitor::new(n, 1, 1).0).stats.limit, 1);
     }
     #[test]
     fn plateau_at_ceiling_rolls_back() {
@@ -248,6 +274,7 @@ mod tests {
         let mut t = lock(&m.0);
         let now = Instant::now();
         t.stats.active_workers = 3;
+        t.stats.limit = 2;
         assert!(t.observe(100., now));
         assert!(!t.observe(104., now + Duration::from_secs(1)));
         assert!(t.observe(106., now + Duration::from_secs(2)));

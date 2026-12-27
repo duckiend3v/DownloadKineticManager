@@ -2,8 +2,21 @@
 
 This guide defines a controlled, repeatable procedure for comparing
 Internet Download Manager (IDM) with VelocityDM under matched conditions.
-VelocityDM never automates IDM, never bypasses its UI, and never fabricates
-or estimates IDM results.
+VelocityDM never bypasses IDM's UI or settings and never fabricates or
+estimates IDM results.
+
+## Automated runs (Phase 16)
+
+With the user's approval of 2026-12-27, IDM may also be driven through its
+documented command line by
+[idm-compare.ps1](../benchmarks/idm-compare.ps1), which never changes IDM
+settings:
+
+```powershell
+pwsh -NoProfile -File benchmarks/idm-compare.ps1 -SizeBytes 100000000 -Rounds 7 -Vdm 'adaptive,static' -Out work/idm.jsonl -ServerArgs '--per-request-bps,4000000,--latency-ms,20'
+```
+
+The manual procedure below remains valid.
 
 ## Preconditions
 

@@ -55,8 +55,11 @@ pub struct DiskConfig {
 impl Default for DiskConfig {
     fn default() -> Self {
         Self {
-            block_bytes: 256 * 1024,
-            memory_bytes: 64 * 1024 * 1024,
+            // 1 MiB: fewer, larger writes measured faster for multi-connection
+            // downloads in Phase 09 and Phase 16 (docs/BENCHMARKS.md).
+            block_bytes: 1024 * 1024,
+            // 96 slots: one job of MAX_WORKERS (64) plus the writer overhead.
+            memory_bytes: 96 * 1024 * 1024,
             preallocate: false,
             #[cfg(test)]
             fail_after: None,
@@ -273,6 +276,17 @@ mod tests {
                 Err(Error::InvalidDiskConfig)
             ));
         }
+    }
+    #[tokio::test]
+    async fn default_budget_admits_the_maximum_worker_count() {
+        let b = Budget::new(DiskConfig::default()).unwrap();
+        let mut limit = shared_types::DownloadConfig::MAX_WORKERS;
+        let r = b
+            .reserve(&mut limit, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(limit, shared_types::DownloadConfig::MAX_WORKERS);
+        drop(r);
     }
     #[tokio::test]
     async fn reservation_is_atomic_cancellable_and_released() {

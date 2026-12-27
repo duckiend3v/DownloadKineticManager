@@ -83,8 +83,11 @@ impl DesktopSettings {
             default_workers: 8,
             adaptive_concurrency: true,
             dynamic_segmentation: false,
-            block_kib: 256,
-            memory_mib: 64,
+            // 1 MiB blocks (Phase 16); 96 MiB keeps eight jobs of eight
+            // connections, (8 + 3) MiB each, from waiting on one another,
+            // and admits one job of 64 connections. Same as the engine.
+            block_kib: 1024,
+            memory_mib: 96,
             preallocate: false,
             progress_hz: 6,
             close_to_tray: true,

@@ -103,8 +103,9 @@ FULL synchronous mode. WAL allows committed reads during short transactions.
 
 This section supersedes the fixed 256 KiB block descriptions below.
 Configure an Engine with DiskConfig before sharing it across callers.
-The default payload budget is 64 MiB. Divide by the block size (64, 128,
-256, 512 or 1024 KiB, default 256) and round down. Require at least four
+The default payload budget is 96 MiB (64 before Phase 16). Divide by the block size (64, 128,
+256, 512 or 1024 KiB, default 1024 since Phase 16, when the default
+budget became 96 MiB) and round down. Require at least four
 slots. Reserve W + 3 slots atomically before HTTP preparation, where W
 is the maximum simultaneous producers after network and memory caps.
 The extra slots cover two FIFO entries and the writer. A static plan may
