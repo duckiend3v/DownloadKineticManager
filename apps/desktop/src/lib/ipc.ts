@@ -81,6 +81,13 @@ export interface AddDownloadInput {
   confirmOverwrite?: boolean;
 }
 
+export interface BrowserOffer {
+  token: string;
+  url: string;
+  fileName: string;
+  directory: string;
+}
+
 export const api = {
   async engineStatus(): Promise<EngineStatus> {
     return parseStatus(await invoke<unknown>('engine_status'));
@@ -163,6 +170,13 @@ export const api = {
         // Ignore malformed settings payloads
       }
     }),
+  /** Browser downloads waiting for the name and folder (ADR-030). */
+  pendingBrowserDownloads: () => invoke<BrowserOffer[]>('pending_browser_downloads'),
+  confirmBrowserDownload: (token: string, fileName: string, directory: string, start: boolean) =>
+    invoke<unknown>('confirm_browser_download', { token, fileName, directory, start }),
+  discardBrowserDownload: (token: string) => invoke<void>('discard_browser_download', { token }),
+  onBrowserConfirm: (handler: () => void): Promise<UnlistenFn> =>
+    listen('browser:confirm', () => handler()),
   onOpenNewDownload: (handler: () => void): Promise<UnlistenFn> =>
     listen('ui:open-new-download', () => handler()),
   openDownload: (id: number, confirmed: boolean) =>

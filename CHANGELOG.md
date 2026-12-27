@@ -8,6 +8,14 @@ migration when they do.
 
 ## [Unreleased]
 
+### Added
+
+- A **Download file** dialog for downloads taken from the browser, like
+  IDM: check or change the file name and folder (with **Browse**), then
+  **Start download**, **Download later** or **Cancel** (ADR-030). Turn it
+  off with *Ask for the name and folder of browser downloads* in
+  Settings.
+
 ### Changed
 
 - Settings save themselves half a second after each change, and at once

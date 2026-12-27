@@ -4,6 +4,17 @@ User-facing summary: [Known limitations](LIMITATIONS.md).
 
 ## Phase 19 IDM-style capture (2026-12-27)
 
+- Added (ADR-030, user request): save dialog for browser downloads.
+  Evidence: `confirm.rs` unit tests; native E2E on Chrome 160, Edge 159
+  and Brave 159 drives DKM's window over CDP, checks no file is written
+  before the answer, the suggested names and a rename.
+- P19-L7: an offer waiting in the dialog is lost if DKM exits before the
+  answer (it lives in memory with the cookie); start it again from the
+  browser.
+- Fixed: `tests/desktop.smoke.mts` left the isolated native host
+  registered, which made the next native E2E fail with a foreign
+  registration; it now unregisters.
+
 - Fixed (P19-R4, user report): settings changed without pressing Save
   were lost. Settings now autosave (`tests/autosave.test.mts`; desktop
   smoke toggles "Sort new downloads into category folders", leaves the

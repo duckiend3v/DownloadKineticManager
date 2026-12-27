@@ -1,5 +1,5 @@
 import { chromium } from 'playwright-core';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -186,6 +186,11 @@ try {
   }
 } finally {
   app.kill();
+  // The app registers the isolated native host for its data folder at
+  // startup; remove it so later runs see no foreign registration.
+  execFileSync('pwsh', ['-NoProfile', '-File', 'scripts/native-host.ps1', '-Unregister'], {
+    env: { ...process.env, DKM_DATA_DIR: dataDir },
+  });
   await bench.close();
   await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   await rm(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

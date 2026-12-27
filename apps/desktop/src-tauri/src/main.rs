@@ -2,6 +2,7 @@
 mod batch;
 mod browser;
 mod commands;
+mod confirm;
 mod features;
 mod install;
 mod manager;
@@ -144,6 +145,9 @@ fn main() -> tauri::Result<()> {
             commands::arm_shutdown,
             commands::cancel_shutdown,
             commands::autostart_enabled,
+            confirm::pending_browser_downloads,
+            confirm::confirm_browser_download,
+            confirm::discard_browser_download,
         ])
         .run(tauri::generate_context!())
 }

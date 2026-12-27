@@ -107,7 +107,42 @@ const env = {
   DKM_DATA_DIR: join(dir, 'data'),
   DKM_DOWNLOAD_DIR: downloads,
   WEBVIEW2_USER_DATA_FOLDER: join(dir, 'webview'),
+  // Lets the test press buttons in DKM's own window (the save dialog).
+  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
+    '--remote-debugging-port=0 --remote-debugging-address=127.0.0.1',
 };
+// DKM's window, reached over the WebView's debugging port.
+let app;
+async function desktop() {
+  if (app) return app;
+  let port = 0;
+  for (let i = 0; i < 150 && !port; i++) {
+    const file = await readFile(
+      join(env.WEBVIEW2_USER_DATA_FOLDER, 'EBWebView', 'DevToolsActivePort'),
+      'utf8',
+    ).catch(() => '');
+    port = Number(file.split('\n')[0]);
+    if (!port) await sleep(100);
+  }
+  assert.ok(port, 'DKM window debugging port');
+  const b = await chromium.connectOverCDP('http://127.0.0.1:' + port, { timeout: 10000 });
+  const c = b.contexts()[0];
+  app = c.pages()[0] ?? (await c.waitForEvent('page'));
+  app.setDefaultTimeout(15000);
+  return app;
+}
+// Answers DKM's "Download file" dialog (ADR-030): checks the suggested
+// name, optionally renames, and starts the download.
+async function confirmSave(suggested, rename) {
+  const w = await desktop();
+  const dialog = w.getByRole('dialog', { name: 'Download file' });
+  await dialog.waitFor();
+  const name = dialog.locator('input').first();
+  assert.equal(await name.inputValue(), suggested);
+  if (rename) await name.fill(rename);
+  await dialog.getByRole('button', { name: 'Start download' }).click();
+  await dialog.waitFor({ state: 'detached' });
+}
 const exe = process.env.DKM_BROWSER;
 const google = exe.includes('Google');
 let ctx,
@@ -184,7 +219,12 @@ try {
   await popup.locator('#manual button').click();
   await popup.locator('#send').click();
   await popup.getByText(/Accepted by DKM/).waitFor();
+  // Nothing is written before the user answers the dialog.
+  await sleep(1500);
+  assert.equal(existsSync(join(downloads, 'manual.zip')), false);
+  await confirmSave('manual.zip');
   await verify('manual.zip');
+  console.log('PASS save dialog before a browser download starts');
   const tray = execFileSync(
     'pwsh',
     [
@@ -222,13 +262,16 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
   const d = await download('a');
   console.log('capture', await d.failure());
   assert.ok(await d.failure());
+  await confirmSave('capture.zip');
   await verify('capture.zip');
   // Drive-like: redirect, signed query, cookie-only file, no ETag.
   await page.goto(url + '/drive');
   const drive = await download('#drive');
   console.log('drive capture', await drive.failure());
   assert.ok(await drive.failure(), 'the browser download was handed over');
-  await verify('Drive Report.bin');
+  // The server's name is suggested; the user's choice wins.
+  await confirmSave('Drive Report.bin', 'Renamed Report.bin');
+  await verify('Renamed Report.bin');
   const fromDkm = driveSeen.filter((r) => r.cookie === 'SID=signed-in');
   assert.ok(fromDkm.length >= 2, 'browser plus DKM requests carried the cookie');
   assert.ok(
@@ -244,7 +287,7 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
   }
   console.log('PASS Drive-like signed, redirected, cookie-only download captured');
   // Alt+click leaves the download to the browser.
-  await rm(join(downloads, 'Drive Report.bin'));
+  await rm(join(downloads, 'Renamed Report.bin'));
   const [kept] = await Promise.all([
     page.waitForEvent('download'),
     page.locator('#drive').click({ modifiers: ['Alt'], noWaitAfter: true }),
@@ -254,6 +297,12 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
   await sleep(1500);
   assert.equal(existsSync(join(downloads, 'Drive Report.bin')), false);
   console.log('PASS Alt+click keeps the download in the browser');
+  // The remaining cases check the handoff itself: turn the dialog off in
+  // Settings (saved at once, ADR-030 keeps it a user choice).
+  const w = await desktop();
+  await w.getByRole('button', { name: 'Settings' }).first().click();
+  await w.getByRole('switch', { name: 'Ask for the name and folder of browser downloads' }).click();
+  await w.getByText('Settings saved.').first().waitFor();
   await page.goto(url);
   const post = await download('button');
   assert.equal(await post.failure(), null);

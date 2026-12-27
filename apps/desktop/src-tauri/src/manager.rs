@@ -213,7 +213,7 @@ fn parse_sha256(raw: Option<&str>) -> Result<Option<[u8; 32]>, String> {
     Ok(Some(out))
 }
 
-fn derive_file_name(url: &Url, requested: Option<&str>) -> Result<String, String> {
+pub(crate) fn derive_file_name(url: &Url, requested: Option<&str>) -> Result<String, String> {
     if let Some(name) = requested.map(str::trim).filter(|s| !s.is_empty()) {
         if !safe_component(name) {
             return Err(

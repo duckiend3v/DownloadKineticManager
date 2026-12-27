@@ -300,6 +300,10 @@ async fn one(
     if d.expired() || m.is_quitting() {
         return Err("timeout");
     }
+    // A replayed commit while the dialog is open must not start it.
+    if row.task.is_none() && crate::confirm::is_waiting(&row.token) {
+        return Ok(Value::Null);
+    }
     let task = match row.task {
         Some(id) => id,
         None => {
@@ -320,6 +324,14 @@ async fn one(
                     }
                 },
             );
+            // A single download the user started in the browser waits for
+            // the file name and folder (ADR-030); the extension only needs
+            // to know DKM accepted it. Batches start as before.
+            if matches!(r.op, Op::Commit | Op::AddDownload)
+                && crate::confirm::ask(m, &row.token, req.clone()).await
+            {
+                return Ok(Value::Null);
+            }
             m.enqueue(req, Some(row.token))
                 .await
                 .map_err(|_| "queue")?

@@ -58,6 +58,10 @@ pub struct DesktopSettings {
     /// Offer (never start) downloads for links copied to the clipboard.
     #[serde(default)]
     pub clipboard_watch: bool,
+    /// Ask for the file name and folder before a download taken over from
+    /// the browser starts, as IDM does. On by default.
+    #[serde(default = "default_true")]
+    pub confirm_browser_downloads: bool,
     #[serde(default)]
     pub launch_at_startup: bool,
     #[serde(default)]
@@ -101,6 +105,7 @@ impl DesktopSettings {
             duplicate: Default::default(),
             schedule: Default::default(),
             clipboard_watch: false,
+            confirm_browser_downloads: true,
             launch_at_startup: false,
             minimize_to_tray: false,
             notify_on_error: true,

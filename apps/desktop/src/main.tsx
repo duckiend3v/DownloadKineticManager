@@ -22,6 +22,7 @@ import { DownloadDetails } from './components/DownloadDetails';
 import { QueueView } from './components/QueueView';
 import { SettingsView } from './components/SettingsView';
 import { NewDownloadDialog } from './components/NewDownloadDialog';
+import { BrowserConfirmDialog } from './components/BrowserConfirmDialog';
 import { RenewUrlDialog } from './components/RenewUrlDialog';
 import { CommandPalette } from './components/CommandPalette';
 import { ContextMenu } from './components/ContextMenu';
@@ -629,6 +630,7 @@ function MainApp() {
         )}
       </div>
 
+      <BrowserConfirmDialog onStarted={() => setNav('all')} />
       <NewDownloadDialog
         open={newDialogOpen}
         settings={settingsQuery.data ?? null}

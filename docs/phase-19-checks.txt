@@ -32,3 +32,12 @@ Native E2E with Content-Disposition name "Drive Report.bin":
   Chrome 160, Edge 159, Brave 159: all PASS
 pnpm extension:smoke: not valid on this machine now (installed DKM 0.3.0 running, P19-L5)
 Save As hold: not automatable under Playwright (P19-R3)
+
+Autosave and save dialog (ADR-030), 2026-12-28:
+cargo fmt, clippy -D warnings: exit 0
+cargo test --workspace --locked --no-fail-fast: 224 passed, 0 failed, 5 ignored
+cargo deny check: ok; pnpm format:check, lint, typecheck, test (67/67): pass
+pnpm smoke:desktop (isolated build): PASS 4 of 4 runs (1 earlier run failed the
+  startup background colour check before any settings step, P19-L6)
+Native E2E with the save dialog driven over CDP:
+  Chrome 160, Edge 159, Brave 159: all PASS

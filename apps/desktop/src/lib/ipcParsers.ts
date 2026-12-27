@@ -75,6 +75,7 @@ export interface DesktopSettings {
   duplicate: DuplicatePolicy;
   schedule: Schedule;
   clipboardWatch: boolean;
+  confirmBrowserDownloads: boolean;
   launchAtStartup: boolean;
   minimizeToTray: boolean;
   notifyOnError: boolean;
@@ -394,6 +395,7 @@ export function parseSettings(value: unknown): DesktopSettings {
     duplicate: s.duplicate === 'skip' || s.duplicate === 'overwrite' ? s.duplicate : 'rename',
     schedule: parseSchedule(s.schedule),
     clipboardWatch: bool(s.clipboardWatch),
+    confirmBrowserDownloads: bool(s.confirmBrowserDownloads, true),
     launchAtStartup: bool(s.launchAtStartup),
     minimizeToTray: bool(s.minimizeToTray),
     notifyOnError: bool(s.notifyOnError, true),

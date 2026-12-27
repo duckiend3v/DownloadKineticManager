@@ -624,3 +624,24 @@ every release. `latest.json` lists `windows-x86_64-nsis` only, so a copy
 installed from an earlier MSI does not update itself: uninstall it and
 install the NSIS build. `windows/cleanup.wxs` stays in the tree, unused,
 in case the MSI returns.
+
+## ADR-030 - Confirm the name and folder of browser downloads
+
+Status: accepted (2026-12-28, requested by the user).
+
+Like IDM, a single download taken over from the browser (capture commit
+or **Download with DKM**) does not start at once: DKM comes forward with
+a dialog showing the suggested file name (from `Content-Disposition`)
+and folder (category folder when sorting is on), with **Start download**,
+**Download later** and **Cancel**. Batches from the popup start as
+before. The setting `confirmBrowserDownloads` (on by default) turns the
+dialog off.
+
+The request, including the browser cookie, waits in desktop memory
+(`confirm.rs`, at most 16, 30 minutes); the window receives only the
+URL, name, folder and the reservation token. The extension still gets
+`accepted` once DKM holds the download, so the browser download is
+cancelled as before; a commit replayed while the dialog is open does not
+start the task. If DKM exits before the answer, the download is lost and
+must be started again from the browser. When 16 offers already wait, a
+new one starts without asking so none is lost.

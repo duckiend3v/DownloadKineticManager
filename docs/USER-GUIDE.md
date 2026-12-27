@@ -21,7 +21,9 @@
   links and sites where you are signed in (Google Drive and similar): DKM
   receives the site's cookies for that file. Hold **Alt** while clicking to
   let the browser download instead, or turn off **Automatic capture** in
-  the extension popup. You can also right-click a link and choose
+  the extension popup. Before a browser download starts, DKM asks for the file name and
+  folder (**Download file** dialog); turn this off in Settings with
+  *Ask for the name and folder of browser downloads*. You can also right-click a link and choose
   **Download with DKM**, or send selected or all links from the popup.
 - **Clipboard**: when turned on, DKM offers links you copy. Nothing starts
   until you accept.
