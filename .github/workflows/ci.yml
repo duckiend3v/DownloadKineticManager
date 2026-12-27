@@ -20,6 +20,8 @@ jobs:
       - run: pnpm build
       - run: pnpm extension:build
       - run: rustup toolchain install
+      # tauri-build needs the bundled native host (externalBin) to exist.
+      - run: node apps/desktop/scripts/sidecar.mjs debug
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --locked

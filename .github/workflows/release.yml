@@ -36,6 +36,9 @@ jobs:
           $v = (Get-Content apps/desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           if ("v$v" -ne $env:TAG) { throw "Tag $env:TAG does not match version $v" }
 
+      # tauri-build needs the bundled native host (externalBin) to exist.
+      - run: node apps/desktop/scripts/sidecar.mjs release
+
       - name: Tests
         run: |
           pnpm test
