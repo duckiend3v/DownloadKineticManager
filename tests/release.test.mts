@@ -19,6 +19,7 @@ interface TauriConf {
     windows: {
       nsis: { installMode: string; displayLanguageSelector?: boolean };
       webviewInstallMode: { type: string };
+      wix?: unknown;
     };
   };
   plugins: {

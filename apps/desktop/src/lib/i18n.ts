@@ -168,7 +168,7 @@ export interface Messages {
   closeToTrayDesc: string;
   notifyOnCompleteLabel: string;
   notifyOnCompleteDesc: string;
-  saveSettings: string;
+  settingsNotSaved: string;
   saving: string;
   settingsSaved: string;
   checkingEngine: string;
@@ -366,7 +366,7 @@ export const MESSAGES: Record<Locale, Messages> = {
     closeToTrayDesc: 'Keep downloads running when closing the main window.',
     notifyOnCompleteLabel: 'Completion notifications',
     notifyOnCompleteDesc: 'Show toast alerts when transfers complete, fail, or need renewal.',
-    saveSettings: 'Save settings',
+    settingsNotSaved: 'Not saved:',
     saving: 'Saving…',
     settingsSaved: 'Settings saved.',
     checkingEngine: 'Checking engine…',
@@ -559,7 +559,7 @@ export const MESSAGES: Record<Locale, Messages> = {
     closeToTrayDesc: 'Giữ tải xuống chạy nền khi đóng cửa sổ chính.',
     notifyOnCompleteLabel: 'Thông báo hoàn tất',
     notifyOnCompleteDesc: 'Hiện thông báo khi tải hoàn tất, lỗi hoặc cần gia hạn URL.',
-    saveSettings: 'Lưu cài đặt',
+    settingsNotSaved: 'Chưa lưu được:',
     saving: 'Đang lưu…',
     settingsSaved: 'Đã lưu cài đặt.',
     checkingEngine: 'Đang kiểm tra engine…',

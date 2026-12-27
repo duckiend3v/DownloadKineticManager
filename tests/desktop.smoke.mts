@@ -93,10 +93,18 @@ try {
     assert.equal(await values.last().innerText(), duration(last.uptime_ms));
     assert.equal(await values.first().innerText(), 'v' + last.version);
 
-    // Save progressHz setting
+    // Settings save themselves: no Save button.
+    assert.equal(await page.getByRole('button', { name: 'Save settings' }).count(), 0);
     await page.locator('#set-hz').fill('8');
-    await page.getByRole('button', { name: 'Save settings' }).click();
-    await page.getByText('Settings saved.').waitFor();
+    await page.getByText('Settings saved.').first().waitFor();
+    // A toggle is saved even when the page is left at once (the user's
+    // report: an option was lost because Save was never pressed).
+    await page.getByRole('switch', { name: 'Sort new downloads into category folders' }).click();
+    await page.getByRole('button', { name: 'New download' }).first().waitFor();
+    await page.getByRole('button', { name: 'All downloads' }).first().click();
+    await delay(1000);
+    const toggled = JSON.parse(await readFile(join(dataDir, 'settings.json'), 'utf8'));
+    assert.equal(toggled.organizeByCategory, true);
 
     // 3. Submit a real paced download with a secret query token
     await page.getByRole('button', { name: 'New download' }).first().click();

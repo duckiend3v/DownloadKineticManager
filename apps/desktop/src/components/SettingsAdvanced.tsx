@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Activity, Download, KeyRound, Save, Trash2, Upload } from 'lucide-react';
+import { Activity, Download, KeyRound, Trash2, Upload } from 'lucide-react';
+import { useSettingsDraft } from '../lib/autosave';
+import { AutosaveStatus } from './AutosaveStatus';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { api, type DesktopSettings, type DiagnosticReport } from '../lib/ipc';
 import { fill, m14 } from '../lib/i18n14';
@@ -76,7 +78,8 @@ export function SettingsAdvanced({ settings, onSave }: Props) {
   const pushToast = useAppStore((s) => s.pushToast);
   const t = m14(locale);
   const base = getMessages(locale);
-  const [form, setForm] = useState(settings);
+  // Every change saves itself; the text areas save once they parse.
+  const { form, setForm, state, error: saveError } = useSettingsDraft(settings, onSave);
   const [headerText, setHeaderText] = useState(formatHeaderLines(settings.network.headers));
   const [categoryText, setCategoryText] = useState(formatCategoryLines(settings.categories));
   const [password, setPassword] = useState('');
@@ -86,10 +89,21 @@ export function SettingsAdvanced({ settings, onSave }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
+  // Refresh the text areas only when the saved lists differ from what the
+  // text already says, so saving never rewrites what is being typed.
   useEffect(() => {
-    setForm(settings);
-    setHeaderText(formatHeaderLines(settings.network.headers));
-    setCategoryText(formatCategoryLines(settings.categories));
+    setHeaderText((text) => {
+      const parsed = parseHeaderLines(text);
+      return JSON.stringify(parsed) === JSON.stringify(settings.network.headers)
+        ? text
+        : formatHeaderLines(settings.network.headers);
+    });
+    setCategoryText((text) => {
+      const parsed = parseCategoryLines(text);
+      return JSON.stringify(parsed) === JSON.stringify(settings.categories)
+        ? text
+        : formatCategoryLines(settings.categories);
+    });
   }, [settings]);
 
   const net = form.network;
@@ -115,18 +129,22 @@ export function SettingsAdvanced({ settings, onSave }: Props) {
     return { ...form, network: { ...net, headers }, categories };
   };
 
-  const save = async () => {
-    const next = draft();
-    if (!next) return;
-    setBusy(true);
-    try {
-      await onSave(next);
-      toast('completed', base.settingsSaved);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setBusy(false);
-    }
+  // Text areas save as soon as what is typed parses; until then the
+  // error names the line and nothing is saved.
+  const editHeaders = (text: string) => {
+    setHeaderText(text);
+    const headers = parseHeaderLines(text);
+    if (!Array.isArray(headers)) return setError(fill(t.headersBad, { n: headers.badLine }));
+    setError(null);
+    setForm({ ...form, network: { ...net, headers } });
+  };
+  const editCategories = (text: string) => {
+    setCategoryText(text);
+    const categories = parseCategoryLines(text);
+    if (!Array.isArray(categories))
+      return setError(fill(t.categoriesBad, { n: categories.badLine }));
+    setError(null);
+    setForm({ ...form, categories });
   };
 
   const savePassword = async (value: string | null) => {
@@ -256,7 +274,7 @@ export function SettingsAdvanced({ settings, onSave }: Props) {
             className={areaClass}
             rows={3}
             value={headerText}
-            onChange={(e) => setHeaderText(e.target.value)}
+            onChange={(e) => editHeaders(e.target.value)}
             spellCheck={false}
           />
         </Field>
@@ -377,7 +395,7 @@ export function SettingsAdvanced({ settings, onSave }: Props) {
             className={areaClass}
             rows={6}
             value={categoryText}
-            onChange={(e) => setCategoryText(e.target.value)}
+            onChange={(e) => editCategories(e.target.value)}
             spellCheck={false}
           />
         </Field>
@@ -478,12 +496,7 @@ export function SettingsAdvanced({ settings, onSave }: Props) {
           {error}
         </p>
       )}
-      <div className="flex justify-end">
-        <Button variant="primary" disabled={busy} onClick={() => void save()}>
-          <Save size={14} />
-          {base.saveSettings}
-        </Button>
-      </div>
+      <AutosaveStatus state={state} error={saveError} />
 
       <Section title={t.dataSection} desc={`${t.settingsNoSecrets} ${t.historyRedacted}`}>
         <div className="flex flex-wrap gap-2">

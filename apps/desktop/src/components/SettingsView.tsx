@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { RefreshCw, Save } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
+import { useSettingsDraft } from '../lib/autosave';
+import { AutosaveStatus } from './AutosaveStatus';
 import { duration } from '../status';
 import { getMessages, type Locale } from '../lib/i18n';
 import type { DesktopSettings, EngineStatus } from '../lib/ipc';
@@ -17,7 +18,19 @@ interface SettingsViewProps {
   onQuickLanguage?: (locale: Locale) => void;
 }
 
-export function SettingsView({
+export function SettingsView(props: SettingsViewProps) {
+  const locale = useAppStore((s) => s.locale);
+  if (!props.settings) {
+    return (
+      <div className="flex flex-1 items-center justify-center text-[12.5px] text-[var(--c-94a3b8)]">
+        {getMessages(locale).loadingSettings}
+      </div>
+    );
+  }
+  return <SettingsBody {...props} settings={props.settings} />;
+}
+
+function SettingsBody({
   settings,
   engine,
   engineError,
@@ -25,25 +38,11 @@ export function SettingsView({
   onRefreshEngine,
   onSave,
   onQuickLanguage,
-}: SettingsViewProps) {
+}: SettingsViewProps & { settings: DesktopSettings }) {
   const locale = useAppStore((s) => s.locale);
   const t = getMessages(locale);
-  const [form, setForm] = useState<DesktopSettings | null>(settings);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setForm(settings);
-  }, [settings]);
-
-  if (!form) {
-    return (
-      <div className="flex flex-1 items-center justify-center text-[12.5px] text-[var(--c-94a3b8)]">
-        {t.loadingSettings}
-      </div>
-    );
-  }
+  // Every change saves itself (no Save button).
+  const { form, setForm, state, error } = useSettingsDraft(settings, onSave);
 
   const updateNum = (field: keyof DesktopSettings, raw: string, fallback: number) => {
     const parsed = raw.trim() === '' ? fallback : Number(raw);
@@ -52,25 +51,8 @@ export function SettingsView({
     }
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setMessage(null);
-    setError(null);
-    try {
-      await onSave(form);
-      setMessage(getMessages(form.language).settingsSaved);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleLanguagePick = (next: Locale) => {
     setForm({ ...form, language: next });
-    setMessage(null);
-    setError(null);
     if (onQuickLanguage) {
       onQuickLanguage(next);
     }
@@ -84,7 +66,7 @@ export function SettingsView({
           <p className="text-[12px] text-[var(--c-94a3b8)]">{t.settingsSubtitle}</p>
         </div>
 
-        <form className="space-y-4" onSubmit={(e) => void handleSubmit(e)}>
+        <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
           <div className="rounded-lg border border-[var(--c-263244)] bg-[var(--c-111827)] p-4">
             <h2 className="text-[13px] font-medium text-[var(--c-e5e7eb)]">{t.languageSection}</h2>
             <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
@@ -325,30 +307,11 @@ export function SettingsView({
               ))}
             </div>
 
-            {error && (
-              <div className="rounded-md border border-[var(--c-5b222c)] bg-[var(--c-2a1419)] px-3 py-2 text-[12px] text-[var(--c-fca5a5)]">
-                {error}
-              </div>
-            )}
-            {message && (
-              <div
-                role="status"
-                className="rounded-md border border-[var(--c-1e4d31)] bg-[var(--c-0f2418)] px-3 py-2 text-[12px] text-[var(--c-86efac)]"
-              >
-                {message}
-              </div>
-            )}
-
-            <div className="flex justify-end">
-              <Button type="submit" variant="primary" disabled={saving}>
-                <Save size={14} />
-                {saving ? t.saving : t.saveSettings}
-              </Button>
-            </div>
+            <AutosaveStatus state={state} error={error} />
           </div>
         </form>
 
-        {settings && <SettingsAdvanced settings={settings} onSave={onSave} />}
+        <SettingsAdvanced settings={settings} onSave={onSave} />
 
         <div className="rounded-lg border border-[var(--c-263244)] bg-[var(--c-111827)] p-4">
           <div className="flex items-center justify-between gap-2">

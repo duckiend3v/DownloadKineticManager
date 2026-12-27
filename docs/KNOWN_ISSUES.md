@@ -4,6 +4,15 @@ User-facing summary: [Known limitations](LIMITATIONS.md).
 
 ## Phase 19 IDM-style capture (2026-12-27)
 
+- Fixed (P19-R4, user report): settings changed without pressing Save
+  were lost. Settings now autosave (`tests/autosave.test.mts`; desktop
+  smoke toggles "Sort new downloads into category folders", leaves the
+  page at once and finds it in settings.json; 3 of 3 runs passed).
+- P19-L6: the desktop smoke once saw a light background at startup
+  before settings were touched; three reruns passed. Not reproduced.
+- Fixed: `tests/release.test.mts` failed typecheck after the MSI removal
+  (CI Workspace failed on v0.3.2); the type now allows `wix`.
+
 - Fixed in 0.3.1 (P19-R2, reported by the user on Brave and Google Drive):
   captured files took the URL's last segment as their name; they now use
   `Content-Disposition` (desktop test and E2E `Drive Report.bin` on three

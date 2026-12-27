@@ -8,6 +8,12 @@ migration when they do.
 
 ## [Unreleased]
 
+### Changed
+
+- Settings save themselves half a second after each change, and at once
+  when you leave the page; the Save settings button is gone. An option
+  changed without pressing Save was lost before, e.g. after an update.
+
 ## [0.3.2] - 2026-12-28 (beta)
 
 ### Removed
