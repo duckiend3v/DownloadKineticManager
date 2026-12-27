@@ -73,7 +73,7 @@ The [architecture](ARCHITECTURE.md) describes the target design. The
 | P14 - Advanced download manager features           | Complete (reviewed 2026-12-27)        | [Plan](PHASE-14.md), [Checks](phase-14-checks.txt)                  |
 | P15 - Security audit, reliability and testing      | Complete (reviewed 2026-12-27)        | [Plan](PHASE-15.md), [Audit](SECURITY-AUDIT-PHASE-15.md)            |
 | P16 - Final performance optimization               | Complete on loopback (reviewed 2026-12-27); WAN not measured | [Plan](PHASE-16.md), [Benchmarks](BENCHMARKS.md), [Raw data](phase-16/) |
-| P17 - Production build, installer, auto update       | Open (reviewed 2026-12-27): build, registration, updater code tested; NSIS uninstall and E2E signed update verified; MSI install and GitHub run pending | [Plan](PHASE-17.md), [Release](RELEASE.md) |
+| P17 - Production build, installer, auto update       | Open (reviewed 2026-12-27): build, registration, updater code tested; NSIS uninstall and E2E signed update verified; v0.1.0 released with CI green; MSI install pending | [Plan](PHASE-17.md), [Release](RELEASE.md) |
 | P08 - Reliability and performance evaluation        | Not started                    | None                                                                     |
 | P09 - Download engine benchmarking and profiling    | Reviewed on Windows x64 NVMe   | [Benchmarks](BENCHMARKS.md), [review checks](phase-09-review-checks.txt) |
 | P10 - Production desktop UI/UX                      | Reviewed on Windows x64        | [Desktop UI](PHASE-10.md), [review checks](phase-10-review-checks.txt)   |

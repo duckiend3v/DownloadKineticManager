@@ -28,7 +28,13 @@
 
 ## Phase 17 (2026-12-27)
 
-- P17-L1: no Authenticode certificate; SmartScreen warns.
+- P17-L1: no Authenticode certificate; SmartScreen warns (v0.1.0 installer
+  confirmed `NotSigned`).
+- P17-L6: the first GitHub runs failed on CRLF checkout and on the missing
+  `dkm-native` external binary; fixed by `.gitattributes` and a sidecar
+  build step before cargo. GitHub Actions still warns that
+  `actions/checkout@v4`, `actions/setup-node@v4` and `pnpm/action-setup@v4`
+  target the deprecated Node.js 20.
 - P17-L2: no clean VM; installers tested on the development machine only.
 - P17-L3: closed; interactive update verified end to end (Phase 17 criterion 9).
 - P17-L4: MSI uninstall cleans HKCU only for the uninstalling user.
