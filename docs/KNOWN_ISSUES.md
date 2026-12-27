@@ -33,6 +33,65 @@
   to start the 60 s Windows shutdown at once. Arming now requires pending
   work and only completion of that work triggers it.
 
+### Phase 14 review (2026-12-27)
+
+Fixed, with tests where the logic is testable without a running app:
+
+- Fixed (P14-R1): an armed shutdown started while a failed download waited
+  for its automatic retry. Pending retries now count as pending work
+  (`pending_work_covers_retries_and_schedule_holds`).
+- Fixed (P14-R2): an armed shutdown started when the schedule window closed
+  and paused the running downloads. Downloads held by the schedule now
+  count as pending work until they finish or are removed (same test).
+- Fixed (P14-R3): importing a list "without starting" queued the rows, so
+  the first ones started before they were paused, and it also paused the
+  user's other queued downloads. Rows are now added paused directly; other
+  downloads are untouched.
+- Fixed (P14-R4): the "Replace" duplicate policy deleted the existing file
+  before the folder and worker settings were validated, so a rejected
+  request could still delete a file. Replacing is now the last check
+  before the destination is reserved.
+- Fixed (P14-R5): secrets longer than 1024 characters (large `Cookie`
+  headers, valid up to 8 KiB) could not be saved and the download was
+  refused. They are now split over numbered Credential Manager entries,
+  and a shorter value removes the old tail (real Credential Manager test).
+- Fixed (P14-R6): when saving a download's options failed after its
+  secrets were written, the secrets stayed in Credential Manager. They are
+  now removed on failure.
+- Fixed (P14-R7): a custom header with an empty value was read back as
+  "stored securely" and every run of that download failed. Empty values
+  are refused when the download is added (unit test).
+- Fixed (P14-R8): a read error while verifying an MD5/SHA-1/SHA-512
+  checksum was reported as a checksum mismatch. It is now reported as a
+  verification error.
+- Fixed (P14-R9): settings and history exports were renamed into place
+  without flushing, and a failed write left the `.dkm-tmp` file behind.
+  The file is now synced before the rename and removed on failure.
+- Fixed (P14-R10): the clipboard watcher read the clipboard on a Tokio
+  worker; the read can block while another program holds the clipboard.
+  It now runs on a blocking thread.
+- Fixed (P14-R11): the "Windows will shut down" countdown banner appeared
+  even if `shutdown.exe` failed. It is shown only after Windows accepted
+  the command.
+
+Still open:
+
+- P14-R12: Verifying an MD5/SHA-1/SHA-512 checksum is not cancelled when
+  DKM quits, and the download keeps its slot while the file is hashed.
+- P14-R13: Per-download options are read, changed and written without a
+  lock. Changing a download's speed limit while its checksum is being
+  verified can lose one of the two updates (a narrow window).
+- P14-R14: Only `Authorization` and `Cookie` are treated as sensitive.
+  Other custom headers (for example `X-Api-Key`) follow cross-origin
+  redirects and are stored in `options.sqlite`, not Credential Manager.
+- P14-R15: A secret split over several Credential Manager entries is not
+  written atomically; a crash during the write can leave a value that
+  differs from the one the user entered until it is saved again.
+- P14-R16: The fixes to retry timers, schedule holds and paused import run
+  inside the desktop manager, which needs a Tauri app to construct. Their
+  decision logic is unit-tested; the end-to-end paths were not repeated
+  on the release app after the review.
+
 ## Phase 13 review
 
 | ID | Severity | Finding and impact | Fix and regression evidence |

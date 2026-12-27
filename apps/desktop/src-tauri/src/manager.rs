@@ -112,6 +112,9 @@ pub struct AddDownloadRequest {
     pub duplicate: Option<Duplicate>,
     /// Required to replace an existing file.
     pub confirm_overwrite: Option<bool>,
+    /// Add without queueing (batch import "add paused"). Not settable over IPC.
+    #[serde(skip)]
+    pub(crate) add_paused: bool,
 }
 
 pub(crate) struct ActiveRun {
@@ -140,6 +143,8 @@ pub(crate) struct Inner {
     aggregate_history: VecDeque<SpeedPoint>,
     /// Paused by the schedule, resumed when its window opens.
     pub(crate) schedule_held: HashSet<u64>,
+    /// Failed downloads waiting for their automatic retry.
+    pub(crate) retry_waiting: HashSet<u64>,
 }
 
 #[derive(Clone)]
@@ -310,6 +315,24 @@ fn from_details(d: JobDetails) -> DownloadSnapshot {
     }
 }
 
+impl Inner {
+    /// Downloads that are not done yet: queued, running, waiting for an
+    /// automatic retry, or paused by the schedule until its window opens.
+    pub(crate) fn has_pending_work(&self) -> bool {
+        !self.queue.is_empty()
+            || !self.retry_waiting.is_empty()
+            || self.jobs.values().any(|j| j.active.is_some())
+            || self.schedule_held.iter().any(|id| {
+                self.jobs.get(id).is_some_and(|j| {
+                    !matches!(
+                        j.snapshot.state.as_str(),
+                        "Completed" | "Cancelled" | "Failed"
+                    )
+                })
+            })
+    }
+}
+
 fn refresh_queue_positions(inner: &mut Inner) {
     for job in inner.jobs.values_mut() {
         job.snapshot.queue_position = None;
@@ -431,6 +454,7 @@ impl DownloadManager {
                 reserved_destinations,
                 aggregate_history: VecDeque::with_capacity(MAX_HISTORY_POINTS),
                 schedule_held: HashSet::new(),
+                retry_waiting: HashSet::new(),
             })),
             notify: Arc::new(Notify::new()),
             app,
@@ -646,13 +670,6 @@ impl DownloadManager {
                 s.organize_by_category,
             ),
         };
-        let duplicate = req.duplicate.unwrap_or(s.duplicate);
-        self.apply_duplicate_policy(
-            &dir.join(&file_name),
-            duplicate,
-            req.confirm_overwrite.unwrap_or(false),
-        )
-        .await?;
         if !dir.is_absolute() {
             return Err("Destination folder must be an absolute path".into());
         }
@@ -678,6 +695,16 @@ impl DownloadManager {
             max_segments: workers,
             max_retries,
         };
+
+        // Last check before anything is reserved: Replace deletes the
+        // existing file, so every other input must already be valid.
+        let duplicate = req.duplicate.unwrap_or(s.duplicate);
+        self.apply_duplicate_policy(
+            &dir.join(&file_name),
+            duplicate,
+            req.confirm_overwrite.unwrap_or(false),
+        )
+        .await?;
 
         let (id, destination, reserved_key) = {
             let mut attempt = 0;
@@ -793,7 +820,11 @@ impl DownloadManager {
                     auto_retries: 0,
                 },
             );
-            if req.start_immediately.unwrap_or(true) {
+            if req.add_paused {
+                if let Some(job) = inner.jobs.get_mut(&id) {
+                    job.snapshot.state = "Paused".to_owned();
+                }
+            } else if req.start_immediately.unwrap_or(true) {
                 inner.queue.push_front(id);
             } else {
                 inner.queue.push_back(id);
@@ -1414,6 +1445,70 @@ impl DownloadManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn job(id: u64, state: &str) -> ManagedJob {
+        ManagedJob {
+            snapshot: DownloadSnapshot {
+                id,
+                file_name: "f.bin".into(),
+                destination: "C:\\f.bin".into(),
+                source_redacted: None,
+                state: state.into(),
+                written: 0,
+                total: None,
+                current_bps: None,
+                avg_bps: None,
+                eta_seconds: None,
+                elapsed_ms: 0,
+                active_workers: 0,
+                worker_limit: 1,
+                max_workers: 1,
+                retries: 0,
+                retry_budget: 0,
+                retry_rate: 0.0,
+                needs_url: false,
+                error: None,
+                sha256: None,
+                segments: Vec::new(),
+                speed_history: Vec::new(),
+                queue_position: None,
+                created_at: 0,
+                updated_at: 0,
+            },
+            volatile_url: None,
+            dynamic: false,
+            active: None,
+            auto_retries: 0,
+        }
+    }
+
+    #[test]
+    fn pending_work_covers_retries_and_schedule_holds() {
+        let mut inner = Inner {
+            next_id: 3,
+            jobs: HashMap::from([(1, job(1, "Failed")), (2, job(2, "Paused"))]),
+            queue: VecDeque::new(),
+            reserved_destinations: HashSet::new(),
+            aggregate_history: VecDeque::new(),
+            schedule_held: HashSet::new(),
+            retry_waiting: HashSet::new(),
+        };
+        // A failed and a manually paused download are not pending.
+        assert!(!inner.has_pending_work());
+        // A failed download waiting for its automatic retry is.
+        inner.retry_waiting.insert(1);
+        assert!(inner.has_pending_work());
+        inner.retry_waiting.clear();
+        // So is one the schedule paused, until it ends or is removed.
+        inner.schedule_held.insert(2);
+        assert!(inner.has_pending_work());
+        inner.jobs.get_mut(&2).unwrap().snapshot.state = "Cancelled".into();
+        assert!(!inner.has_pending_work());
+        inner.jobs.remove(&2);
+        assert!(!inner.has_pending_work());
+        inner.queue.push_back(1);
+        assert!(inner.has_pending_work());
+    }
 
     #[test]
     fn derives_safe_file_names() {

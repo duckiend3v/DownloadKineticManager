@@ -3,8 +3,20 @@
 //! secret exists. Calls block, so async callers use [`Secrets::run`].
 use keyring::Entry;
 
-/// Windows limits a generic credential blob to 2560 bytes (UTF-16 here).
-const MAX_SECRET: usize = 1024;
+/// Windows limits a generic credential blob to 2560 bytes (UTF-16 here), so
+/// longer values (large Cookie headers) are split over numbered entries.
+const PART: usize = 1024;
+const MAX_PARTS: usize = 8;
+/// The longest secret: a full 8 KiB header value.
+const MAX_SECRET: usize = PART * MAX_PARTS;
+
+fn part_name(account: &str, i: usize) -> String {
+    if i == 0 {
+        account.to_owned()
+    } else {
+        format!("{account}#{i}")
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Secrets {
@@ -31,18 +43,39 @@ impl Secrets {
         if value.is_empty() || value.chars().count() > MAX_SECRET {
             return Err(format!("Secrets must be 1 to {MAX_SECRET} characters"));
         }
-        self.entry(account)?
-            .set_password(value)
-            .map_err(|_| "Could not save to Windows Credential Manager".into())
+        let chars: Vec<char> = value.chars().collect();
+        let parts: Vec<String> = chars.chunks(PART).map(|c| c.iter().collect()).collect();
+        for (i, part) in parts.iter().enumerate() {
+            self.entry(&part_name(account, i))?
+                .set_password(part)
+                .map_err(|_| "Could not save to Windows Credential Manager".to_owned())?;
+        }
+        // Drop the tail of a longer value saved earlier.
+        (parts.len()..MAX_PARTS).try_for_each(|i| self.delete_one(&part_name(account, i)))
     }
-    pub fn get(&self, account: &str) -> Result<Option<String>, String> {
+    fn get_one(&self, account: &str) -> Result<Option<String>, String> {
         match self.entry(account)?.get_password() {
             Ok(v) => Ok(Some(v)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(_) => Err("Could not read from Windows Credential Manager".into()),
         }
     }
+    pub fn get(&self, account: &str) -> Result<Option<String>, String> {
+        let Some(mut value) = self.get_one(account)? else {
+            return Ok(None);
+        };
+        for i in 1..MAX_PARTS {
+            match self.get_one(&part_name(account, i))? {
+                Some(part) => value.push_str(&part),
+                None => break,
+            }
+        }
+        Ok(Some(value))
+    }
     pub fn delete(&self, account: &str) -> Result<(), String> {
+        (0..MAX_PARTS).try_for_each(|i| self.delete_one(&part_name(account, i)))
+    }
+    fn delete_one(&self, account: &str) -> Result<(), String> {
         match self.entry(account)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(_) => Err("Could not delete from Windows Credential Manager".into()),
@@ -86,6 +119,19 @@ mod tests {
         assert_eq!(s.get(&account).unwrap(), None);
         assert!(s.set(&account, "").is_err());
         assert!(s.set(&account, &"x".repeat(MAX_SECRET + 1)).is_err());
+        // A long Cookie header spans several entries; a shorter value saved
+        // over it must not keep the old tail.
+        let long: String = (0..3000)
+            .map(|i| char::from(b'a' + (i % 26) as u8))
+            .collect();
+        s.set(&account, &long).unwrap();
+        assert_eq!(s.get(&account).unwrap().as_deref(), Some(long.as_str()));
+        s.set(&account, "short").unwrap();
+        assert_eq!(s.get(&account).unwrap().as_deref(), Some("short"));
+        s.set(&account, &long).unwrap();
+        s.delete(&account).unwrap();
+        assert_eq!(s.get(&account).unwrap(), None);
+        assert_eq!(s.get_one(&part_name(&account, 2)).unwrap(), None);
         assert!(s.set("bad\naccount", "v").is_err());
     }
 }

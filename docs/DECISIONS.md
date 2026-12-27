@@ -477,6 +477,12 @@ Design points that differ from the plan:
   Manager.
 - Per-download options live in the desktop's own `options.sqlite`, keyed
   by download ID, and never contain secret values.
+- Review on 2026-12-27 (no stack or architecture change): secrets longer
+  than one Credential Manager entry allows (1024 UTF-16 characters) are
+  split over entries named `<account>#1` … `#7`, up to 8 KiB, so a full
+  `Cookie` header can still be kept out of plaintext. "Shut down when
+  done" waits for downloads paused by the schedule and for pending
+  automatic retries, because neither has finished.
 
 ## Changing a decision
 

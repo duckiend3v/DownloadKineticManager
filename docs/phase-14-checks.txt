@@ -45,3 +45,18 @@ Remaining manual checks (2026-12-26, release build, local origin
      showed the 60 s countdown and System event 1074 recorded
      shutdown.exe at 22:53:27. DKM Cancel removed the banner; `shutdown /a`
      then returned 1116 "no shutdown was in progress".
+
+Review rerun - 2026-12-27
+Same environment. File set: 8c43c1d plus the review fixes (P14-R1..R11 in
+KNOWN_ISSUES.md).
+
+cargo fmt --all -- --check                                   ok
+cargo clippy --workspace --all-targets --locked -- -D warnings ok
+cargo test --workspace --locked                               ok, 0 failed
+  dkm desktop 34 (new: pending_work_covers_retries_and_schedule_holds;
+  extended: empty header refused, 3000-character secret split over
+  Credential Manager entries and shortened again); other crates unchanged.
+pnpm format:check / lint / typecheck                          ok
+pnpm test                                                     55 passed, 0 failed
+pnpm build                                                    ok
+Not repeated: manual checks on the release app (see P14-R16).

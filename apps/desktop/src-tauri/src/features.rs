@@ -51,6 +51,10 @@ pub fn task_options(
     for h in req.headers.iter().flatten() {
         let (name, _) = http_transport::check_header(&h.name, &h.value)
             .map_err(|e| format!("{}: {e}", h.name))?;
+        // An empty saved value means "stored securely", so it cannot be a value.
+        if h.value.trim().is_empty() {
+            return Err(format!("{}: enter a value or remove the header", h.name));
+        }
         if http_transport::is_sensitive(&name) {
             secret_values.push((name.to_string(), h.value.trim().to_owned()));
             headers.push(HeaderSetting {
@@ -117,18 +121,33 @@ impl DownloadManager {
         secret_values: Vec<(String, String)>,
     ) -> Result<(), String> {
         let store = self.options.clone();
+        let accounts: Vec<String> = secret_values
+            .iter()
+            .map(|(name, _)| {
+                if name == "\0proxy" {
+                    secrets::task_proxy(id)
+                } else {
+                    secrets::task_header(id, name)
+                }
+            })
+            .collect();
         let saved = self
             .secrets
             .run(move |s| {
-                for (name, value) in &secret_values {
-                    let account = if name == "\0proxy" {
-                        secrets::task_proxy(id)
-                    } else {
-                        secrets::task_header(id, name)
-                    };
-                    s.set(&account, value)?;
+                let result = accounts
+                    .iter()
+                    .zip(&secret_values)
+                    .try_for_each(|(account, (_, value))| s.set(account, value))
+                    .and_then(|()| store.put(id, &opts));
+                if result.is_err() {
+                    // Nothing refers to these secrets now; never leave them behind.
+                    for account in &accounts {
+                        if s.delete(account).is_err() {
+                            tracing::warn!(task_id = id, "could not remove a saved secret");
+                        }
+                    }
                 }
-                store.put(id, &opts)
+                result
             })
             .await;
         if saved.is_err() {
@@ -193,19 +212,25 @@ impl DownloadManager {
             && sum.sha256().is_none()
         {
             let dest = self.get_details(id).await.map(|d| d.destination);
-            let ok = match dest {
+            let checked = match dest {
                 Ok(d) => sum
                     .verify(Path::new(&d), &CancellationToken::new())
                     .await
-                    .unwrap_or(false),
-                Err(_) => false,
+                    .map_err(|e| format!("The checksum could not be verified: {e}")),
+                Err(e) => Err(format!("The checksum could not be verified: {e}")),
             };
-            o.verified = Some(ok);
-            let store = self.options.clone();
-            let saved = o.clone();
-            let _ = tokio::task::spawn_blocking(move || store.put(id, &saved)).await;
-            if !ok {
-                mismatch = Some(mismatch_text(&o));
+            match checked {
+                Ok(ok) => {
+                    o.verified = Some(ok);
+                    let store = self.options.clone();
+                    let saved = o.clone();
+                    let _ = tokio::task::spawn_blocking(move || store.put(id, &saved)).await;
+                    if !ok {
+                        mismatch = Some(mismatch_text(&o));
+                    }
+                }
+                // A read error is not a mismatch; report it as it is.
+                Err(text) => mismatch = Some(text),
             }
         }
         let retry = matches!(&result, Err(e) if retryable(e));
@@ -239,7 +264,10 @@ impl DownloadManager {
                 return;
             }
             job.auto_retries += 1;
-            job.auto_retries
+            let attempt = job.auto_retries;
+            // Counts as pending work, so an armed shutdown waits for it.
+            inner.retry_waiting.insert(id);
+            attempt
         };
         let delay = Duration::from_secs(s.auto_retry_delay_secs.into());
         tracing::info!(
@@ -251,9 +279,14 @@ impl DownloadManager {
         let m = self.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(delay).await;
-            if !m.is_quitting() && m.requeue(id).await {
+            let requeued = !m.is_quitting() && m.requeue(id).await;
+            m.inner.lock().await.retry_waiting.remove(&id);
+            if requeued {
                 m.emit_changed().await;
                 m.pump.notify_one();
+            } else {
+                // The retry was dropped (removed, resumed or quitting).
+                m.check_shutdown().await;
             }
         });
     }
@@ -445,6 +478,7 @@ impl DownloadManager {
                 file_name: r.file_name,
                 checksum: r.checksum,
                 start_immediately: Some(start),
+                add_paused: !start,
                 ..Default::default()
             };
             if let Err(message) = self.enqueue(req, None).await {
@@ -454,31 +488,7 @@ impl DownloadManager {
                 });
             }
         }
-        if !start {
-            // Added paused: queued rows wait for "Resume all".
-            let _ = self.pause_queued().await;
-        }
         Ok(issues)
-    }
-
-    async fn pause_queued(&self) -> Result<(), String> {
-        let mut inner = self.inner.lock().await;
-        let queued: Vec<u64> = inner
-            .queue
-            .iter()
-            .copied()
-            .filter(|id| inner.jobs.get(id).is_some_and(|j| j.active.is_none()))
-            .collect();
-        inner.queue.retain(|id| !queued.contains(id));
-        for id in queued {
-            if let Some(j) = inner.jobs.get_mut(&id) {
-                j.snapshot.state = "Paused".into();
-                j.snapshot.queue_position = None;
-            }
-        }
-        drop(inner);
-        self.emit_changed().await;
-        Ok(())
     }
 
     /// Open a completed download with its default application. Programs and
@@ -534,10 +544,7 @@ impl DownloadManager {
     }
 
     async fn has_pending_work(&self) -> bool {
-        let busy = {
-            let inner = self.inner.lock().await;
-            !inner.queue.is_empty() || inner.jobs.values().any(|j| j.active.is_some())
-        };
+        let busy = self.inner.lock().await.has_pending_work();
         busy || self.media.running().await > 0
     }
 
@@ -558,15 +565,18 @@ impl DownloadManager {
             grace_s = schedule::SHUTDOWN_GRACE_SECS,
             "all downloads finished; shutting down"
         );
-        let _ = self
-            .app
-            .emit("shutdown:started", schedule::SHUTDOWN_GRACE_SECS);
-        if let Err(e) = tokio::process::Command::new(program)
+        match tokio::process::Command::new(program)
             .args(schedule::shutdown_args())
             .status()
             .await
         {
-            tracing::warn!(error = %e, "shutdown command failed");
+            Ok(status) if status.success() => {
+                let _ = self
+                    .app
+                    .emit("shutdown:started", schedule::SHUTDOWN_GRACE_SECS);
+            }
+            Ok(status) => tracing::warn!(code = ?status.code(), "shutdown command failed"),
+            Err(e) => tracing::warn!(error = %e, "shutdown command failed"),
         }
     }
 
@@ -626,7 +636,11 @@ impl DownloadManager {
                 last = None;
                 continue;
             }
-            let Ok(text) = self.app.clipboard().read_text() else {
+            // Reading the clipboard can block while another app holds it.
+            let app = self.app.clone();
+            let Ok(Ok(text)) =
+                tokio::task::spawn_blocking(move || app.clipboard().read_text()).await
+            else {
                 continue;
             };
             if last.as_deref() == Some(text.as_str()) {
@@ -703,9 +717,19 @@ async fn write_file(path: PathBuf, text: String) -> Result<(), String> {
         return Err("Choose an absolute path".into());
     }
     tokio::task::spawn_blocking(move || {
+        use std::io::Write;
         let tmp = path.with_extension("dkm-tmp");
-        std::fs::write(&tmp, text.as_bytes()).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+        let written = (|| {
+            let mut f = std::fs::File::create(&tmp)?;
+            f.write_all(text.as_bytes())?;
+            f.sync_all()?;
+            drop(f);
+            std::fs::rename(&tmp, &path)
+        })();
+        if written.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        written.map_err(|e| e.to_string())
     })
     .await
     .map_err(|_| "File task failed".to_owned())?
@@ -760,6 +784,16 @@ mod tests {
             ..Default::default()
         };
         assert!(task_options(&fast, None).is_err());
+        // An empty value would be read back as "stored securely" and then
+        // fail every run, so it is refused up front.
+        let empty = AddDownloadRequest {
+            headers: Some(vec![HeaderSetting {
+                name: "X-Empty".into(),
+                value: "  ".into(),
+            }]),
+            ..Default::default()
+        };
+        assert!(task_options(&empty, None).unwrap_err().contains("X-Empty"));
     }
     #[test]
     fn only_transient_errors_are_retried() {
