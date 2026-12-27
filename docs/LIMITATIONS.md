@@ -9,12 +9,10 @@ with its evidence in [Known issues](KNOWN_ISSUES.md).
   no Firefox.
 - Installers are not Authenticode signed; SmartScreen warns (P17-L1).
 - Tested on the development machine only, not on a clean Windows install
-  (P17-L2). The MSI has been built but not install-tested.
+  (P17-L2).
 - The browser extension is installed unpacked; it is not in a store.
 - The portable build does not update itself and keeps its data in
   `%LOCALAPPDATA%\DKM` (P17-L5).
-- The MSI uninstall cleans the browser registration only for the user who
-  uninstalls (P17-L4).
 - Release builds write no log file.
 
 ## Downloads
@@ -54,3 +52,6 @@ with its evidence in [Known issues](KNOWN_ISSUES.md).
   no internet, TLS or HDD measurements (P16-L1).
 - The roadmap's reliability evaluation (P08: long runs, resource limits
   and injected failures on real networks) has not been done.
+- There is no MSI installer since 0.3.2 (ADR-029). A copy installed from
+  an earlier MSI does not update itself; uninstall it and install the
+  NSIS build.

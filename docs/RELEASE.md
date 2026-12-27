@@ -9,7 +9,6 @@ evidence.
 | Asset                                                   | Install scope                         | Updates                                                      |
 | ------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------ |
 | `DKM.Download.Kinetic.Manager_<v>_x64-setup.exe` (NSIS) | Current user, no administrator rights | Automatic, signed (`windows-x86_64-nsis`)                    |
-| `DKM.Download.Kinetic.Manager_<v>_x64_en-US.msi` (WiX)  | All users, administrator rights       | Automatic, signed (`windows-x86_64-msi`), asks for elevation |
 | `DKM_<v>_x64-portable.zip`                              | None (unzip and run)                  | Manual: replace the folder                                   |
 | `DKM_<v>_browser-extension.zip`                         | Load unpacked or submit to a store    | Through the browser                                          |
 | `latest.json`                                           | Updater manifest                      | Only when updater signatures were made                       |
@@ -32,7 +31,7 @@ whoever holds the key. It costs nothing and is set up.
 
 **Authenticode code signing (Windows trust, optional, not set up).** A
 code-signing certificate from a certificate authority signs the `.exe` and
-`.msi` so Windows shows the publisher and SmartScreen builds reputation.
+`.exe` so Windows shows the publisher and SmartScreen builds reputation.
 Without it, Windows shows "Unknown publisher" and SmartScreen may warn
 "Windows protected your PC" on download and first run. It does not affect
 the updater's security, which rests on the minisign signature.
@@ -113,8 +112,6 @@ release cannot be installed by the updater.
   application data" also removes `%LOCALAPPDATA%\DKM` and DKM's saved
   credentials in Windows Credential Manager (`--purge`). Downloaded files
   are never removed.
-- **MSI:** the same cleanup for the user who uninstalls. Data is kept
-  unless the uninstall is run with `msiexec /x <package> DKM_PURGE=1`.
   Other Windows users of a per-machine install keep their HKCU browser
   registration until they run `dkm.exe --uninstall` themselves (it points
   to a removed file and does nothing).

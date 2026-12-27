@@ -612,3 +612,15 @@ Tests run in a parallel job and the publish job needs both the tests and
 the build, so a failing commit is never published. Rust builds are cached
 to shorten the run. Pushing a tag therefore requires the maintainer's
 approval, as publishing did before.
+
+## ADR-029 - NSIS installer only
+
+Status: accepted (2026-12-28, requested by the maintainer).
+
+Releases ship the per-user NSIS installer and the portable zip; the WiX
+MSI is no longer built. The MSI only served administrators deploying to
+all users (Group Policy, Intune), was never install-tested, and slowed
+every release. `latest.json` lists `windows-x86_64-nsis` only, so a copy
+installed from an earlier MSI does not update itself: uninstall it and
+install the NSIS build. `windows/cleanup.wxs` stays in the tree, unused,
+in case the MSI returns.

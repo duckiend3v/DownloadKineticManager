@@ -29,13 +29,12 @@ is open. The steps behind each item are in [Release](RELEASE.md).
       vulnerability in the Windows build; any finding is documented, never
       ignored to pass.
 - [ ] `pnpm extension:smoke` on Chrome, Edge and Brave.
-- [ ] `pnpm desktop build` produces the NSIS and MSI installers.
+- [ ] `pnpm desktop build` produces the NSIS installer (no MSI since ADR-029).
 
 ## Installers and update
 
 - [ ] NSIS install, start, download, uninstall (keep data) and uninstall
       with **Delete the application data**.
-- [ ] MSI install and uninstall (needs an administrator).
 - [ ] Clean Windows VM: install, WebView2, first start, extension handoff.
 - [ ] Update from the previous release through **Settings → Updates**,
       with a download running (paused and resumed, hash verified).
@@ -59,4 +58,4 @@ is open. The steps behind each item are in [Release](RELEASE.md).
 - [ ] Reliability evaluation (roadmap P08) done.
 - [ ] Benchmarks over real internet servers and TLS.
 - [ ] Authenticode-signed installers.
-- [ ] MSI and clean-VM tests passed.
+- [ ] Clean-VM test passed.

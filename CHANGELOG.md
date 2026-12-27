@@ -8,6 +8,12 @@ migration when they do.
 
 ## [Unreleased]
 
+### Removed
+
+- The MSI installer (ADR-029). Releases ship the NSIS installer and the
+  portable zip. Copies installed from an MSI do not update themselves:
+  uninstall and install the NSIS build.
+
 ## [0.3.1] - 2026-12-28 (beta)
 
 ### Fixed

@@ -98,7 +98,6 @@ missing.
    [latest release](https://github.com/duckiend3v/DownloadKineticManager/releases/latest):
    - `..._x64-setup.exe`: per-user installer, no administrator rights
      (recommended);
-   - `..._x64_en-US.msi`: for managed installs;
    - `DKM_..._x64-portable.zip`: no installation and no auto update.
 2. Check the file against `SHA256SUMS`:
    `Get-FileHash .\<file> -Algorithm SHA256`.
@@ -141,7 +140,7 @@ git clone https://github.com/duckiend3v/DownloadKineticManager.git
 cd DownloadKineticManager
 pnpm install --frozen-lockfile
 pnpm desktop dev                            # run the desktop app
-pnpm desktop build                          # NSIS and MSI installers
+pnpm desktop build                          # NSIS installer
 pnpm extension:build                        # unpacked extension in apps/browser-extension/dist
 cargo test --workspace --locked             # engine and desktop tests
 pnpm test                                   # TypeScript tests
@@ -196,7 +195,7 @@ Next, before 1.0:
 - Reliability evaluation (roadmap P08): long runs, resource limits and
   injected failures on real networks.
 - Benchmarks over real internet servers and TLS.
-- Authenticode signing, MSI install test and a clean-machine test.
+- Authenticode signing and a clean-machine test.
 - Chrome Web Store publication of the extension.
 
 See [Roadmap](docs/ROADMAP.md), [Progress](docs/PROGRESS.md) and the

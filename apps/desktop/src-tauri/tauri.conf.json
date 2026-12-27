@@ -27,7 +27,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": ["nsis"],
     "publisher": "duckiend3v",
     "copyright": "Copyright (c) 2026 duckiend3v",
     "category": "Utility",
@@ -46,11 +46,6 @@
         "languages": ["English", "Vietnamese"],
         "installerIcon": "icons/icon.ico",
         "installerHooks": "windows/hooks.nsh"
-      },
-      "wix": {
-        "language": ["en-US"],
-        "fragmentPaths": ["windows/cleanup.wxs"],
-        "componentGroupRefs": ["DkmCleanupGroup"]
       }
     }
   },

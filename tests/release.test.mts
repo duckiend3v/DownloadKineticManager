@@ -59,7 +59,9 @@ test('installer and updater configuration', () => {
   const c = conf();
   const b = c.bundle;
   assert.equal(b.active, true);
-  assert.deepEqual(b.targets, ['nsis', 'msi']);
+  // NSIS only (ADR-029).
+  assert.deepEqual(b.targets, ['nsis']);
+  assert.equal(b.windows.wix, undefined);
   assert.equal(b.windows.nsis.installMode, 'currentUser');
   // A language dialog would stop the passive installer an update runs.
   assert.equal(b.windows.nsis.displayLanguageSelector, undefined);
