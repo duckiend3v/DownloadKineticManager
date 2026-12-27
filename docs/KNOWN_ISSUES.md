@@ -4,6 +4,18 @@ User-facing summary: [Known limitations](LIMITATIONS.md).
 
 ## Phase 19 IDM-style capture (2026-12-27)
 
+- Fixed in 0.3.1 (P19-R2, reported by the user on Brave and Google Drive):
+  captured files took the URL's last segment as their name; they now use
+  `Content-Disposition` (desktop test and E2E `Drive Report.bin` on three
+  browsers).
+- Fixed in 0.3.1 (P19-R3, same report): the Save As dialog appeared
+  before capture decided. `onDeterminingFilename` now waits for the
+  decision (at most 9 s). Not testable under Playwright, which disables
+  the prompt; reviewed against Chromium's order (extensions name the file
+  before the prompt) and left for the user to confirm.
+- P19-L5: `pnpm extension:smoke` expects no DKM on the machine; with an
+  installed, running DKM it finds the desktop connected and fails.
+
 - Fixed (P19-R1, found by the new E2E check): request bodies stayed in the
   native mailbox WAL after they were answered; with cookies in requests
   they would have remained on disk. The mailbox now truncates its WAL

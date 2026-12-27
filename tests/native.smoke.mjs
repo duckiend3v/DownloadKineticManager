@@ -65,6 +65,8 @@ const server = createServer(async (req, res) => {
     }
     res.writeHead(200, {
       'Content-Type': 'application/octet-stream',
+      // The real name, as Drive sends it; the URL ends in drive-file.bin.
+      'Content-Disposition': 'attachment; filename="Drive Report.bin"',
       'Content-Length': bytes.length,
     });
     if (req.method === 'HEAD') return res.end();
@@ -87,7 +89,8 @@ const server = createServer(async (req, res) => {
   res.writeHead(200, {
     'Content-Length': bytes.length,
     'Content-Type': req.url.endsWith('.mp4') ? 'video/mp4' : 'application/zip',
-    'Content-Disposition': 'attachment; filename="item.zip"',
+    // The name the browser would save, which DKM now uses too.
+    'Content-Disposition': `attachment; filename="${new URL(req.url, 'http://x').pathname.slice(1)}"`,
     ...(stripTag && req.url === '/pinned.zip' && req.method === 'GET' ? {} : { ETag: '"stable"' }),
   });
   if (req.method !== 'HEAD') {
@@ -225,7 +228,7 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
   const drive = await download('#drive');
   console.log('drive capture', await drive.failure());
   assert.ok(await drive.failure(), 'the browser download was handed over');
-  await verify('drive-file.bin');
+  await verify('Drive Report.bin');
   const fromDkm = driveSeen.filter((r) => r.cookie === 'SID=signed-in');
   assert.ok(fromDkm.length >= 2, 'browser plus DKM requests carried the cookie');
   assert.ok(
@@ -241,7 +244,7 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
   }
   console.log('PASS Drive-like signed, redirected, cookie-only download captured');
   // Alt+click leaves the download to the browser.
-  await rm(join(downloads, 'drive-file.bin'));
+  await rm(join(downloads, 'Drive Report.bin'));
   const [kept] = await Promise.all([
     page.waitForEvent('download'),
     page.locator('#drive').click({ modifiers: ['Alt'], noWaitAfter: true }),
@@ -249,7 +252,7 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
   assert.equal(await kept.failure(), null);
   assert.equal(hash(await readFile(await kept.path())), hash(bytes));
   await sleep(1500);
-  assert.equal(existsSync(join(downloads, 'drive-file.bin')), false);
+  assert.equal(existsSync(join(downloads, 'Drive Report.bin')), false);
   console.log('PASS Alt+click keeps the download in the browser');
   await page.goto(url);
   const post = await download('button');

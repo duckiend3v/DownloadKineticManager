@@ -16,10 +16,17 @@ use uuid::Uuid;
 /// Credential Manager when the task is created.
 const HELD: usize = 64;
 const HOLD_FOR: Duration = Duration::from_secs(600);
-static PENDING: Mutex<Vec<(String, Instant, Auth)>> = Mutex::new(Vec::new());
+/// What commit needs from prepare: the browser identity and the file name
+/// the server suggested.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Held {
+    auth: Auth,
+    name: Option<String>,
+}
+static PENDING: Mutex<Vec<(String, Instant, Held)>> = Mutex::new(Vec::new());
 
-fn hold(token: &str, auth: Auth) {
-    if auth == Auth::default() {
+fn hold(token: &str, value: Held) {
+    if value == Held::default() {
         return;
     }
     let mut held = PENDING.lock().unwrap_or_else(|e| e.into_inner());
@@ -27,20 +34,22 @@ fn hold(token: &str, auth: Auth) {
     if held.len() >= HELD {
         held.remove(0);
     }
-    held.push((token.to_owned(), Instant::now(), auth));
+    held.push((token.to_owned(), Instant::now(), value));
 }
-fn take(token: &str) -> Auth {
+fn take(token: &str) -> Held {
     let mut held = PENDING.lock().unwrap_or_else(|e| e.into_inner());
     held.retain(|(_, at, _)| at.elapsed() < HOLD_FOR);
     match held.iter().position(|(t, _, _)| t == token) {
         Some(i) => held.remove(i).2,
-        None => Auth::default(),
+        None => Held::default(),
     }
 }
 
 /// Where a task gets its browser identity: User-Agent plus Cookie (kept in
 /// Credential Manager by the manager) and Referer headers.
-fn apply(req: &mut AddDownloadRequest, auth: Auth) {
+fn apply(req: &mut AddDownloadRequest, held: Held) {
+    let auth = held.auth;
+    req.file_name = held.name;
     req.user_agent = auth.user_agent;
     let mut headers = vec![];
     if let Some(c) = auth.cookie {
@@ -141,7 +150,10 @@ pub fn listen(manager: DownloadManager) {
     });
 }
 
-async fn validate_get(client: &reqwest::Client, url: &str, r: &Request) -> Result<()> {
+/// Validate the download and return the file name the server suggests
+/// (`Content-Disposition`, else the final URL's last segment), already
+/// checked to be one safe path component.
+async fn validate_get(client: &reqwest::Client, url: &str, r: &Request) -> Result<Option<String>> {
     let mut get = client.get(url).header("Accept-Encoding", "identity");
     if let Some(tag) = &r.etag {
         get = get.header("If-Match", tag)
@@ -195,7 +207,8 @@ async fn validate_get(client: &reqwest::Client, url: &str, r: &Request) -> Resul
     {
         return Err("changed");
     }
-    Ok(())
+    let disposition = h.get("content-disposition").and_then(|v| v.to_str().ok());
+    Ok(http_transport::suggested_name(res.url(), disposition))
 }
 async fn one(
     m: &DownloadManager,
@@ -222,6 +235,7 @@ async fn one(
         };
         return Ok(json!({"state":state,"task":entry.task}));
     }
+    let mut name = None;
     if let Some(url) = url {
         if let Some(ref row) = prior {
             if row.url != url || row.size != r.expected_bytes || row.tag != r.etag {
@@ -232,7 +246,7 @@ async fn one(
             }
         }
         if prior.is_none() || r.op == Op::Prepare {
-            tokio::time::timeout(d.remaining(), validate_get(client, url, r))
+            name = tokio::time::timeout(d.remaining(), validate_get(client, url, r))
                 .await
                 .map_err(|_| "timeout")??;
             if r.op == Op::Prepare {
@@ -266,7 +280,13 @@ async fn one(
                 .reserve(key, row.clone())
                 .await
                 .map_err(|_| "storage")?;
-            hold(&row.token, r.auth());
+            hold(
+                &row.token,
+                Held {
+                    auth: r.auth(),
+                    name: name.clone(),
+                },
+            );
             prior = Some(row);
         }
     }
@@ -294,7 +314,10 @@ async fn one(
                 if r.op == Op::Commit {
                     take(&row.token)
                 } else {
-                    r.auth()
+                    Held {
+                        auth: r.auth(),
+                        name,
+                    }
                 },
             );
             m.enqueue(req, Some(row.token))
@@ -555,7 +578,7 @@ mod tests {
             serve("HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\nContent-Length: 7").await;
         assert_eq!(
             validate_get(&client(), &url, &request("addDownload", None)).await,
-            Ok(())
+            Ok(Some("file.bin".into()))
         );
     }
 
@@ -586,14 +609,14 @@ mod tests {
         let url = serve(ok).await;
         assert_eq!(
             validate_get(&client(), &url, &request("prepare", Some("\"v1\""))).await,
-            Ok(())
+            Ok(Some("file.bin".into()))
         );
         // Since ADR-027 neither attachment nor the absence of Vary is needed.
         let plain =
             serve("HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nVary: Cookie\r\nContent-Length: 7").await;
         assert_eq!(
             validate_get(&client(), &plain, &request("prepare", Some("\"v1\""))).await,
-            Ok(())
+            Ok(Some("file.bin".into()))
         );
         for head in [
             "HTTP/1.1 200 OK\r\nETag: \"v2\"\r\nContent-Disposition: attachment\r\nContent-Length: 7",
@@ -626,7 +649,7 @@ mod tests {
                     "HTTP/1.1 302 Found\r\nLocation: /file?id=1&confirm=t\r\nContent-Length: 0"
                         .to_owned()
                 } else if req.contains("\r\ncookie: SID=ok\r\n") {
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 7"
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"report.csv\"; filename*=UTF-8''b%C3%A1o%20c%C3%A1o.csv\r\nContent-Length: 7"
                         .to_owned()
                 } else {
                     "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 7".to_owned()
@@ -659,7 +682,11 @@ mod tests {
         let (base, seen) = drive().await;
         let url = format!("{base}/start?id=1&export=download");
         let r = with_auth("prepare", &url, Some("SID=ok"));
-        assert_eq!(validate_get(&following(), &url, &r).await, Ok(()));
+        // The server's name wins over the URL's last segment (`file`).
+        assert_eq!(
+            validate_get(&following(), &url, &r).await,
+            Ok(Some("báo cáo.csv".into()))
+        );
         let log = seen.lock().unwrap().join("\n---\n");
         assert!(log.contains("GET /file?id=1&confirm=t"), "{log}");
         assert!(log.contains("referer: https://drive.example/view"), "{log}");
@@ -702,15 +729,20 @@ mod tests {
             user_agent: Some("UA".into()),
         };
         let token = Uuid::new_v4().to_string();
-        hold(&token, auth.clone());
-        assert_eq!(take(&token), auth);
-        assert_eq!(take(&token), Auth::default());
+        let held = Held {
+            auth,
+            name: Some("báo cáo.csv".into()),
+        };
+        hold(&token, held.clone());
+        assert_eq!(take(&token), held);
+        assert_eq!(take(&token), Held::default());
         for _ in 0..HELD + 5 {
-            hold(&Uuid::new_v4().to_string(), auth.clone());
+            hold(&Uuid::new_v4().to_string(), held.clone());
         }
         assert!(PENDING.lock().unwrap().len() <= HELD);
         let mut req = AddDownloadRequest::default();
-        apply(&mut req, auth);
+        apply(&mut req, held);
+        assert_eq!(req.file_name.as_deref(), Some("báo cáo.csv"));
         let headers = req.headers.unwrap();
         assert_eq!(headers[0].name, "Cookie");
         assert_eq!(req.user_agent.as_deref(), Some("UA"));

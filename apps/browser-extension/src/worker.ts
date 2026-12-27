@@ -97,7 +97,7 @@ function serial<T>(action: () => Promise<T>) {
   return next;
 }
 function event(action: () => Promise<unknown>) {
-  void serial(action)
+  return serial(action)
     .catch(() => setStatus('busy'))
     .catch(() => {});
 }
@@ -239,12 +239,38 @@ async function bypassed() {
   await session.remove('bypass');
   return true;
 }
+// Capture decisions still running, by download id. The browser waits for
+// onDeterminingFilename before it asks where to save, so a download DKM
+// takes over is cancelled before any Save As dialog appears.
+const deciding = new Map<number, Promise<unknown>>();
+// Longer than the desktop's prepare deadline (6.5 s); past it the browser
+// continues on its own, so a stuck decision never stalls a download.
+const decideFor = 9000;
 chrome.downloads.onCreated.addListener((item) => {
   if (item.incognito || item.byExtensionId) return;
-  event(async () => {
+  const done = event(async () => {
     if (!(await config()).enabled || (await bypassed())) return;
     await setStatus(await capture(item.id));
   });
+  deciding.set(item.id, done);
+  void done.finally(() => setTimeout(() => deciding.delete(item.id), decideFor));
+});
+chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+  const done = deciding.get(item.id);
+  if (!done) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((ok) => (timer = setTimeout(ok, decideFor)));
+  void Promise.race([done, late]).finally(() => {
+    clearTimeout(timer);
+    deciding.delete(item.id);
+    // Throws when the download was cancelled meanwhile; nothing to name.
+    try {
+      suggest();
+    } catch {
+      /* cancelled */
+    }
+  });
+  return true;
 });
 chrome.downloads.onChanged.addListener((change) => {
   // Some Chromium builds supply the size or the target name after onCreated.

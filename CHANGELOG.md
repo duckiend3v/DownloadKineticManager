@@ -6,7 +6,20 @@ follow [Semantic Versioning](https://semver.org/). Versions below 1.0 are
 beta releases: settings and data formats may still change, with a
 migration when they do.
 
-## [Unreleased] - planned as 0.3.0 (beta)
+## [Unreleased]
+
+## [0.3.1] - 2026-12-28 (beta)
+
+### Fixed
+
+- Captured browser downloads were saved under the URL's last segment
+  (for Google Drive a random id) instead of the name the server sends in
+  `Content-Disposition`; DKM now uses the same name the browser would.
+- With "Ask where to save each file" on, the browser showed its Save As
+  dialog before DKM could take the download. The extension now holds the
+  browser's file naming (at most 9 seconds) until DKM has decided.
+
+## [0.3.0] - 2026-12-27 (beta)
 
 IDM-style browser capture (ADR-027).
 
@@ -83,6 +96,8 @@ artifacts.
   through GitHub Releases, native host registration and clean uninstall,
   GitHub Actions for CI and releases.
 
-[Unreleased]: https://github.com/duckiend3v/DownloadKineticManager/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/duckiend3v/DownloadKineticManager/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.3.1
+[0.3.0]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.3.0
 [0.2.0]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.2.0
 [0.1.0]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.1.0
