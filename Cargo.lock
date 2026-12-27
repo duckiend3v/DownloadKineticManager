@@ -1011,7 +1011,7 @@ dependencies = [
 
 [[package]]
 name = "dkm-native"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "dirs 7.0.0",
  "proptest",
@@ -1085,7 +1085,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 
 [[package]]
 name = "download-engine"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "clap",
  "fs2",
@@ -1919,7 +1919,7 @@ dependencies = [
 
 [[package]]
 name = "http-transport"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "bytes",
  "httpdate",
@@ -2666,7 +2666,7 @@ dependencies = [
 
 [[package]]
 name = "media-engine"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "httpdate",
  "quick-xml 0.42.0",
@@ -4423,7 +4423,7 @@ dependencies = [
 
 [[package]]
 name = "shared-types"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "serde",
  "thiserror 2.0.24",
@@ -5762,7 +5762,7 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "velocitydm"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "dirs 7.0.0",
  "dkm-native",

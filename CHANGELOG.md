@@ -8,6 +8,8 @@ migration when they do.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-28 (beta)
+
 ### Removed
 
 - The MSI installer (ADR-029). Releases ship the NSIS installer and the
@@ -102,7 +104,8 @@ artifacts.
   through GitHub Releases, native host registration and clean uninstall,
   GitHub Actions for CI and releases.
 
-[Unreleased]: https://github.com/duckiend3v/DownloadKineticManager/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/duckiend3v/DownloadKineticManager/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.3.2
 [0.3.1]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.3.1
 [0.3.0]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.3.0
 [0.2.0]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.2.0
