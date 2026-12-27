@@ -600,3 +600,15 @@ strings for media only).
 Risks accepted: signed URLs are stored in the task database as before for
 manually added links (shown redacted); a desktop restart between prepare
 and commit drops the cookies, and the download may then need a fresh link.
+
+## ADR-028 - Automatic release publishing
+
+Status: accepted (2026-12-28, requested by the maintainer).
+
+Pushing a `vX.Y.Z` tag publishes the GitHub release directly, as the
+latest release, with notes from `docs/release-notes/vX.Y.Z.md` when
+present. This replaces the draft-and-review step of the release workflow.
+Tests run in a parallel job and the publish job needs both the tests and
+the build, so a failing commit is never published. Rust builds are cached
+to shorten the run. Pushing a tag therefore requires the maintainer's
+approval, as publishing did before.

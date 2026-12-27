@@ -1,7 +1,8 @@
 name: Release
-# Builds signed-for-update installers from a version tag and drafts a GitHub
-# release. Nothing is published: a maintainer reviews the draft and
-# publishes it. Secrets are read from repository secrets only.
+# Builds signed-for-update installers from a version tag and publishes the
+# GitHub release (approved by the maintainer on 2026-12-28, ADR-028). Tests
+# run in parallel with the build; nothing is published unless both pass.
+# Secrets are read from repository secrets only.
 on:
   push:
     tags: ['v*.*.*']
@@ -11,6 +12,27 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: pnpm install --frozen-lockfile
+      - run: node apps/desktop/scripts/sidecar.mjs debug
+      - run: |
+          pnpm test
+          cargo test --workspace --locked
+          cargo deny check
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
@@ -25,6 +47,7 @@ jobs:
           node-version: 24
       - uses: pnpm/action-setup@v4
       - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
@@ -38,12 +61,6 @@ jobs:
 
       # tauri-build needs the bundled native host (externalBin) to exist.
       - run: node apps/desktop/scripts/sidecar.mjs release
-
-      - name: Tests
-        run: |
-          pnpm test
-          cargo test --workspace --locked
-          cargo deny check
 
       - name: Build installers
         shell: pwsh
@@ -82,8 +99,28 @@ jobs:
           path: release-assets/*
           if-no-files-found: error
 
-      - name: Draft release
+  publish:
+    needs: [tests, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dkm-${{ github.ref_name }}
+          path: release-assets
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: pwsh
-        run: gh release create $env:TAG release-assets/* --draft --title "DKM $env:TAG" --generate-notes
+          TAG: ${{ github.ref_name }}
+        run: |
+          notes="docs/release-notes/$TAG.md"
+          if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
+          # Published as the latest release: the updater reads
+          # releases/latest/download/latest.json.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # A rerun, or a draft left by the previous workflow.
+            gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --draft=false --prerelease=false --latest --title "DKM $TAG" "$@"
+          else
+            gh release create "$TAG" release-assets/* --title "DKM $TAG" --latest "$@"
+          fi

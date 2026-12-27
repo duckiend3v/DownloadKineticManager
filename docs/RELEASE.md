@@ -84,10 +84,11 @@ release cannot be installed by the updater.
 2. Commit, then tag and push: `git tag v0.1.1` and
    `git push origin main v0.1.1`.
 3. The `Release` workflow checks that the tag equals the version, runs the
-   tests and `cargo deny`, builds, signs for the updater, collects assets
-   and creates a **draft** release.
-4. Review the draft (download an installer, check `SHA256SUMS`), then
-   publish it. Installed copies look at
+   tests and `cargo deny` in parallel with the build, signs for the
+   updater, collects assets and, when both jobs pass, **publishes** the
+   release as the latest one (ADR-028), with notes from
+   `docs/release-notes/vX.Y.Z.md`. There is no draft step.
+4. Installed copies look at
    `https://github.com/duckiend3v/DownloadKineticManager/releases/latest/download/latest.json`,
    which only resolves to a published, non-prerelease release.
 
