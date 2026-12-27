@@ -8,6 +8,8 @@ migration when they do.
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-28 (beta)
+
 ### Added
 
 - A **Download file** dialog for downloads taken from the browser, like
@@ -118,7 +120,8 @@ artifacts.
   through GitHub Releases, native host registration and clean uninstall,
   GitHub Actions for CI and releases.
 
-[Unreleased]: https://github.com/duckiend3v/DownloadKineticManager/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/duckiend3v/DownloadKineticManager/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.3.3
 [0.3.2]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.3.2
 [0.3.1]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.3.1
 [0.3.0]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.3.0
