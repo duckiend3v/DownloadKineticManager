@@ -1,9 +1,80 @@
 use crate::manager::{AddDownloadRequest, DownloadManager};
-use dkm_native::{Delivery, Mailbox, Op, Request, Result, authorized, decode, error};
+use crate::network::HeaderSetting;
+use dkm_native::{Auth, Delivery, Mailbox, Op, Request, Result, authorized, decode, error};
 use download_engine::Reservation;
 use serde_json::{Value, json};
-use std::{fs::File, time::Duration};
+use sha2::{Digest, Sha256};
+use std::{
+    fs::File,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 use uuid::Uuid;
+
+/// Browser cookies between `prepare` and `commit`, keyed by reservation
+/// token (ADR-027). Memory only: they reach disk solely through Windows
+/// Credential Manager when the task is created.
+const HELD: usize = 64;
+const HOLD_FOR: Duration = Duration::from_secs(600);
+static PENDING: Mutex<Vec<(String, Instant, Auth)>> = Mutex::new(Vec::new());
+
+fn hold(token: &str, auth: Auth) {
+    if auth == Auth::default() {
+        return;
+    }
+    let mut held = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+    held.retain(|(t, at, _)| t != token && at.elapsed() < HOLD_FOR);
+    if held.len() >= HELD {
+        held.remove(0);
+    }
+    held.push((token.to_owned(), Instant::now(), auth));
+}
+fn take(token: &str) -> Auth {
+    let mut held = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+    held.retain(|(_, at, _)| at.elapsed() < HOLD_FOR);
+    match held.iter().position(|(t, _, _)| t == token) {
+        Some(i) => held.remove(i).2,
+        None => Auth::default(),
+    }
+}
+
+/// Where a task gets its browser identity: User-Agent plus Cookie (kept in
+/// Credential Manager by the manager) and Referer headers.
+fn apply(req: &mut AddDownloadRequest, auth: Auth) {
+    req.user_agent = auth.user_agent;
+    let mut headers = vec![];
+    if let Some(c) = auth.cookie {
+        headers.push(HeaderSetting {
+            name: "Cookie".into(),
+            value: c,
+        });
+    }
+    if let Some(r) = auth.referer {
+        headers.push(HeaderSetting {
+            name: "Referer".into(),
+            value: r,
+        });
+    }
+    if !headers.is_empty() {
+        req.headers = Some(headers);
+    }
+}
+
+/// Redirects for validation: at most 10, never from HTTPS to HTTP. reqwest
+/// drops Cookie and Authorization when a redirect leaves the origin.
+fn redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let downgrade = attempt
+            .previous()
+            .last()
+            .is_some_and(|p| p.scheme() == "https" && attempt.url().scheme() != "https");
+        if attempt.previous().len() >= 10 || downgrade {
+            attempt.error("redirect refused")
+        } else {
+            attempt.follow()
+        }
+    })
+}
 
 pub fn instance() -> std::io::Result<Option<File>> {
     let dir = crate::settings::resolve_data_dir().map_err(std::io::Error::other)?;
@@ -24,7 +95,7 @@ pub fn listen(manager: DownloadManager) {
     // One blocking consumer serializes retries and bounds concurrent validation.
     tauri::async_runtime::spawn_blocking(move || {
         let client = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
+            .redirect(redirects())
             .timeout(Duration::from_secs(3))
             .build();
         let Ok(client) = client else {
@@ -75,6 +146,15 @@ async fn validate_get(client: &reqwest::Client, url: &str, r: &Request) -> Resul
     if let Some(tag) = &r.etag {
         get = get.header("If-Match", tag)
     }
+    if let Some(c) = &r.cookie {
+        get = get.header("Cookie", c)
+    }
+    if let Some(v) = &r.referer {
+        get = get.header("Referer", v)
+    }
+    if let Some(ua) = &r.user_agent {
+        get = get.header("User-Agent", ua)
+    }
     let res = get
         .send()
         .await
@@ -101,20 +181,17 @@ async fn validate_get(client: &reqwest::Client, url: &str, r: &Request) -> Resul
     {
         return Err("unsupported");
     }
+    // The browser's size must match when both sides know it; a strong
+    // ETag the browser saw must still be the server's.
+    if let (Some(want), Some(got)) = (r.expected_bytes, res.content_length())
+        && want != got
+    {
+        return Err("changed");
+    }
     if let Some(tag) = &r.etag
         && (h.get_all("etag").iter().count() != 1
             || h.get("etag").and_then(|v| v.to_str().ok()) != Some(tag)
-            || res.content_length() != r.expected_bytes
-            || h.contains_key("vary")
-            || !h
-                .get("content-disposition")
-                .and_then(|v| v.to_str().ok())
-                .is_some_and(|v| {
-                    v.split(';')
-                        .next()
-                        .unwrap_or("")
-                        .eq_ignore_ascii_case("attachment")
-                }))
+            || res.content_length() != r.expected_bytes)
     {
         return Err("changed");
     }
@@ -189,6 +266,7 @@ async fn one(
                 .reserve(key, row.clone())
                 .await
                 .map_err(|_| "storage")?;
+            hold(&row.token, r.auth());
             prior = Some(row);
         }
     }
@@ -205,16 +283,24 @@ async fn one(
     let task = match row.task {
         Some(id) => id,
         None => {
-            m.enqueue(
-                AddDownloadRequest {
-                    url: row.url,
-                    ..Default::default()
+            let mut req = AddDownloadRequest {
+                url: row.url,
+                ..Default::default()
+            };
+            // addDownload carries its identity itself; commit finds the
+            // one held at prepare.
+            apply(
+                &mut req,
+                if r.op == Op::Commit {
+                    take(&row.token)
+                } else {
+                    r.auth()
                 },
-                Some(row.token),
-            )
-            .await
-            .map_err(|_| "queue")?
-            .id
+            );
+            m.enqueue(req, Some(row.token))
+                .await
+                .map_err(|_| "queue")?
+                .id
         }
     };
     Ok(json!(task))
@@ -350,7 +436,13 @@ async fn dispatch(
             r.etag,
             r.expected_bytes,
             r.selection,
-            r.title
+            r.title,
+            // Bind cookies by digest so none reach the request store.
+            r.cookie
+                .as_deref()
+                .map(|c| format!("{:x}", Sha256::digest(c.as_bytes()))),
+            r.referer,
+            r.user_agent
         ])
         .to_string();
         if !m
@@ -496,10 +588,16 @@ mod tests {
             validate_get(&client(), &url, &request("prepare", Some("\"v1\""))).await,
             Ok(())
         );
+        // Since ADR-027 neither attachment nor the absence of Vary is needed.
+        let plain =
+            serve("HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nVary: Cookie\r\nContent-Length: 7").await;
+        assert_eq!(
+            validate_get(&client(), &plain, &request("prepare", Some("\"v1\""))).await,
+            Ok(())
+        );
         for head in [
             "HTTP/1.1 200 OK\r\nETag: \"v2\"\r\nContent-Disposition: attachment\r\nContent-Length: 7",
-            "HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nContent-Length: 7",
-            "HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nVary: Cookie\r\nContent-Disposition: attachment\r\nContent-Length: 7",
+            "HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nContent-Length: 8",
         ] {
             let url = serve(head).await;
             assert_eq!(
@@ -508,5 +606,113 @@ mod tests {
                 "{head}"
             );
         }
+    }
+
+    /// A Drive-like origin: `/start` redirects (same origin) to `/file`,
+    /// which needs the cookie and answers HTML without it. Requests are
+    /// recorded so the test can check what was sent.
+    async fn drive() -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = listener.accept().await {
+                let mut buf = vec![0; 4096];
+                let n = s.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                log.lock().unwrap().push(req.clone());
+                let head = if req.starts_with("GET /start?") {
+                    "HTTP/1.1 302 Found\r\nLocation: /file?id=1&confirm=t\r\nContent-Length: 0"
+                        .to_owned()
+                } else if req.contains("\r\ncookie: SID=ok\r\n") {
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 7"
+                        .to_owned()
+                } else {
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 7".to_owned()
+                };
+                let _ = s
+                    .write_all(format!("{head}\r\nConnection: close\r\n\r\nabcdefg").as_bytes())
+                    .await;
+            }
+        });
+        (format!("http://{addr}"), seen)
+    }
+    fn with_auth(op: &str, url: &str, cookie: Option<&str>) -> Request {
+        let mut v = json!({"v":1,"id":Uuid::new_v4().to_string(),"op":op,"url":url,
+            "referer":"https://drive.example/view","userAgent":"Mozilla/5.0 Test"});
+        if let Some(c) = cookie {
+            v["cookie"] = json!(c);
+        }
+        decode(v.to_string().as_bytes()).unwrap()
+    }
+    fn following() -> reqwest::Client {
+        reqwest::Client::builder()
+            .redirect(redirects())
+            .timeout(Duration::from_secs(3))
+            .build()
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn signed_links_with_cookies_follow_redirects_and_are_admitted() {
+        let (base, seen) = drive().await;
+        let url = format!("{base}/start?id=1&export=download");
+        let r = with_auth("prepare", &url, Some("SID=ok"));
+        assert_eq!(validate_get(&following(), &url, &r).await, Ok(()));
+        let log = seen.lock().unwrap().join("\n---\n");
+        assert!(log.contains("GET /file?id=1&confirm=t"), "{log}");
+        assert!(log.contains("referer: https://drive.example/view"), "{log}");
+        assert!(log.contains("user-agent: Mozilla/5.0 Test"), "{log}");
+        // Without the cookie the site answers a page: never admitted, so
+        // the browser keeps its download.
+        let r = with_auth("prepare", &url, None);
+        assert_eq!(
+            validate_get(&following(), &url, &r).await,
+            Err("unsupported")
+        );
+    }
+
+    #[tokio::test]
+    async fn redirect_loops_are_bounded() {
+        let policy = following();
+        // The HTTPS-to-HTTP rule needs a TLS origin and is covered by
+        // review only; the redirect limit is checked here.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = listener.accept().await {
+                let mut buf = [0; 2048];
+                let _ = s.read(&mut buf).await;
+                let _ = s
+                    .write_all(b"HTTP/1.1 302 Found\r\nLocation: /again\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    .await;
+            }
+        });
+        let url = format!("http://{addr}/loop");
+        let r = with_auth("prepare", &url, None);
+        assert_eq!(validate_get(&policy, &url, &r).await, Err("network"));
+    }
+
+    #[test]
+    fn held_cookies_are_taken_once_and_bounded() {
+        let auth = Auth {
+            cookie: Some("SID=held".into()),
+            referer: None,
+            user_agent: Some("UA".into()),
+        };
+        let token = Uuid::new_v4().to_string();
+        hold(&token, auth.clone());
+        assert_eq!(take(&token), auth);
+        assert_eq!(take(&token), Auth::default());
+        for _ in 0..HELD + 5 {
+            hold(&Uuid::new_v4().to_string(), auth.clone());
+        }
+        assert!(PENDING.lock().unwrap().len() <= HELD);
+        let mut req = AddDownloadRequest::default();
+        apply(&mut req, auth);
+        let headers = req.headers.unwrap();
+        assert_eq!(headers[0].name, "Cookie");
+        assert_eq!(req.user_agent.as_deref(), Some("UA"));
     }
 }

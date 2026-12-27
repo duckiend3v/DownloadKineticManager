@@ -6,7 +6,29 @@ follow [Semantic Versioning](https://semver.org/). Versions below 1.0 are
 beta releases: settings and data formats may still change, with a
 migration when they do.
 
-## [Unreleased] - planned as 0.2.0 (beta)
+## [Unreleased] - planned as 0.3.0 (beta)
+
+IDM-style browser capture (ADR-027).
+
+### Changed
+
+- Automatic capture is on by default; settings from older versions are
+  switched to capture on once.
+- Browser downloads with signed links (query tokens), redirects, unknown
+  sizes and no ETag or attachment header are now taken over, e.g. Google
+  Drive. The extension sends the site's cookies, the referrer without its
+  query and the User-Agent; DKM keeps the cookie in Windows Credential
+  Manager.
+- Hold Alt while clicking to leave a download to the browser.
+
+### Security
+
+- The browser download is cancelled only after DKM fetched the response
+  with the same cookies and found a file, not an HTML page.
+- The native messaging mailbox truncates its WAL after each answer so
+  request bodies, which can now hold cookies, do not remain on disk.
+
+## [0.2.0] - 2026-12-27 (beta)
 
 Release preparation and documentation (Phase 18). No change to download
 behavior.
@@ -61,5 +83,6 @@ artifacts.
   through GitHub Releases, native host registration and clean uninstall,
   GitHub Actions for CI and releases.
 
-[Unreleased]: https://github.com/duckiend3v/DownloadKineticManager/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/duckiend3v/DownloadKineticManager/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.2.0
 [0.1.0]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.1.0

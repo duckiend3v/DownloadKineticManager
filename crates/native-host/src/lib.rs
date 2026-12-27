@@ -63,6 +63,45 @@ pub struct Request {
     /// `addMedia` instead of `url`.
     #[serde(default, deserialize_with = "present")]
     pub tracks: Option<Vec<TrackSpec>>,
+    /// The browser's cookies for `url` (ADR-027). Never logged or stored
+    /// outside Windows Credential Manager.
+    #[serde(default, deserialize_with = "present")]
+    pub cookie: Option<String>,
+    /// The page that started the download, without query or fragment.
+    #[serde(default, deserialize_with = "present")]
+    pub referer: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub user_agent: Option<String>,
+}
+impl Request {
+    /// Browser credentials sent with `prepare` or `addDownload`.
+    pub fn auth(&self) -> Auth {
+        Auth {
+            cookie: self.cookie.clone(),
+            referer: self.referer.clone(),
+            user_agent: self.user_agent.clone(),
+        }
+    }
+}
+/// Browser identity for one download. Debug output hides every value.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Auth {
+    pub cookie: Option<String>,
+    pub referer: Option<String>,
+    pub user_agent: Option<String>,
+}
+impl std::fmt::Debug for Auth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Auth")
+            .field("cookie", &self.cookie.is_some())
+            .field("referer", &self.referer.is_some())
+            .field("user_agent", &self.user_agent.is_some())
+            .finish()
+    }
+}
+pub const MAX_COOKIE: usize = 8192;
+fn valid_cookie(c: &str) -> bool {
+    !c.is_empty() && c.len() <= MAX_COOKIE && !c.chars().any(|ch| ch.is_control())
 }
 /// One script-fetched file with the site cookie and referrer the browser
 /// used for it. The cookie must never be logged.
@@ -107,7 +146,14 @@ pub enum Op {
     InspectMedia,
     AddMedia,
 }
+/// A download URL. Signed links carry their token in the query, which is
+/// allowed since ADR-027; fragments, credentials and non-HTTP schemes are
+/// refused.
 pub fn valid_url(s: &str) -> bool {
+    valid_media_url(s)
+}
+/// A URL without query or fragment, used for the referrer.
+pub fn valid_plain_url(s: &str) -> bool {
     if s.len() > 4096
         || s.contains(['\\', '?', '#'])
         || s.chars().any(|c| c.is_control() || c.is_whitespace())
@@ -202,7 +248,7 @@ pub fn decode(data: &[u8]) -> Result<Request> {
                     || t.cookie.as_deref().is_some_and(|c| {
                         c.is_empty() || c.len() > 8192 || c.chars().any(|ch| ch.is_control())
                     })
-                    || t.referer.as_deref().is_some_and(|v| !valid_url(v))
+                    || t.referer.as_deref().is_some_and(|v| !valid_plain_url(v))
             }))
     {
         return Err("tracks");
@@ -225,8 +271,21 @@ pub fn decode(data: &[u8]) -> Result<Request> {
     if r.reservation.as_deref().is_some_and(|s| !valid_id(s)) {
         return Err("token");
     }
+    let identified = r.cookie.is_some() || r.referer.is_some() || r.user_agent.is_some();
+    if identified && !matches!(r.op, Prepare | AddDownload) {
+        return Err("schema");
+    }
+    if r.cookie.as_deref().is_some_and(|c| !valid_cookie(c))
+        || r.referer.as_deref().is_some_and(|v| !valid_plain_url(v))
+        || r.user_agent
+            .as_deref()
+            .is_some_and(|u| u.is_empty() || u.len() > 512 || u.chars().any(char::is_control))
+    {
+        return Err("auth");
+    }
     match (&r.etag, r.expected_bytes) {
         (None, None) => {}
+        (None, Some(1..=9007199254740991)) if r.op == Prepare => {}
         (Some(t), Some(1..=9007199254740991))
             if r.op == Prepare
                 && (3..=162).contains(&t.len())
@@ -319,6 +378,7 @@ impl Mailbox {
         self.0
             .execute("DELETE FROM mail WHERE deadline<=?", [now()])
             .map_err(|_| "busy")?;
+        self.scrub();
         if self
             .0
             .execute(
@@ -342,7 +402,17 @@ impl Mailbox {
                 params![v.to_string(), key],
             )
             .map_err(|_| "busy")?;
+        self.scrub();
         Ok(())
+    }
+    /// Request bodies can hold browser cookies (ADR-027). `secure_delete`
+    /// zeroes them in the database, but the WAL keeps the old pages until
+    /// a checkpoint, so copy back and truncate it now. Best effort: when a
+    /// reader blocks it, the next response or post tries again.
+    fn scrub(&self) {
+        let _ = self
+            .0
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
     }
     pub fn take(&self, k: &str) -> Result<Option<Value>> {
         let data: Option<String> = self
@@ -361,6 +431,23 @@ impl Mailbox {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn answered_bodies_leave_no_copy_in_the_database_or_wal() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ipc.sqlite");
+        let host = Mailbox::initialize(Connection::open(&path).unwrap()).unwrap();
+        let desktop = Mailbox::initialize(Connection::open(&path).unwrap()).unwrap();
+        let secret = b"{\"cookie\":\"SID=very-secret-cookie\"}";
+        let key = host.post("origin", secret, 6500).unwrap();
+        let item = desktop.next_request().unwrap().unwrap();
+        desktop.respond(&item.key, json!("ok")).unwrap();
+        assert_eq!(host.take(&key).unwrap(), Some(json!("ok")));
+        for name in ["ipc.sqlite", "ipc.sqlite-wal"] {
+            let data = std::fs::read(dir.path().join(name)).unwrap_or_default();
+            let found = data.windows(18).any(|w| w == b"very-secret-cookie");
+            assert!(!found, "{name} still holds the request body");
+        }
+    }
     #[test]
     fn mailbox_backpressure_isolation_expiration_and_single_consumption() {
         let mail = Mailbox::initialize(Connection::open_in_memory().unwrap()).unwrap();

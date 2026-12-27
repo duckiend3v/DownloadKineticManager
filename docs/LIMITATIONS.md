@@ -24,8 +24,14 @@ with its evidence in [Known issues](KNOWN_ISSUES.md).
   measured SSD; a single fast connection can beat eight (P16-L2).
 - Adaptive connections ramp up gradually, so a fixed connection count can
   be faster on servers that limit each connection (P16-L4).
-- Links with query strings, POST forms, blob and data URLs, redirects and
-  unknown sizes are left to the browser by the extension.
+- POST forms, blob and data URLs and incognito windows are left to the
+  browser. Cookies longer than 8 KiB cannot be handed over; those
+  downloads stay in the browser.
+- If DKM restarts between accepting a browser download and starting it,
+  the site cookies are lost and a signed-in download may need a new link.
+- Real Google Drive, OneDrive and other signed-in sites were tested by
+  the maintainer only where noted in the changelog; the automated tests
+  use a local site that behaves like Drive.
 - Mark-of-the-Web cannot be written on FAT32, exFAT and some network
   shares (S15-13).
 

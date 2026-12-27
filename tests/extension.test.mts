@@ -9,6 +9,7 @@ import {
   links,
   evidence,
   matches,
+  referer,
   site,
   safeLabel,
   type Item,
@@ -44,8 +45,12 @@ const headers = [
 ];
 const proof = evidence('GET', 200, headers, 1000)!;
 const offer = { url, proof, browserId: item.id };
-test('capture is opt-in, filters normalize and domain matching respects DNS boundaries', () => {
-  assert.equal(settings(undefined).auto, false);
+test('capture is on by default, old settings migrate once, filters normalize', () => {
+  assert.equal(settings(undefined).auto, true);
+  // Settings saved before ADR-027 (no v) had capture off by default.
+  assert.equal(settings({ ...defaults, v: undefined, auto: false }).auto, true);
+  // A choice saved since then is kept.
+  assert.equal(settings({ ...defaults, auto: false }).auto, false);
   const s = settings({
     ...defaults,
     extensions: ['.ZIP', 'tar.gz', 'zip'],
@@ -92,42 +97,63 @@ test('URLs strip fragments and reject credentials, local schemes, malformed link
   assert.equal(site(url), 'https://files.example.org/*');
   assert.throws(() => links(Array(101).fill(url), defaults));
 });
-test('existing downloads reject redirects, signed contexts, private or ambiguous items and filename mismatches', () => {
+test('browser downloads hand over the final signed URL, unknown sizes and other referrers', () => {
   const s = { ...defaults, extensions: ['zip'] };
   assert.equal(candidate(item, s), url);
+  // Google Drive: a link on drive.google.com redirects to a signed URL on
+  // another host, with no size and a .zip name from the server.
+  const drive = 'https://drive.usercontent.google.com/download?id=abc&export=download&confirm=t';
+  assert.equal(
+    candidate(
+      {
+        ...item,
+        url: 'https://drive.google.com/uc?id=abc&export=download',
+        finalUrl: drive,
+        totalBytes: -1,
+        referrer: 'https://drive.google.com/file/d/abc/view?usp=sharing',
+      },
+      s,
+    ),
+    drive,
+  );
   for (const change of [
     { paused: true },
     { danger: 'uncommon' },
     { state: 'complete' },
-    { totalBytes: -1 },
     { incognito: true },
     { filename: 'doc.exe' },
     { byExtensionId: 'self' },
-    { referrer: 'https://other.org' },
-    { finalUrl: url + '2' },
-    { url: url + '?t', finalUrl: url + '?t' },
+    { referrer: 'file:///x' },
+    { finalUrl: 'blob:' + url },
+    { url: 'data:,x', finalUrl: 'data:,x' },
   ])
     assert.equal(candidate({ ...item, ...change }, s), null);
+  assert.equal(
+    referer('https://drive.google.com/file/d/abc/view?usp=sharing&token=SECRET#x'),
+    'https://drive.google.com/file/d/abc/view',
+  );
 });
-test('GET evidence requires a fresh matching full attachment with strong ETag', () => {
+test('GET evidence accepts files without ETag or attachment and refuses pages and partial bodies', () => {
   assert.deepEqual(proof, { time: 1000, size: 2048, tag: '"etag"' });
   assert.ok(matches(item, proof, 1001));
   assert.ok(!matches(item, proof, 25000));
   assert.ok(!matches({ ...item, totalBytes: 2049 }, proof, 1001));
+  // No ETag, no attachment, no length: still a file, sizes not compared.
+  const bare = evidence('GET', 200, [{ name: 'content-type', value: 'application/zip' }], 1000)!;
+  assert.deepEqual(bare, { time: 1000, size: -1, tag: '' });
+  assert.ok(matches({ ...item, totalBytes: -1 }, bare, 1001));
+  assert.equal(evidence('GET', 200, [{ name: 'ETag', value: 'W/"x"' }], 1000)?.tag, '');
   assert.equal(evidence('POST', 200, headers, 1000), null);
   assert.equal(evidence('GET', 206, headers, 1000), null);
   for (const extra of [
-    { name: 'etag', value: '"other"' },
     { name: 'content-encoding', value: 'gzip' },
-    { name: 'vary', value: 'Cookie' },
-    { name: 'content-type', value: 'text/html' },
+    { name: 'content-type', value: 'text/html; charset=utf-8' },
+    { name: 'content-range', value: 'bytes 0-1/2' },
+    { name: 'content-length', value: '2048' },
   ])
-    assert.equal(evidence('GET', 200, [...headers, extra], 1000), null);
-  assert.equal(evidence('GET', 200, headers.slice(0, 2), 1000), null);
-  assert.equal(
-    evidence('GET', 200, [...headers.slice(0, 2), { name: 'etag', value: 'W/"x"' }], 1000),
-    null,
-  );
+    assert.equal(evidence('GET', 200, [...headers, extra], 1000), null, extra.name);
+  const zero = [{ name: 'content-length', value: '0' }];
+  assert.equal(evidence('GET', 200, zero, 1000), null);
 });
 function harness() {
   const events: string[] = [];
@@ -325,9 +351,26 @@ test('lookup only authorizes commit for the exact interrupted USER_CANCELED reco
     assert.equal(h.pending() !== undefined, result === 'pending');
   }
 });
-test('query secrets and failed final checks never authorize a native job', async () => {
+test('signed links carry their identity to prepare; fragments and failed checks stay in the browser', async () => {
+  const signed = await (async () => {
+    const h = harness();
+    const auth = { cookie: 'SID=1', referer: 'https://drive.google.com/view', userAgent: 'UA' };
+    const drive = 'https://drive.usercontent.google.com/download?id=abc&confirm=t';
+    const noSize = { time: 1000, size: -1, tag: '' };
+    assert.equal(
+      await transfer({ url: drive, proof: noSize, browserId: item.id, auth }, 'key', h.io),
+      'sent',
+    );
+    return h.messages[0] as Record<string, unknown>;
+  })();
+  assert.equal(signed.op, 'prepare');
+  assert.equal(signed.cookie, 'SID=1');
+  assert.equal(signed.userAgent, 'UA');
+  // Unknown size: no size or ETag is claimed.
+  assert.equal('expectedBytes' in signed, false);
+  assert.equal('etag' in signed, false);
   const h = harness();
-  assert.equal(await transfer({ url: url + '?secret=token' }, 'key', h.io), 'browser');
+  assert.equal(await transfer({ url: url + '#frag' }, 'key', h.io), 'browser');
   assert.equal(h.messages.length, 0);
   let checks = 0;
   h.io.current = async () => {

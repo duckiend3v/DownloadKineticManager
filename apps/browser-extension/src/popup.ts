@@ -171,10 +171,7 @@ function show(values: string[]) {
     box.type = 'checkbox';
     box.checked = true;
     box.value = url;
-    row.append(
-      box,
-      document.createTextNode(label(url) + (new URL(url).search ? ' · ' + T.browserOnly : '')),
-    );
+    row.append(box, document.createTextNode(label(url)));
     list.append(row);
   }
   note(online ? T.reviewDest : messages().browser);

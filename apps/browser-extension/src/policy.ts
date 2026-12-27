@@ -1,4 +1,6 @@
 export type Settings = {
+  /** 2 since ADR-027; older saved settings are migrated once to capture on. */
+  v?: 2;
   enabled: boolean;
   auto: boolean;
   extensions: string[];
@@ -10,8 +12,10 @@ export type Settings = {
   lang?: 'en' | 'vi';
 };
 export const defaults: Settings = {
+  v: 2,
   enabled: true,
-  auto: false,
+  // IDM-style: browser downloads go to DKM unless the user turns it off.
+  auto: true,
   extensions: [],
   excluded: [],
   minimum: 0,
@@ -73,8 +77,11 @@ export function settings(value: unknown): Settings {
   )
     throw Error('settings');
   return {
+    v: 2,
     enabled: s.enabled,
-    auto: s.auto,
+    // Settings saved before ADR-027 had capture off by default; turn it on
+    // once. A choice saved since then is kept.
+    auto: s.v === 2 ? s.auto : true,
     minimum: s.minimum,
     media: s.media !== false,
     ...(s.lang ? { lang: s.lang } : {}),
@@ -131,29 +138,45 @@ export type Item = {
   referrer: string;
   error?: string;
 };
+/** The URL DKM should fetch for a browser download: the final URL after
+ * the browser's redirects, query included (ADR-027), or null when the
+ * download must stay in the browser. */
 export function candidate(item: Item, s: Settings) {
-  const u = http(item.url);
+  const u = http(item.finalUrl || item.url);
   if (
     !u ||
-    u.search ||
-    item.url !== item.finalUrl ||
+    !http(item.url) ||
     item.paused ||
     item.incognito ||
     item.byExtensionId ||
     item.danger !== 'safe' ||
     item.state !== 'in_progress' ||
-    !Number.isSafeInteger(item.totalBytes) ||
-    item.totalBytes <= 0
+    !Number.isSafeInteger(item.totalBytes)
   )
     return null;
   if (item.referrer) {
     const ref = http(item.referrer);
-    if (!ref || !allowed(ref, s) || ref.origin !== u.origin) return null;
+    if (!ref || !allowed(ref, s)) return null;
   }
   const name = item.filename.split(/[\\/]/).pop();
-  return eligible(item.url, s, item.totalBytes, name?.includes('.') ? name : '');
+  return eligible(
+    u.href,
+    s,
+    item.totalBytes > 0 ? item.totalBytes : -1,
+    name?.includes('.') ? name : '',
+  );
 }
+/** A referrer without query or fragment, which may hold tokens. */
+export function referer(value: string) {
+  const u = http(value);
+  if (!u) return undefined;
+  u.search = '';
+  return u.href;
+}
+/** Size -1 when the server did not say; tag '' without a strong ETag. */
 export type Proof = { time: number; size: number; tag: string };
+/** What the extension saw of a download's response: a full GET body that
+ * is a file, not a page (ADR-027). */
 export function evidence(
   method: string,
   status: number,
@@ -163,29 +186,28 @@ export function evidence(
   if (method !== 'GET' || status !== 200) return null;
   function one(name: string) {
     const list = headers.filter((h) => h.name.toLowerCase() === name);
-    return list.length === 1 ? list[0]?.value : '';
+    return list.length === 1 ? (list[0]?.value ?? '') : '';
   }
-  const tag = one('etag'),
-    size = Number(one('content-length'));
+  const etag = one('etag'),
+    length = one('content-length'),
+    size = length === '' ? -1 : Number(length),
+    encoding = one('content-encoding').trim().toLowerCase();
+  const count = (name: string) => headers.filter((h) => h.name.toLowerCase() === name).length;
   if (
-    !tag ||
-    !/^"[\x21\x23-\x7e]{1,160}"$/.test(tag) ||
-    !Number.isSafeInteger(size) ||
-    size <= 0 ||
-    !/^attachment(?:;|$)/i.test(one('content-disposition') ?? '') ||
-    /^(?:text\/html|application\/xhtml\+xml)(?:;|$)/i.test(one('content-type') ?? '') ||
-    headers.some((h) =>
-      ['content-encoding', 'vary', 'www-authenticate', 'content-range'].includes(
-        h.name.toLowerCase(),
-      ),
-    )
+    count('content-length') > 1 ||
+    (size !== -1 && (!Number.isSafeInteger(size) || size <= 0)) ||
+    /^(?:text\/html|application\/xhtml\+xml)(?:;|$)/i.test(one('content-type').trim()) ||
+    (encoding !== '' && encoding !== 'identity') ||
+    headers.some((h) => ['www-authenticate', 'content-range'].includes(h.name.toLowerCase()))
   )
     return null;
+  // Only a strong ETag can pin the representation.
+  const tag = /^"[\x21\x23-\x7e]{1,160}"$/.test(etag) && size > 0 ? etag : '';
   return { tag, size, time };
 }
 export function matches(item: Item, p: Proof, now: number) {
   return (
-    p.size === item.totalBytes &&
+    (p.size <= 0 || item.totalBytes <= 0 || p.size === item.totalBytes) &&
     Math.abs(Date.parse(item.startTime) - p.time) < 2500 &&
     now >= p.time &&
     now - p.time < 20000

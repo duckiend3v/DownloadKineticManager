@@ -57,12 +57,15 @@ fn rejects_unknown_fields_and_credentials() {
     for url in [
         "file:///x",
         "https://u:p@example.org/",
-        "https://example.org/x?t=1",
         "data:,x",
         "https://a/\r\n",
+        "https://example.org/x#frag",
     ] {
         assert!(!valid_url(url))
     }
+    // Signed links keep their query (ADR-027); a referrer may not.
+    assert!(valid_url("https://example.org/x?t=1"));
+    assert!(!valid_plain_url("https://example.org/x?t=1"));
     for key in ["urls", "reservation", "expectedBytes", "etag"] {
         let mut null = v.clone();
         null[key] = json!(null);
@@ -83,11 +86,8 @@ fn media_operations_allow_query_but_validate_selection_and_title() {
         ok(json!({"v":1,"id":id(),"op":"captureMedia","url":"https://cdn.example/a.mp4?sig=1"}))
             .is_ok()
     );
-    // Ordinary downloads still refuse queries.
-    assert!(matches!(
-        ok(json!({"v":1,"id":id(),"op":"addDownload","url":url})),
-        Err("url")
-    ));
+    // Ordinary downloads accept signed links too since ADR-027.
+    assert!(ok(json!({"v":1,"id":id(),"op":"addDownload","url":url})).is_ok());
     let add = |sel: serde_json::Value| json!({"v":1,"id":id(),"op":"addMedia","url":url,"selection":sel,"title":"Clip 1"});
     assert!(ok(add(json!({"video":"v2","audio":"a0"}))).is_ok());
     assert!(ok(add(json!({"video":"v2","audioOnly":true}))).is_ok());
@@ -168,4 +168,40 @@ fn script_fetched_tracks_replace_the_url_and_are_validated() {
             "{bad}"
         );
     }
+}
+
+#[test]
+fn browser_identity_is_accepted_only_for_downloads_and_validated() {
+    let id = || uuid::Uuid::new_v4().to_string();
+    let ok = |v: serde_json::Value| decode(v.to_string().as_bytes());
+    let url = "https://drive.usercontent.google.com/download?id=abc&export=download";
+    let full = json!({"v":1,"id":id(),"op":"prepare","url":url,"expectedBytes":7,
+        "cookie":"SID=a; HSID=b","referer":"https://drive.google.com/file/d/abc/view",
+        "userAgent":"Mozilla/5.0"});
+    let r = ok(full.clone()).unwrap();
+    assert_eq!(r.auth().cookie.as_deref(), Some("SID=a; HSID=b"));
+    assert!(
+        !format!("{:?}", r.auth()).contains("SID"),
+        "Debug must hide cookies"
+    );
+    // A size alone (no ETag) is a valid prepare validator now.
+    assert!(ok(json!({"v":1,"id":id(),"op":"prepare","url":url,"expectedBytes":7})).is_ok());
+    assert!(ok(json!({"v":1,"id":id(),"op":"addDownload","url":url,"cookie":"a=b"})).is_ok());
+    for (key, value) in [
+        ("cookie", json!("")),
+        ("cookie", json!("a=b\r\nX: y")),
+        ("cookie", json!("x".repeat(MAX_COOKIE + 1))),
+        ("referer", json!("https://drive.google.com/view?token=1")),
+        ("referer", json!("javascript:alert(1)")),
+        ("userAgent", json!("")),
+        ("userAgent", json!("a\nb")),
+    ] {
+        let mut bad = full.clone();
+        bad[key] = value;
+        assert!(matches!(ok(bad), Err("auth")), "{key}");
+    }
+    let mut media = json!({"v":1,"id":id(),"op":"captureMedia","url":url,"cookie":"a=b"});
+    assert!(matches!(ok(media.clone()), Err("schema")));
+    media["op"] = json!("addBatchDownloads");
+    assert!(ok(media).is_err());
 }

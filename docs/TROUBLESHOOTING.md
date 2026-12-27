@@ -4,7 +4,7 @@
 |---|---|
 | SmartScreen: "Windows protected your PC" | DKM builds are not Authenticode signed yet. Check the file's SHA-256 against `SHA256SUMS` from the release, then choose **More info → Run anyway**. |
 | The extension says the desktop is offline | Start DKM (it registers the host on every start). Use the extension from the same release; an extension with another ID is refused. Check that `HKCU\Software\Google\Chrome\NativeMessagingHosts\app.dkm.desktop` (or `Microsoft\Edge`, `BraveSoftware\Brave-Browser`) exists and points to `%LOCALAPPDATA%\DKM\Native\host.json`, then reload the extension. |
-| A browser download was not taken over | Automatic capture is off by default and needs **Allow** for the site. POST forms, blob/data URLs, redirects, unknown sizes and links with query strings stay in the browser by design. |
+| A browser download was not taken over | Check that **Automatic capture** is on in the extension popup and that DKM shows **Desktop connected**. Alt+click, incognito windows, POST forms and blob/data URLs stay in the browser by design. If DKM cannot fetch the file with your sign-in (an HTML page, a different size), the browser keeps the download. |
 | "FFmpeg was not found" | Install FFmpeg and FFprobe in one folder and set **FFmpeg folder** in Settings, or put it on `PATH` and restart DKM. |
 | Media is refused as protected or live | DRM-protected and live streams are not supported. |
 | A download stays slow | Some servers limit each connection; DKM adds connections while it helps. Servers that return `429` or `503` are slowed down on purpose. Check a speed limit in Settings or on the download. |

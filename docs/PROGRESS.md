@@ -75,6 +75,7 @@ The [architecture](ARCHITECTURE.md) describes the target design. The
 | P16 - Final performance optimization               | Complete on loopback (reviewed 2026-12-27); WAN not measured | [Plan](PHASE-16.md), [Benchmarks](BENCHMARKS.md), [Raw data](phase-16/) |
 | P17 - Production build, installer, auto update       | Open (reviewed 2026-12-27): build, registration, updater code tested; NSIS uninstall and E2E signed update verified; v0.1.0 released with CI green; MSI install pending | [Plan](PHASE-17.md), [Release](RELEASE.md) |
 | P18 - Release preparation and documentation        | Complete (2026-12-27): docs, checks and builds done; 0.2.0 beta prepared, not published | [Plan](PHASE-18.md), [Checks](phase-18-checks.txt), [Checklist](RELEASE-CHECKLIST.md) |
+| P19 - IDM-style browser capture (ADR-027)          | Complete (2026-12-27); real Google Drive not tested automatically | [Plan](PHASE-19.md), [Checks](phase-19-checks.txt) |
 | P08 - Reliability and performance evaluation        | Not started                    | None                                                                     |
 | P09 - Download engine benchmarking and profiling    | Reviewed on Windows x64 NVMe   | [Benchmarks](BENCHMARKS.md), [review checks](phase-09-review-checks.txt) |
 | P10 - Production desktop UI/UX                      | Reviewed on Windows x64        | [Desktop UI](PHASE-10.md), [review checks](phase-10-review-checks.txt)   |

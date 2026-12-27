@@ -1,7 +1,10 @@
 import type { Item, Proof } from './policy.ts';
 
 export const host = 'app.dkm.desktop';
-export type Offer = { url: string; proof?: Proof; browserId?: number };
+/** The browser identity DKM needs for signed or logged-in downloads
+ * (ADR-027). The cookie is never stored by the extension. */
+export type Auth = { cookie?: string; referer?: string; userAgent?: string };
+export type Offer = { url: string; proof?: Proof; browserId?: number; auth?: Auth };
 export type Ticket = {
   id: string;
   key: string;
@@ -125,11 +128,15 @@ export async function settle(
 export async function transfer(offer: Offer, key: string, io: IO): Promise<Result> {
   const id = crypto.randomUUID();
   const existing = offer.browserId !== undefined;
-  if (offer.url.includes('?') || offer.url.includes('#')) return 'browser';
+  if (offer.url.includes('#')) return 'browser';
   if (existing && !offer.proof) return 'browser';
-  const data = offer.proof
-    ? { url: offer.url, expectedBytes: offer.proof.size, etag: offer.proof.tag }
-    : { url: offer.url };
+  const p = offer.proof;
+  const data = {
+    url: offer.url,
+    ...(p && p.size > 0 ? { expectedBytes: p.size } : {}),
+    ...(p?.tag && p.size > 0 ? { etag: p.tag } : {}),
+    ...offer.auth,
+  };
   try {
     if (!(await io.current())) return 'browser';
   } catch {

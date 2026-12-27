@@ -37,6 +37,7 @@ tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "fs",
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["json"] }
 url = "2"
+sha2 = "0.10"
 http-transport = { path = "../../../crates/http-transport" }
 jiff = "0.2"
 keyring = { version = "3", features = ["windows-native"] }

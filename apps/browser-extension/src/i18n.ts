@@ -10,13 +10,13 @@ const en = {
   allLinks: 'All eligible links',
   clear: 'Clear',
   reviewHint:
-    'Choose direct GET links only. DKM receives the full URL including any query. Keep signed or login-only links in the browser.',
+    'Choose download links. DKM receives the full URL and your sign-in cookies for that site.',
   send: 'Send to DKM',
   useBrowser: 'Use browser',
   captureFilters: 'Capture & filters',
   autoCapture: 'Automatic capture',
   autoHint:
-    'Only verified GET attachments from allowed sites. Otherwise, the browser keeps the download.',
+    'Browser downloads go to DKM with your sign-in for that site. Hold Alt while clicking to let the browser download instead.',
   mediaDetection: 'Video & audio detection',
   mediaHint:
     'Shows a Download Video button on pages with detected HLS, DASH or media files. Only media responses are recorded. Protected streams are refused.',
@@ -42,7 +42,6 @@ const en = {
   transfer: 'Transfer',
   eligible: 'eligible',
   remaining: 'remaining',
-  browserOnly: 'browser only',
   reviewDest: 'Review the destinations before sending.',
   selectFirst: 'Select a link first.',
   restricted: 'Site access is restricted in the browser. Media detection stays off.',
@@ -100,13 +99,13 @@ const vi: Text = {
   selectedLinks: 'Liên kết đã chọn',
   allLinks: 'Mọi liên kết hợp lệ',
   clear: 'Xoá',
-  reviewHint:
-    'Chỉ chọn liên kết GET trực tiếp. DKM nhận toàn bộ URL kể cả phần query. Hãy để liên kết có chữ ký hoặc cần đăng nhập cho trình duyệt tải.',
+  reviewHint: 'Chọn liên kết tải. DKM nhận toàn bộ URL và cookie đăng nhập của trang đó.',
   send: 'Gửi sang DKM',
   useBrowser: 'Dùng trình duyệt',
   captureFilters: 'Bắt tải & bộ lọc',
   autoCapture: 'Tự động bắt tải',
-  autoHint: 'Chỉ bắt tệp đính kèm GET đã xác minh từ site được phép. Còn lại trình duyệt tự tải.',
+  autoHint:
+    'Tệp tải từ trình duyệt được chuyển sang DKM kèm phiên đăng nhập của trang. Giữ Alt khi bấm để trình duyệt tự tải.',
   mediaDetection: 'Phát hiện video & âm thanh',
   mediaHint:
     'Hiện nút Tải video trên trang có HLS, DASH hoặc tệp media. Chỉ ghi nhận phản hồi media. Luồng được bảo vệ sẽ bị từ chối.',
@@ -133,7 +132,6 @@ const vi: Text = {
   transfer: 'Chuyển',
   eligible: 'hợp lệ',
   remaining: 'còn lại',
-  browserOnly: 'chỉ trình duyệt',
   reviewDest: 'Xem lại các liên kết trước khi gửi.',
   selectFirst: 'Hãy chọn một liên kết trước.',
   restricted: 'Quyền truy cập site đang bị giới hạn trong trình duyệt. Phát hiện media vẫn tắt.',

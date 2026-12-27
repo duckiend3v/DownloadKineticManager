@@ -33,8 +33,11 @@ transfer data). Later versions add settings, media and update sections._
   global and per-download speed limits, a daily schedule window, optional
   confirmed shutdown after the queue.
 - **Browser integration**: Manifest V3 extension for Chrome, Edge and Brave
-  with Native Messaging. DKM takes over downloads you choose, falls back to
-  the browser when DKM is not running, and never sees pages' content.
+  with Native Messaging. Like IDM, downloads started in the browser go to
+  DKM automatically, including signed links and signed-in sites such as
+  Google Drive (cookies are handed over and kept in Credential Manager).
+  Alt+click keeps a download in the browser; if DKM cannot take it, the
+  browser download continues untouched.
 - **Media**: HLS and DASH (VOD, unencrypted) downloads with FFmpeg stream
   copy, plus page media detected by the extension. DRM and live streams are
   refused.

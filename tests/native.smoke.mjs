@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, writeFile, cp, rm, mkdir } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, writeFile, cp, rm, mkdir } from 'node:fs/promises';
 
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,8 +20,10 @@ const bin = join(dir, 'bin'),
 const register = (...args) =>
   execFileSync('pwsh', ['-NoProfile', '-File', 'scripts/native-host.ps1', ...args], { env });
 await mkdir(bin);
+// DKM_TEST_BIN: a build with its own identifier, for machines where an
+// installed DKM is running (single instance is per identifier).
 for (const file of ['dkm.exe', 'dkm-native.exe'])
-  await cp(resolve('target/debug', file), join(bin, file));
+  await cp(resolve(process.env.DKM_TEST_BIN ?? 'target/debug', file), join(bin, file));
 await cp('apps/browser-extension/dist', ext, { recursive: true });
 const workerPath = join(ext, 'worker.js');
 const source = await readFile(workerPath, 'utf8');
@@ -38,8 +40,39 @@ await writeFile(
 const bytes = Buffer.alloc(524288, 37);
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 let stripTag = false;
+// Requests for the Drive-like file, to check what DKM sent (ADR-027).
+const driveSeen = [];
 const server = createServer(async (req, res) => {
   if (req.url === '/timeout.zip') return;
+  // A Google Drive-like site: the page sets a session cookie, the link
+  // redirects to a signed URL that serves the file only with that cookie
+  // (an HTML page otherwise), with no ETag and no attachment header.
+  if (req.url === '/drive') {
+    res.setHeader('Set-Cookie', 'SID=signed-in; Path=/; HttpOnly');
+    res.setHeader('Content-Type', 'text/html');
+    res.end('<a id="drive" href="/uc?id=1&export=download">Drive file</a>');
+    return;
+  }
+  if (req.url.startsWith('/uc?')) {
+    res.writeHead(302, { Location: '/drive-file.bin?id=1&confirm=t&token=SECRET' }).end();
+    return;
+  }
+  if (req.url.startsWith('/drive-file.bin?')) {
+    driveSeen.push({ cookie: req.headers.cookie, referer: req.headers.referer });
+    if (req.headers.cookie !== 'SID=signed-in') {
+      res.writeHead(200, { 'Content-Type': 'text/html' }).end('<p>Sign in</p>');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': bytes.length,
+    });
+    if (req.method === 'HEAD') return res.end();
+    res.write(bytes.subarray(0, 1024));
+    await sleep(1400);
+    res.end(bytes.subarray(1024));
+    return;
+  }
   if (req.url === '/') {
     res.setHeader('Content-Type', 'text/html');
     res.end(
@@ -171,9 +204,9 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
     { env: { ...env, DKM_TEST_EXE: join(bin, 'dkm.exe') } },
   );
   console.log(tray.toString());
+  // Automatic capture is on by default (ADR-027).
   await popup.locator('summary').click();
-  await popup.locator('#auto').click();
-  await sleep(400);
+  assert.equal(await popup.locator('#auto').isChecked(), true);
   const page = await ctx.newPage();
   await page.goto(url);
   async function download(selector) {
@@ -187,6 +220,38 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
   console.log('capture', await d.failure());
   assert.ok(await d.failure());
   await verify('capture.zip');
+  // Drive-like: redirect, signed query, cookie-only file, no ETag.
+  await page.goto(url + '/drive');
+  const drive = await download('#drive');
+  console.log('drive capture', await drive.failure());
+  assert.ok(await drive.failure(), 'the browser download was handed over');
+  await verify('drive-file.bin');
+  const fromDkm = driveSeen.filter((r) => r.cookie === 'SID=signed-in');
+  assert.ok(fromDkm.length >= 2, 'browser plus DKM requests carried the cookie');
+  assert.ok(
+    driveSeen.every((r) => !r.referer || !r.referer.includes('?')),
+    'no referrer carries a query',
+  );
+  // The cookie lives only in Credential Manager: no file of the profile
+  // (SQLite stores, WAL, settings) contains it.
+  for (const file of await readdir(env.DKM_DATA_DIR, { recursive: true })) {
+    const path = join(env.DKM_DATA_DIR, file);
+    const data = await readFile(path).catch(() => Buffer.alloc(0));
+    assert.equal(data.includes('signed-in'), false, file);
+  }
+  console.log('PASS Drive-like signed, redirected, cookie-only download captured');
+  // Alt+click leaves the download to the browser.
+  await rm(join(downloads, 'drive-file.bin'));
+  const [kept] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#drive').click({ modifiers: ['Alt'], noWaitAfter: true }),
+  ]);
+  assert.equal(await kept.failure(), null);
+  assert.equal(hash(await readFile(await kept.path())), hash(bytes));
+  await sleep(1500);
+  assert.equal(existsSync(join(downloads, 'drive-file.bin')), false);
+  console.log('PASS Alt+click keeps the download in the browser');
+  await page.goto(url);
   const post = await download('button');
   assert.equal(await post.failure(), null);
   assert.equal(hash(await readFile(await post.path())), hash(bytes));
@@ -251,7 +316,7 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
     ).code,
     'changed',
   );
-  assert.equal((await send('prepare', { url: url + '/login?key=secret' })).code, 'url');
+  assert.equal((await send('prepare', { url: url + '/login#fragment' })).code, 'url');
   assert.equal((await send('getDownloadStatus', {}, transaction)).download.state, 'Completed');
   assert.equal((await send('addDownload', { ...args, headers: {} })).code, 'schema');
   assert.equal((await send('captureMedia', { url: url + '/video.mp4' })).status, 'accepted');

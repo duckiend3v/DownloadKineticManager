@@ -142,7 +142,9 @@ async function exercise(dir: string, grant: boolean) {
       await Promise.all([video.close(), plainPage.close()]);
       console.log('PASS media button appears by default only where media was detected');
     }
-    async function download(selector: string, expectReview: boolean) {
+    // `review`: capture is off and the download waits in the popup.
+    // `browser`: DKM is offline here, so the browser keeps the download.
+    async function download(selector: string, expect: 'review' | 'browser') {
       const [d] = await Promise.all([
         page.waitForEvent('download'),
         page.locator(selector).click({ noWaitAfter: true }),
@@ -150,9 +152,9 @@ async function exercise(dir: string, grant: boolean) {
       await delay(280);
       const status = (await message('status')) as { result: string; active: unknown[] };
       console.log('download', selector, status.result, status.active.length);
-      assert.equal(status.active.length, expectReview ? 1 : 0);
-      assert.equal(status.result, expectReview && selector.startsWith('#') ? 'review' : 'browser');
-      if (expectReview && selector.startsWith('#')) {
+      assert.equal(status.result, expect);
+      if (expect === 'review') {
+        assert.equal(status.active.length, 1);
         await popup.locator('#refresh').click();
         await popup.locator('#active button').click();
         await popup.getByText(/Browser fallback/).waitFor();
@@ -162,18 +164,22 @@ async function exercise(dir: string, grant: boolean) {
       assert.ok(path);
       assert.deepEqual(await readFile(path), Buffer.alloc(65536, 42));
     }
-    await download('#select a:first-child', grant);
-    await download('button', false);
+    // ADR-027: automatic capture is on by default; with no desktop the
+    // download falls back to the browser and completes intact.
+    await download('#select a:first-child', 'browser');
+    // POST forms always stay in the browser.
+    await download('button', 'browser');
     if (grant) {
       await popup.bringToFront();
       await popup.locator('summary').click();
       await popup.locator('#auto').click();
       await popup.waitForFunction(
-        () => (document.querySelector('#auto') as HTMLInputElement).checked,
+        () => !(document.querySelector('#auto') as HTMLInputElement).checked,
       );
       await delay(300);
       await page.bringToFront();
-      await download('body > a:first-of-type', true);
+      // Capture off: the download is offered for review instead.
+      await download('body > a:first-of-type', 'review');
     }
     console.log(
       'PASS',

@@ -1,0 +1,25 @@
+Phase 19 checks, 2026-12-27, Windows 11 Pro 22631, Rust 1.91.1, Node 26.15.0, pnpm 11.25.0
+Working tree: main 8de1809 plus the Phase 19 changes (version 0.3.0)
+
+cargo fmt --all -- --check: exit 0
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings: exit 0
+cargo test --workspace --locked --no-fail-fast: 222 passed, 0 failed, 5 ignored (opt-in)
+cargo deny check: advisories ok, bans ok, licenses ok, sources ok
+pnpm format:check, lint, typecheck: pass
+pnpm test: 64 tests, 64 pass, 0 fail
+pnpm build, pnpm extension:build: pass
+
+Extension smoke (DKM_BROWSER), offline desktop, capture on by default:
+  Chrome 160.0.8195.44, Edge 159.0.4402.78, Brave 159.0.8154.113: PASS
+  (default capture falls back to the browser intact, POST stays, capture off gives review)
+
+Native E2E (tests/native.smoke.mjs, isolated host app.dkm.desktop.isolated,
+DKM_TEST_BIN = debug build with identifier app.dkm.e2e.capture because the
+installed DKM was running):
+  Chrome 160.0.8195.44, Edge 159.0.4402.78, Brave 159.0.8154.113: all PASS
+  - Drive-like signed, redirected, cookie-only download captured, SHA-256 OK
+  - no profile file contains the cookie (first run found it in ipc.sqlite-wal: P19-R1, fixed)
+  - Alt+click keeps the download in the browser
+  - existing cases: manual, capture, POST fallback, batch, media, durable replay
+
+Not run: real Google Drive with a signed-in account (P19-L1).

@@ -2,6 +2,27 @@
 
 User-facing summary: [Known limitations](LIMITATIONS.md).
 
+## Phase 19 IDM-style capture (2026-12-27)
+
+- Fixed (P19-R1, found by the new E2E check): request bodies stayed in the
+  native mailbox WAL after they were answered; with cookies in requests
+  they would have remained on disk. The mailbox now truncates its WAL
+  (`answered_bodies_leave_no_copy_in_the_database_or_wal`, and the E2E
+  scans every profile file for the cookie).
+- P19-L1: real Google Drive, OneDrive and other signed-in sites were not
+  tested automatically (they need the user's account); a local Drive-like
+  site (redirect, signed query, cookie-only file, no ETag) passed on
+  Chrome, Edge and Brave.
+- P19-L2: the HTTPS-to-HTTP redirect refusal in validation is reviewed,
+  not tested (no local TLS origin in that test).
+- P19-L3: cookies held between prepare and commit are lost if the desktop
+  restarts in between; the task then runs without them.
+- P19-L4: `tests/native.smoke.mjs` needs `DKM_TEST_BIN` pointing to a
+  build with another identifier when an installed DKM is running (single
+  instance is per identifier).
+- S15-14 is resolved for testing: the E2E registers only the isolated host
+  name and removes it afterwards; it was rerun on all three browsers.
+
 ## Phase 18 (2026-12-27)
 
 - Fixed (P18-R1): `persistence` tests failed in 3 of 5 workspace runs

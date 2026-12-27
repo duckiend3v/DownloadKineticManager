@@ -16,9 +16,13 @@
   under **Advanced**, a checksum (`sha256:…` etc.), a proxy, a speed limit
   or headers for this download only. `Authorization` and `Cookie` can only
   be set here and are kept in Windows Credential Manager.
-- **Browser**: with the [extension](EXTENSION-INSTALL.md), right-click a
-  link and choose **Download with DKM**, send selected or all links from
-  the popup, or let DKM take over downloads on sites you allowed.
+- **Browser**: with the [extension](EXTENSION-INSTALL.md), downloads you
+  start in Chrome, Edge or Brave go to DKM automatically, including signed
+  links and sites where you are signed in (Google Drive and similar): DKM
+  receives the site's cookies for that file. Hold **Alt** while clicking to
+  let the browser download instead, or turn off **Automatic capture** in
+  the extension popup. You can also right-click a link and choose
+  **Download with DKM**, or send selected or all links from the popup.
 - **Clipboard**: when turned on, DKM offers links you copy. Nothing starts
   until you accept.
 - **Import**: **Settings → Import and export → Import download list**

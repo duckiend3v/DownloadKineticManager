@@ -565,3 +565,38 @@ Document the problem, options, trade-offs, test plan and impact on existing
 work. Mark proposals as proposed until the user approves a change to the
 agreed architecture or stack. Preserve earlier entries and link superseding
 decisions. Update [Architecture](ARCHITECTURE.md) and affected plans together.
+
+## ADR-027 - IDM-style browser capture
+
+Status: approved by the user on 2026-12-27 ("Duyệt, bắt đầu code") to make
+browser capture match IDM. Supersedes the capture parts of ADR-015 (opt-in
+automatic capture, strong ETag and attachment evidence) and ADR-018 (query
+strings for media only).
+
+- Automatic capture is on by default. Settings saved by older versions are
+  migrated once to capture on; the user can turn it off again.
+- A browser download is offered to DKM when the extension saw its response
+  as a `GET` with status 200 that is not an HTML page or an encoded body.
+  An ETag and `Content-Disposition: attachment` are no longer required; a
+  strong ETag, when present, is still pinned. Unknown sizes are allowed.
+- URLs may carry a query (signed links). The final URL after the browser's
+  redirects is the one handed over.
+- The extension sends the cookies the browser holds for that URL, the
+  User-Agent and the referrer without its query or fragment. The desktop
+  uses them to validate the response before the browser download is
+  cancelled, keeps them in memory between prepare and commit (bounded, 10
+  minutes) and stores the cookie only in Windows Credential Manager with
+  the task. Cookies are never logged or written to SQLite; the request
+  binding stores a SHA-256 of them. Cookies are not sent after a
+  cross-origin redirect (reqwest and the engine both drop them).
+- Holding Alt while clicking leaves that download to the browser, as in
+  IDM. Downloads in incognito windows, POST responses, blob and data URLs
+  are still left to the browser.
+- The browser download is cancelled only after the desktop has fetched the
+  response headers with the same cookies and found a file (status 200, not
+  HTML, size equal when both are known), so a failed handoff never loses
+  the download.
+
+Risks accepted: signed URLs are stored in the task database as before for
+manually added links (shown redacted); a desktop restart between prepare
+and commit drops the cookies, and the download may then need a fresh link.

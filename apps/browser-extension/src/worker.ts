@@ -6,11 +6,20 @@ import {
   limit,
   links,
   matches,
+  referer,
   settings,
   site,
   type Proof,
 } from './policy.ts';
-import { connectedToDesktop, host, settle, transfer, type Ticket, type Result } from './handoff.ts';
+import {
+  connectedToDesktop,
+  host,
+  settle,
+  transfer,
+  type Auth,
+  type Ticket,
+  type Result,
+} from './handoff.ts';
 import { safeLabel } from './policy.ts';
 import { panelKeys, resolveLang, text, type Text } from './i18n.ts';
 const words = async () => text(resolveLang((await config()).lang, chrome.i18n.getUILanguage()));
@@ -128,6 +137,24 @@ async function duplicate(key: string) {
     (await state()).recent.some((x) => x.key === key)
   );
 }
+// Cookies the browser holds for this URL, as one Cookie header. Too long a
+// jar cannot be sent, so the browser keeps that download.
+const maxCookie = 8192;
+async function identity(url: string, from?: string): Promise<Auth | null> {
+  const jar = await chrome.cookies.getAll({ url }).catch(() => []);
+  const cookie = jar.map((c) => c.name + '=' + c.value).join('; ');
+  if (
+    cookie.length > maxCookie ||
+    [...cookie].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)
+  )
+    return null;
+  const ref = from ? referer(from) : undefined;
+  return {
+    ...(cookie ? { cookie } : {}),
+    ...(ref ? { referer: ref } : {}),
+    userAgent: navigator.userAgent,
+  };
+}
 async function submit(url: string, seen?: Seen, browser = false): Promise<Result> {
   const key = await digest(url);
   if (await duplicate(key)) return 'duplicate';
@@ -153,7 +180,13 @@ async function submit(url: string, seen?: Seen, browser = false): Promise<Result
     await remember(key);
     return 'started';
   }
-  return transfer({ url, proof: seen?.proof, browserId: seen?.id }, key, { ...io, current });
+  const from = seen ? (await lookup(seen.id))?.referrer : undefined;
+  const auth = await identity(url, from);
+  if (!auth) return 'browser';
+  return transfer({ url, proof: seen?.proof, browserId: seen?.id, auth }, key, {
+    ...io,
+    current,
+  });
 }
 async function capture(id: number, manual = false): Promise<Result | 'review'> {
   const s = await config();
@@ -178,21 +211,15 @@ async function capture(id: number, manual = false): Promise<Result | 'review'> {
   if (!manual && !s.auto) return 'review';
   return submit(url, record);
 }
+// Record GET responses that are files, so a download that follows can be
+// matched to what the browser actually received (method, size, ETag).
 chrome.webRequest.onHeadersReceived.addListener(
   (d): undefined => {
-    const headers = d.responseHeaders ?? [];
-    if (
-      d.tabId < 0 ||
-      !headers.some(
-        (h) =>
-          h.name.toLowerCase() === 'content-disposition' &&
-          /^attachment(?:;|$)/i.test(h.value ?? ''),
-      )
-    )
-      return;
+    if (d.tabId < 0) return;
     const u = http(d.url);
-    if (!u || u.search) return;
-    const proof = evidence(d.method, d.statusCode, headers, d.timeStamp);
+    if (!u) return;
+    const proof = evidence(d.method, d.statusCode, d.responseHeaders ?? [], d.timeStamp);
+    if (!proof) return;
     event(async () => {
       if (!allowed(u, await config()) || !(await granted(u.href))) return;
       const { headers } = await state();
@@ -204,10 +231,18 @@ chrome.webRequest.onHeadersReceived.addListener(
   { urls: ['http://*/*', 'https://*/*'], types: ['main_frame', 'sub_frame', 'other'] },
   ['responseHeaders'],
 );
+// Alt+click leaves the next download to the browser, as in IDM.
+const bypassFor = 5000;
+async function bypassed() {
+  const { bypass } = (await session.get('bypass')) as { bypass?: number };
+  if (!bypass || Date.now() > bypass) return false;
+  await session.remove('bypass');
+  return true;
+}
 chrome.downloads.onCreated.addListener((item) => {
   if (item.incognito || item.byExtensionId) return;
   event(async () => {
-    if (!(await config()).enabled) return;
+    if (!(await config()).enabled || (await bypassed())) return;
     await setStatus(await capture(item.id));
   });
 });
@@ -322,6 +357,25 @@ async function initialize() {
   await chrome.alarms.create('cleanup', { periodInMinutes: 1 });
   await menus();
   await mediaScripts();
+  await keyScripts();
+}
+// The Alt+click watcher runs on every page while DKM integration is on.
+async function keyScripts() {
+  const on = (await config()).enabled;
+  const present = (await chrome.scripting.getRegisteredContentScripts({ ids: ['dkm-keys'] }))
+    .length;
+  if (on && !present)
+    await chrome.scripting.registerContentScripts([
+      {
+        id: 'dkm-keys',
+        js: ['keys.js'],
+        matches: ['http://*/*', 'https://*/*'],
+        allFrames: true,
+        runAt: 'document_start',
+        persistAcrossSessions: true,
+      },
+    ]);
+  if (!on && present) await chrome.scripting.unregisterContentScripts({ ids: ['dkm-keys'] });
 }
 chrome.runtime.onInstalled.addListener(() => event(initialize));
 chrome.runtime.onStartup.addListener(() => event(initialize));
@@ -349,6 +403,7 @@ async function dispatch(m: Record<string, unknown>) {
       await setStatus('idle');
       await menus();
       await mediaScripts();
+      await keyScripts();
       return true;
     }
     case 'status': {
@@ -414,6 +469,15 @@ async function dispatch(m: Record<string, unknown>) {
 }
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const tab = sender.tab?.id;
+  if (
+    sender.id === chrome.runtime.id &&
+    tab !== undefined &&
+    !sender.tab?.incognito &&
+    message?.op === 'bypass'
+  ) {
+    void session.set({ bypass: Date.now() + bypassFor });
+    return false;
+  }
   if (
     sender.id === chrome.runtime.id &&
     tab !== undefined &&

@@ -49,9 +49,9 @@ frames. Only framed responses go to stdout.
 | --- | --- | --- |
 | handshake | none | accepted with capabilities |
 | ping | none | online from desktop |
-| prepare | url and optionally expectedBytes plus strong etag | ready with reservation |
+| prepare | url; optionally expectedBytes, strong etag (with expectedBytes), cookie, referer, userAgent | ready with reservation |
 | commit | reservation and original id | accepted |
-| addDownload | url | accepted with task |
+| addDownload | url; optionally cookie, referer, userAgent | accepted with task |
 | addBatchDownloads | urls array of 1 to 24 unique URLs | accepted with ordered task or error per item |
 | captureMedia | direct audio or video url | accepted with task |
 | getDownloadStatus | original single request id | accepted with download state and task |
@@ -78,9 +78,10 @@ blocking consumer polls every 60 ms while registered. No TCP listener is
 created. Same-user software is within the trust boundary. Unregistering
 leaves database files in place.
 
-The desktop probes an anonymous GET with a three-second timeout and no
-redirects. For capture it checks If-Match, strong ETag, length and attachment
-headers. It tests destination writability and persists a reservation before
+The desktop probes a GET with the browser's cookie, referrer and
+User-Agent and a three-second timeout. It refuses HTML pages, encoded or
+partial bodies, and a size or strong ETag that differs from what the
+browser saw. It tests destination writability and persists a reservation before
 ready. Chromium must confirm cancellation before commit. The durable store
 associates the token and task in the same transaction and rechecks pinned
 metadata before writing. Removing a task retains its receipt to prevent
@@ -93,11 +94,18 @@ transfer. After cancellation retry the existing ticket. Losing the profile
 can strand a reservation. The store caps uncommitted reservations at 1024.
 There is no automated orphan pruning or desktop recovery UI for lost tickets.
 
-Only canonical direct HTTP(S) URLs without credentials, query or fragment
-are accepted. Use the browser for signed URLs, redirects, HTML logins,
-cookie-dependent downloads, POST, blob, data, encrypted or segmented media,
-and browser-managed resources. No caller headers, filenames or destination
-paths are accepted. The desktop chooses a safe name and configured directory.
+Canonical HTTP(S) URLs without credentials or fragment are accepted; a
+query (signed link) is allowed since ADR-027. `prepare` and `addDownload`
+may carry the browser's cookie for the URL (at most 8192 bytes, no control
+characters), a referrer without query or fragment and the User-Agent.
+The desktop validates with them, following at most 10 redirects and never
+from HTTPS to HTTP, keeps them in memory until commit and stores the
+cookie only in Windows Credential Manager with the task. The request
+binding stores a SHA-256 of the cookie, and the mailbox truncates its WAL
+after each answer so request bodies do not stay on disk. POST, blob, data,
+encrypted or segmented media and browser-managed resources stay in the
+browser. No other caller headers, filenames or destination paths are
+accepted. The desktop chooses a safe name and configured directory.
 Direct media is downloaded as bytes. No stream extraction or conversion runs.
 
 ## Reproduce

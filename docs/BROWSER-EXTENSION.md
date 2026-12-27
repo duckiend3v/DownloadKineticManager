@@ -24,7 +24,9 @@ not a claim of test coverage on every version.
 ## Use
 
 1. Open the toolbar popup. Check the desktop indicator or refresh it.
-   Integration defaults on. Automatic capture defaults off. Switching
+   Integration and automatic capture default on (ADR-027); settings saved
+   by older versions are switched to capture on once. Hold Alt while
+   clicking a link to let the browser download it instead. Switching
    integration off removes menus and stops offers. Revoke individual site
    grants separately under **Capture & filters**.
 2. Paste an HTTP(S) direct link, right-click a link and choose **Download
