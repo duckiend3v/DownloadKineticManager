@@ -187,6 +187,16 @@ async fn run(mut task: DownloadTask, opt: TransferOptions) -> Result<Receipt, Er
         let bytes = tokio::fs::read(&receipt.path).await.unwrap();
         assert_eq!(bytes.len() as u64, receipt.progress.bytes.written());
         assert_eq!(Sha256::digest(&bytes).as_slice(), receipt.sha256);
+        // Every published file carries Mark-of-the-Web with the origin only.
+        #[cfg(windows)]
+        {
+            let mut stream = receipt.path.as_os_str().to_owned();
+            stream.push(":Zone.Identifier");
+            let zone = std::fs::read_to_string(stream).unwrap();
+            assert!(zone.contains("ZoneId=3"), "{zone}");
+            let host = zone.lines().find(|l| l.starts_with("HostUrl=")).unwrap();
+            assert_eq!(host.matches('/').count(), 2, "origin only: {host}");
+        }
     }
     result
 }

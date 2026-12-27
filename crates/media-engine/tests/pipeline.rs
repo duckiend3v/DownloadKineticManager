@@ -848,3 +848,46 @@ async fn script_fetched_tracks_are_identified_paired_and_merged_with_site_cookie
         Err(MediaError::Unsupported(_))
     ));
 }
+
+/// A downloaded "track" is untrusted: an ffconcat playlist named like a
+/// media file must not make FFmpeg open a file next to it.
+#[tokio::test]
+async fn ffmpeg_refuses_playlists_disguised_as_media() {
+    let Some(t) = tools() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    ffmpeg(
+        &t,
+        dir.path(),
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=1",
+            "-c:a",
+            "aac",
+            "private.m4a",
+        ],
+    );
+    let evil = dir.path().join("track.mp4");
+    std::fs::write(&evil, "ffconcat version 1.0\nfile private.m4a\n").unwrap();
+    let cancel = CancellationToken::new();
+    assert!(t.probe(&evil, &cancel).await.is_err());
+    let out = dir.path().join("out.m4a");
+    let r = t
+        .remux(
+            &[(evil, media_engine::Kind::Audio)],
+            true,
+            media_engine::tools::Container::M4a,
+            &out,
+            &cancel,
+        )
+        .await;
+    assert!(r.is_err(), "{r:?}");
+    assert!(!out.exists() || std::fs::metadata(&out).unwrap().len() == 0);
+    // A real file still works through the same guard.
+    let p = t
+        .probe(&dir.path().join("private.m4a"), &cancel)
+        .await
+        .unwrap();
+    assert_eq!(p.audio.len(), 1);
+}

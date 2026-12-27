@@ -88,6 +88,14 @@ pub fn task_options(
     Ok((o, secret_values))
 }
 
+/// Delay before automatic retry `attempt` (1-based): the configured delay,
+/// doubled per attempt up to one hour, so failing downloads back off
+/// instead of hitting the server at a fixed rate together.
+fn retry_delay(base_secs: u32, attempt: u8) -> Duration {
+    let factor = 1u64 << u32::from(attempt.saturating_sub(1)).min(10);
+    Duration::from_secs((u64::from(base_secs) * factor).min(3600))
+}
+
 fn retryable(e: &DownloadError) -> bool {
     matches!(
         e,
@@ -269,7 +277,7 @@ impl DownloadManager {
             inner.retry_waiting.insert(id);
             attempt
         };
-        let delay = Duration::from_secs(s.auto_retry_delay_secs.into());
+        let delay = retry_delay(s.auto_retry_delay_secs, attempt);
         tracing::info!(
             task_id = id,
             attempt,
@@ -794,6 +802,14 @@ mod tests {
             ..Default::default()
         };
         assert!(task_options(&empty, None).unwrap_err().contains("X-Empty"));
+    }
+    #[test]
+    fn automatic_retries_back_off_up_to_an_hour() {
+        assert_eq!(retry_delay(30, 1), Duration::from_secs(30));
+        assert_eq!(retry_delay(30, 2), Duration::from_secs(60));
+        assert_eq!(retry_delay(30, 4), Duration::from_secs(240));
+        assert_eq!(retry_delay(3600, 10), Duration::from_secs(3600));
+        assert_eq!(retry_delay(5, 255), Duration::from_secs(3600));
     }
     #[test]
     fn only_transient_errors_are_retried() {

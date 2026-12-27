@@ -10,6 +10,17 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
+/// Inputs are downloaded files, so their content is untrusted. Only local
+/// files may be opened, and only as plain media containers: playlist and
+/// concat demuxers (HLS, ffconcat, image2 patterns) would make FFmpeg open
+/// other files or URLs named inside them.
+const INPUT_GUARD: [&str; 4] = [
+    "-protocol_whitelist",
+    "file",
+    "-format_whitelist",
+    "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,mpegts,aac,mp3,ogg,flac,wav,flv",
+];
+
 const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone)]
@@ -104,6 +115,7 @@ impl Tools {
             "-of",
             "json",
         ])
+        .args(INPUT_GUARD)
         .arg(file);
         let out = Self::run(c, cancel, Some(PROBE_TIMEOUT)).await?;
         Probe::parse(&out)
@@ -121,7 +133,7 @@ impl Tools {
         let mut c = Self::command(&self.ffmpeg);
         c.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y"]);
         for (path, _) in inputs {
-            c.arg("-i").arg(path);
+            c.args(INPUT_GUARD).arg("-i").arg(path);
         }
         for (i, (_, kind)) in inputs.iter().enumerate() {
             let maps: &[&str] = match (kind, audio_only) {

@@ -141,6 +141,7 @@ async fn serve(
     let mut end = len;
     let mut header = full;
     let mut _active = None;
+    let mut chaos_cut = false;
     if let Some(field) = range {
         let (a, b) = field.split_once('-').unwrap();
         start = a.parse().unwrap();
@@ -151,7 +152,25 @@ async fn serve(
             }
             stats.probes.fetch_add(1, SeqCst);
         } else {
-            stats.intervals.lock().unwrap().push((start, end));
+            let index = {
+                let mut seen = stats.intervals.lock().unwrap();
+                seen.push((start, end));
+                seen.len()
+            };
+            // "chaos": a fixed pseudo-random share of range requests fail,
+            // the same way on every run (fault injection for stress tests).
+            if mode == "chaos" {
+                match index.wrapping_mul(2_654_435_761) % 20 {
+                    0 => {
+                        stream.write_all(b"HTTP/1.1 503 Busy\r\nRetry-After: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;
+                        return Ok(());
+                    }
+                    // Reset before any byte, then mid-body below.
+                    1 => return Err(io::ErrorKind::ConnectionReset.into()),
+                    2 | 3 => chaos_cut = true,
+                    _ => {}
+                }
+            }
             let active = stats.active.fetch_add(1, SeqCst) + 1;
             stats.peak.fetch_max(active, SeqCst);
             _active = Some(Active(stats.clone()));
@@ -202,6 +221,10 @@ async fn serve(
             }
             if pinned && mode == "exhaust" && start > 0 {
                 end = start
+            }
+            if chaos_cut {
+                // Drop the connection a third of the way into the body.
+                end = start + (end - start) / 3;
             }
         }
     } else {

@@ -20,3 +20,6 @@ rusqlite={version="0.44",features=["bundled"]}
 
 [target.'cfg(windows)'.dependencies]
 windows-sys={version="0.61",features=["Win32_Foundation"]}
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }

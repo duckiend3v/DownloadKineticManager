@@ -483,6 +483,13 @@ fn write_stream(
         j.intent(sha256, written)?;
         j.check_path(part.path())?;
     }
+    // Mark-of-the-Web before the move, so the file is never visible
+    // unmarked. Only the origin is recorded: paths and queries can carry
+    // tokens, and the stream is readable by anyone who can read the file.
+    let origin = metadata.final_url.origin().ascii_serialization();
+    if let Err(e) = shared_types::zone::mark_downloaded(part.path(), Some(&origin)) {
+        tracing::warn!(error = %e, "could not mark the download as from the Internet");
+    }
     let publish_started = Instant::now();
     let published = part.persist_noclobber(&path);
     stats.publish_time = publish_started.elapsed();

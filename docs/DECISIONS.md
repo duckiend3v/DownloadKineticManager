@@ -484,6 +484,28 @@ Design points that differ from the plan:
   done" waits for downloads paused by the schedule and for pending
   automatic retries, because neither has finished.
 
+## ADR-024 - Phase 15 security tooling and hardening
+
+Status: accepted under the Phase 15 request of 2026-12-27 (no stack change).
+
+- `cargo-audit` and `cargo-deny` 0.21.0 run locally from
+  `.dev-tools/cargo-tools`; 0.21.0 is the newest cargo-deny for the
+  workspace's Rust 1.91. Upgrading Rust is a stack change and was not made.
+  Policy in `deny.toml`: Windows target graph, vulnerabilities,
+  unmaintained, unsound and yanked crates fail, permissive licenses plus
+  MPL-2.0, crates.io only. Exceptions need a reason and a review date.
+- `proptest`, already a dev dependency of the engine, is also used by
+  `http-transport`, `dkm-native` and the desktop tests. No new crate.
+- `media-engine` depends on the workspace's `shared-types` for the
+  Mark-of-the-Web helper.
+- Downloads carry Mark-of-the-Web (ZoneId=3) with the origin only, written
+  before publication.
+- FFmpeg and FFprobe inputs are limited to the `file` protocol and plain
+  media demuxers.
+- `chrono` replaced by `jiff` 0.2 for the schedule's local clock (S15-07),
+  approved by the user on 2026-12-27 ("Thay bằng jiff"). This amends
+  ADR-023, which had approved `chrono`.
+
 ## Changing a decision
 
 Document the problem, options, trade-offs, test plan and impact on existing

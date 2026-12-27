@@ -1,5 +1,29 @@
 # Download Kinetic Manager known issues
 
+## Phase 15 security audit (open)
+
+See [the audit report](SECURITY-AUDIT-PHASE-15.md) for details.
+
+- Fixed (S15-07): `chrono` (unmaintained, RUSTSEC-2026-0543) was replaced
+  by `jiff` for the schedule clock. `cargo audit` still lists it from
+  non-Windows Tauri crates; it is not in the Windows build.
+- S15-11 (Low, accepted): desktop IPC commands trust the bundled webview.
+  Import and export paths come from system dialogs but the backend cannot
+  prove it. Exploitation needs script injection into the UI, which the CSP
+  and the absence of HTML injection sinks prevent.
+- S15-12 (Low): custom headers other than `Authorization` and `Cookie`
+  follow cross-origin redirects and are stored in plain `options.sqlite`
+  (same as P14-R14).
+- S15-13: Mark-of-the-Web cannot be written on volumes without alternate
+  data streams (FAT32, exFAT, some network shares). The download completes
+  and a warning is logged.
+- S15-14: the native messaging end-to-end smoke test was not rerun: it
+  replaces the host registration of the DKM the user has installed. The
+  offline extension smoke test passed on Chrome 160.
+- S15-15: CI does not run `cargo audit` or `cargo deny` yet; they are run
+  locally as described in [SECURITY.md](SECURITY.md). Both pass now and
+  can be added to CI in a later change.
+
 ## Phase 14 limits
 
 - P14-L1: Proxies are configured manually or taken from the system; PAC and

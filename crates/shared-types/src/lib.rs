@@ -6,6 +6,8 @@ use std::{
 };
 use thiserror::Error;
 
+pub mod zone;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum DownloadStatus {
     Pending,

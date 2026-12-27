@@ -19,6 +19,7 @@ serde_json = "1"
 thiserror.workspace = true
 httpdate = "1"
 tracing.workspace = true
+shared-types.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

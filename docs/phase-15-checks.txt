@@ -1,0 +1,59 @@
+Phase 15 checks - 2026-12-27
+Environment: Windows 11 Pro 10.0.22631 x64, Rust 1.91.1 MSVC, Node v26.15.0,
+pnpm workspace, FFmpeg/FFprobe from .dev-tools, Chrome 160.0.8195.44.
+File set: b4a1efb plus the Phase 15 working tree.
+
+Group 1 (file system, FFmpeg, retries, CSP, names): rerun after the change
+  cargo clippy -D warnings ok; cargo test --workspace (DKM_REQUIRE_FFMPEG=1)
+  0 failed
+Group 2 (dependency policy): deny.toml added
+Group 3 (tests: chaos fixture, stress, soak, property tests): rerun after
+  the change, 0 failed
+
+Final run
+cargo fmt --all -- --check                                    ok
+cargo clippy --workspace --all-targets --locked -- -D warnings ok
+cargo test --workspace --locked (DKM_REQUIRE_FFMPEG=1)        ok, 0 failed
+  new or extended: shared-types zone 1; http-transport filename
+  properties 2 (4000 cases each); download-engine checksum properties 2,
+  transfer (Mark-of-the-Web asserted on every success), stress 1;
+  media pipeline ffmpeg_refuses_playlists_disguised_as_media; dkm-native
+  properties 2; desktop 38 (retry backoff, CSV and import properties,
+  schedule vs brute-force model)
+pnpm format:check / lint / typecheck                           ok
+pnpm test                                                      55 passed
+pnpm build                                                     ok
+pnpm extension:smoke (DKM_BROWSER=Chrome 160)                  pass, all scenarios
+
+Long runs
+stress (24 downloads, chaos origin, admission 8), 3 consecutive runs   ok
+soak, DKM_SOAK_SECS=600: 1273 rounds in 600 s, 15286 completed,
+  5082 cancelled on purpose, 18719 retries, 0 failures, no leftover files;
+  working set 12.3 MB -> 36.0 MB after warm-up round (bound 128 MB),
+  handles 111 -> 112                                           ok
+large_real_file --release: 4295032835 bytes, 8 workers,
+  sha256 547375d0ca351dd6efab60bee7e7d1cbc670e978914fd0e439912f0e3915b40e,
+  22.8 s                                                        ok
+
+Security tools
+cargo audit 0.23.0 (1691 advisories): 0 vulnerabilities, 6 warnings
+  (chrono unmaintained; glib unsound, zvariant/zvariant_derive/zbus_names,
+  proc-macro-error unmaintained: not in the Windows build graph)
+cargo deny 0.21.0 check: bans ok, licenses ok, sources ok,
+  advisories FAILED on chrono (S15-07, decision pending; not ignored)
+pnpm audit / pnpm audit --prod: no known vulnerabilities
+
+FFmpeg experiment: an ffconcat file named evil.mp4 made FFmpeg try to open
+a neighbouring file ("Impossible to open 'secret.txt'"); with the input
+guard it is refused ("Format not on whitelist").
+
+Not run
+native.smoke.mjs: replaces the user's installed host registration (S15-14).
+
+S15-07 resolution (chrono -> jiff 0.2, user decision)
+cargo fmt --check / clippy -D warnings                         ok
+cargo test --workspace --locked (DKM_REQUIRE_FFMPEG=1)        ok, 27 suites,
+  0 failed; desktop 39 (new times_parse_and_the_local_clock_is_read)
+cargo deny check: advisories ok, bans ok, licenses ok, sources ok
+cargo audit: 0 vulnerabilities; 6 warnings, all crates outside the Windows
+  build graph (chrono now only via Linux/macOS Tauri crates)

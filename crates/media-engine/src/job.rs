@@ -406,6 +406,10 @@ async fn publish(
 ) -> Result<PathBuf> {
     tokio::task::spawn_blocking(move || {
         std::fs::create_dir_all(&dir).map_err(crate::io)?;
+        // Mark-of-the-Web moves with the file, so it is never visible unmarked.
+        if let Err(e) = shared_types::zone::mark_downloaded(&output, None) {
+            tracing::warn!(error = %e, "could not mark the media file as from the Internet");
+        }
         for n in 0..10_000u32 {
             let name = if n == 0 {
                 format!("{stem}.{ext}")

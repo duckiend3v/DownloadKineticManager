@@ -378,3 +378,46 @@ mod tests {
         assert_eq!(mail.next_request().unwrap().unwrap().origin, "new");
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use super::*;
+    use proptest::prelude::*;
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(3000))]
+        /// Arbitrary bytes on the browser pipe never panic the host and
+        /// never yield a frame longer than the protocol limit.
+        #[test]
+        fn arbitrary_input_is_framed_or_refused(bytes in proptest::collection::vec(any::<u8>(), 0..512)) {
+            let mut input = &bytes[..];
+            for _ in 0..8 {
+                match read_frame(&mut input) {
+                    Ok(Some(frame)) => {
+                        prop_assert!(!frame.is_empty() && frame.len() <= LIMIT);
+                        let _ = decode(&frame);
+                    }
+                    Ok(None) | Err(_) => break,
+                }
+            }
+        }
+        /// Any JSON object is decoded or refused without panicking, and an
+        /// accepted request always carries a valid id.
+        #[test]
+        fn arbitrary_requests_are_validated(
+            op in prop::sample::select(vec!["handshake", "ping", "prepare", "commit", "addDownload",
+                "addBatchDownloads", "captureMedia", "getDownloadStatus", "inspectMedia", "addMedia", "x"]),
+            id in "[0-9a-f-]{0,40}",
+            url in "(https?|file|javascript)://[a-z.]{0,12}(:[0-9]{0,6})?/[ -~]{0,30}",
+            extra in prop::option::of("[a-z]{1,8}"),
+        ) {
+            let mut v = serde_json::json!({"v": 1, "id": id, "op": op, "url": url});
+            if let Some(k) = extra {
+                v[k] = serde_json::json!(true);
+            }
+            let data = serde_json::to_vec(&v).unwrap();
+            if decode(&data).is_ok() {
+                prop_assert!(valid_id(&id));
+            }
+        }
+    }
+}

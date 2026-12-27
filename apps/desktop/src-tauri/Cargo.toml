@@ -37,7 +37,7 @@ tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["json"] }
 url = "2"
 http-transport = { path = "../../../crates/http-transport" }
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+jiff = "0.2"
 keyring = { version = "3", features = ["windows-native"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-clipboard-manager = "2"
@@ -48,4 +48,5 @@ tauri-plugin-single-instance = "2"
 
 [dev-dependencies]
 tempfile = "3"
+proptest = { version = "1", default-features = false, features = ["std"] }
 tokio = { workspace = true, features = ["net"] }

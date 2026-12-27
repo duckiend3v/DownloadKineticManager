@@ -315,3 +315,50 @@ mod tests {
         assert_eq!(clipboard_url(&"x".repeat(5000), &ext), None);
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn quote(field: &str) -> String {
+        format!("\"{}\"", field.replace('"', "\"\""))
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2000))]
+        /// RFC 4180 quoting round-trips through the parser, including
+        /// commas and doubled quotes inside fields.
+        #[test]
+        fn quoted_fields_round_trip(fields in proptest::collection::vec("[a-zA-Z0-9 ,\"=;:/._-]{0,20}", 1..6)) {
+            let line = fields.iter().map(|f| quote(f)).collect::<Vec<_>>().join(",");
+            let parsed = csv_fields(&line).unwrap();
+            let trimmed: Vec<String> = fields.iter().map(|f| f.trim().to_owned()).collect();
+            prop_assert_eq!(parsed, trimmed);
+        }
+
+        /// Any file content yields only valid rows: HTTP(S) URLs without
+        /// credentials, safe names, absolute folders, unique URLs, and line
+        /// numbers inside the file.
+        #[test]
+        fn imported_rows_are_always_valid(
+            text in "([ -~]{0,60}(\r?\n)){0,30}",
+            prefix in prop::sample::select(vec!["", "https://h.test/", "http://u:p@h/", "file:///C:/", "\"https://h/a,b\","]),
+            csv in any::<bool>(),
+        ) {
+            let text = format!("{prefix}{text}");
+            let lines = text.lines().count().max(1);
+            let p = parse_import(&text, csv);
+            let mut seen = std::collections::HashSet::new();
+            for r in &p.rows {
+                let u = Url::parse(&r.url).unwrap();
+                prop_assert!(matches!(u.scheme(), "http" | "https"));
+                prop_assert!(u.username().is_empty() && u.password().is_none());
+                prop_assert!(r.file_name.as_deref().is_none_or(http_transport::safe_component));
+                prop_assert!(r.directory.as_deref().is_none_or(|d| std::path::Path::new(d).is_absolute()));
+                prop_assert!(seen.insert(r.url.clone()));
+                prop_assert!(r.line >= 1 && r.line <= lines);
+            }
+        }
+    }
+}

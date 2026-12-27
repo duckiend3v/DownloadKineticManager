@@ -1,5 +1,4 @@
 //! Download time windows and the confirmed "shut down when done" action.
-use chrono::{Datelike, NaiveTime, Timelike};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -24,9 +23,9 @@ impl Default for Schedule {
 }
 
 fn minutes(s: &str) -> Result<u32, String> {
-    let t = NaiveTime::parse_from_str(s.trim(), "%H:%M")
+    let t = jiff::civil::Time::strptime("%H:%M", s.trim())
         .map_err(|_| format!("Time {s:?} must be HH:MM"))?;
-    Ok(t.hour() * 60 + t.minute())
+    Ok(u32::from(t.hour().unsigned_abs()) * 60 + u32::from(t.minute().unsigned_abs()))
 }
 
 impl Schedule {
@@ -56,10 +55,11 @@ impl Schedule {
         }
     }
     pub fn open_now(&self) -> bool {
-        let now = chrono::Local::now();
+        // Local wall-clock time in the system time zone.
+        let now = jiff::Zoned::now();
         self.open_at(
-            now.weekday().num_days_from_monday() as usize,
-            now.hour() * 60 + now.minute(),
+            usize::from(now.weekday().to_monday_zero_offset().unsigned_abs()),
+            u32::from(now.hour().unsigned_abs()) * 60 + u32::from(now.minute().unsigned_abs()),
         )
     }
 }
@@ -151,5 +151,72 @@ mod tests {
         assert!(p.exists());
         assert_eq!(shutdown_args()[..3], ["/s", "/t", "60"]);
         assert_eq!(abort_args(), ["/a"]);
+    }
+}
+
+#[cfg(test)]
+mod clock {
+    use super::*;
+    #[test]
+    fn times_parse_and_the_local_clock_is_read() {
+        assert_eq!(minutes("00:00").unwrap(), 0);
+        assert_eq!(minutes(" 23:59 ").unwrap(), 1439);
+        assert_eq!(minutes("07:05").unwrap(), 425);
+        for bad in ["24:00", "12:60", "7", "", "ab:cd", "12:00:00"] {
+            assert!(minutes(bad).is_err(), "{bad}");
+        }
+        // Every minute of every day is open in the default disabled
+        // schedule, and reading the system time zone must not fail.
+        assert!(Schedule::default().open_now());
+        let always = Schedule {
+            enabled: true,
+            start: "00:00".into(),
+            stop: "23:59".into(),
+            days: [true; 7],
+        };
+        let now = jiff::Zoned::now();
+        let minute =
+            u32::from(now.hour().unsigned_abs()) * 60 + u32::from(now.minute().unsigned_abs());
+        assert_eq!(always.open_now(), minute < 1439);
+    }
+}
+
+#[cfg(test)]
+mod properties {
+    use super::*;
+    use proptest::prelude::*;
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(300))]
+        /// For every minute of the week, the window is open exactly when a
+        /// brute-force walk from each enabled start says it is.
+        #[test]
+        fn windows_match_a_brute_force_model(
+            a in 0u32..1440,
+            b in 0u32..1440,
+            days in proptest::array::uniform7(any::<bool>()),
+        ) {
+            prop_assume!(a != b && days.iter().any(|d| *d));
+            let s = Schedule {
+                enabled: true,
+                start: format!("{:02}:{:02}", a / 60, a % 60),
+                stop: format!("{:02}:{:02}", b / 60, b % 60),
+                days,
+            };
+            s.validate().unwrap();
+            let week = 7 * 1440;
+            let mut model = vec![false; week];
+            let len = if a < b { b - a } else { 1440 - a + b } as usize;
+            for (d, on) in days.iter().enumerate() {
+                if *on {
+                    let begin = d * 1440 + a as usize;
+                    for m in begin..begin + len {
+                        model[m % week] = true;
+                    }
+                }
+            }
+            for (m, expected) in model.iter().enumerate() {
+                prop_assert_eq!(s.open_at(m / 1440, (m % 1440) as u32), *expected, "minute {}", m);
+            }
+        }
     }
 }

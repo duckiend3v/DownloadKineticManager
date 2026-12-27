@@ -206,3 +206,35 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use super::*;
+    use proptest::prelude::*;
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2000))]
+        /// User text never panics the parser, and an accepted value always
+        /// has a digest of its algorithm's length.
+        #[test]
+        fn any_text_is_parsed_or_refused(raw in "[ -~\u{80}-\u{3000}]{0,140}") {
+            if let Ok(c) = Checksum::parse(&raw) {
+                prop_assert_eq!(c.digest.len(), c.algorithm.len());
+            }
+        }
+        /// Display and parse are inverse for every algorithm.
+        #[test]
+        fn display_round_trips(
+            kind in 0usize..4,
+            bytes in proptest::collection::vec(any::<u8>(), 64),
+            upper in any::<bool>(),
+        ) {
+            let algorithm = [Algorithm::Md5, Algorithm::Sha1, Algorithm::Sha256, Algorithm::Sha512][kind];
+            let c = Checksum { algorithm, digest: bytes[..algorithm.len()].to_vec() };
+            let text = if upper { c.to_string().to_ascii_uppercase() } else { c.to_string() };
+            prop_assert_eq!(Checksum::parse(&text).unwrap(), c.clone());
+            // Bare hex selects the algorithm by length.
+            let bare = text.split_once(':').unwrap().1;
+            prop_assert_eq!(Checksum::parse(bare).unwrap(), c);
+        }
+    }
+}

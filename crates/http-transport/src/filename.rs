@@ -11,7 +11,16 @@ pub fn safe_component(name: &str) -> bool {
         || name.chars().any(|c| {
             c.is_control()
                 || r#"<>:"/\|?*"#.contains(c)
-                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                // Direction overrides and invisible marks can disguise
+                // an extension ("photo\u{202e}gpj.exe").
+                || matches!(
+                    c,
+                    '\u{200b}'..='\u{200f}'
+                        | '\u{202a}'..='\u{202e}'
+                        | '\u{2066}'..='\u{2069}'
+                        | '\u{061c}'
+                        | '\u{feff}'
+                )
         })
     {
         return false;
@@ -105,6 +114,9 @@ mod tests {
             "a:b",
             "Lpt2.csv",
             "bad\u{202e}exe",
+            "a\u{200f}b.pdf",
+            "zero\u{200b}width.exe",
+            "bom\u{feff}.txt",
             "f\0",
             "trail ",
         ] {
@@ -132,5 +144,74 @@ mod tests {
             Some("a b.zip")
         );
         assert!(suggested_name(&url.join("%5Cevil").unwrap(), None).is_none());
+    }
+}
+
+#[cfg(test)]
+mod properties {
+    use super::*;
+    use proptest::prelude::*;
+    use std::path::{Component, Path};
+
+    /// Characters that matter to Windows paths, devices, streams, spoofing
+    /// and header quoting, plus ordinary letters.
+    fn hostile() -> impl Strategy<Value = String> {
+        proptest::collection::vec(
+            prop::sample::select(vec![
+                'a', 'C', 'O', 'N', 'L', 'P', 'T', '1', '.', ' ', '/', '\\', ':', '"', '\'', ';',
+                '=', '%', '2', 'F', '*', '?', '<', '|', '$', '\0', '\n', '\u{202e}', '\u{200f}',
+                '\u{feff}', 'é', '€',
+            ]),
+            0..24,
+        )
+        .prop_map(|v| v.into_iter().collect())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(4000))]
+        /// An accepted name is one plain component that stays in its folder:
+        /// no traversal, no drive or stream, no device and no trailing dot.
+        #[test]
+        fn accepted_names_stay_in_their_folder(name in hostile()) {
+            if safe_component(&name) {
+                let base = Path::new("C:\\downloads");
+                let joined = base.join(&name);
+                prop_assert_eq!(joined.parent(), Some(base));
+                let mut parts = Path::new(&name).components();
+                prop_assert!(matches!(parts.next(), Some(Component::Normal(_))));
+                prop_assert!(parts.next().is_none());
+                prop_assert!(!name.contains(':') && !name.ends_with('.') && !name.ends_with(' '));
+            }
+        }
+
+        /// Whatever a server sends as Content-Disposition, the suggested
+        /// name is either absent or a safe component.
+        #[test]
+        fn server_names_are_always_safe(
+            plain in hostile(),
+            ext in hostile(),
+            quote in any::<bool>(),
+            path in hostile(),
+        ) {
+            let encoded: String = percent_encoding::utf8_percent_encode(
+                &ext,
+                percent_encoding::NON_ALPHANUMERIC,
+            )
+            .to_string();
+            let header = if quote {
+                format!("attachment; filename=\"{plain}\"; filename*=UTF-8''{encoded}")
+            } else {
+                format!("attachment; filename={plain}; filename*=UTF-8''{ext}")
+            };
+            let url = Url::parse("https://h.test/").unwrap().join(&path);
+            if let Ok(url) = url {
+                if let Some(n) = suggested_name(&url, Some(&header)) {
+                    prop_assert!(safe_component(&n), "{n:?}");
+                }
+                if let Some(n) = suggested_name(&url, None) {
+                    prop_assert!(safe_component(&n), "{n:?}");
+                }
+            }
+        }
     }
 }

@@ -71,6 +71,7 @@ The [architecture](ARCHITECTURE.md) describes the target design. The
 | P07 - Pause, resume, persistence and crash recovery | Reviewed on Windows x64 NTFS   | [Review checks](phase-07-review-checks.txt)                              |
 | P13 - Video and audio download engine               | Complete; A12 verified on Brave | [Plan](PHASE-13.md), [Windows checks](phase-13-checks.txt)               |
 | P14 - Advanced download manager features           | Complete (reviewed 2026-12-27)        | [Plan](PHASE-14.md), [Checks](phase-14-checks.txt)                  |
+| P15 - Security audit, reliability and testing      | Complete                              | [Plan](PHASE-15.md), [Audit](SECURITY-AUDIT-PHASE-15.md)            |
 | P08 - Reliability and performance evaluation        | Not started                    | None                                                                     |
 | P09 - Download engine benchmarking and profiling    | Reviewed on Windows x64 NVMe   | [Benchmarks](BENCHMARKS.md), [review checks](phase-09-review-checks.txt) |
 | P10 - Production desktop UI/UX                      | Reviewed on Windows x64        | [Desktop UI](PHASE-10.md), [review checks](phase-10-review-checks.txt)   |
