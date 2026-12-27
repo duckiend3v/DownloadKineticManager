@@ -1,5 +1,24 @@
 # Download Kinetic Manager known issues
 
+## Phase 15 review (2026-12-27)
+
+- Fixed (P15-R1): a crash after the finalize intent but before the writer
+  marked the file let recovery publish it without Mark-of-the-Web. The
+  recovery path now marks the partial before moving it
+  (`kill_and_recover`, which fails without the fix).
+- Fixed (P15-R2): the clock test compared `jiff` with itself and could fail
+  at a minute boundary. `local_time_matches_windows` now compares with the
+  time Windows reports.
+- Fixed (P15-R3): the stress test did not prove downloads were segmented;
+  it now requires more than one worker.
+- Fixed (P15-R4): the "Wait before retrying" setting still described a fixed
+  delay; its English and Vietnamese labels now say it doubles up to 1 h.
+- P15-R5: if Windows reports a time zone `jiff` cannot map, `jiff` uses UTC
+  and the schedule runs at UTC times. Verified correct on the test machine
+  only.
+- P15-R6: the Mark-of-the-Web stream is not flushed to disk; a power loss
+  right after publication can leave a completed file without it.
+
 ## Phase 15 security audit (open)
 
 See [the audit report](SECURITY-AUDIT-PHASE-15.md) for details.

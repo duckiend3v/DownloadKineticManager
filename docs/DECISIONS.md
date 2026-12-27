@@ -505,6 +505,8 @@ Status: accepted under the Phase 15 request of 2026-12-27 (no stack change).
 - `chrono` replaced by `jiff` 0.2 for the schedule's local clock (S15-07),
   approved by the user on 2026-12-27 ("Thay bằng jiff"). This amends
   ADR-023, which had approved `chrono`.
+- Review on 2026-12-27: crash recovery also writes Mark-of-the-Web before
+  publishing a recovered file; no stack or architecture change.
 
 ## Changing a decision
 

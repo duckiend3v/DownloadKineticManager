@@ -955,6 +955,11 @@ impl Job {
                 && let Some(p) = s.part.as_ref()
                 && let Some(verified) = verified_file(p, &s)?
             {
+                // A crash between the intent and the writer's own mark leaves
+                // an unmarked partial; mark it before it becomes visible.
+                if let Err(e) = shared_types::zone::mark_downloaded(p, None) {
+                    tracing::warn!(error = %e, "could not mark the recovered download as from the Internet");
+                }
                 let mut tmp = tempfile::TempPath::try_from_path(p).map_err(disk("recover path"))?;
                 tmp.disable_cleanup(true);
                 tmp.persist_noclobber(&s.path)

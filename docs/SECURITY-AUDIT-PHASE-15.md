@@ -37,7 +37,8 @@ unlikely precondition. **Info** – accepted design or no defect.
 - **S15-01:** `shared_types::zone::mark_downloaded` writes
   `:Zone.Identifier` (ZoneId=3, `HostUrl` = origin only, never path or
   query). The engine marks the partial file before the no-clobber move,
-  so a published file is never unmarked. Media outputs are marked before
+  so a published file is never unmarked; crash recovery marks the partial
+  before its own move (added in the Phase 15 review). Media outputs are marked before
   their move. A volume without alternate streams logs a warning and the
   download still completes.
   Tests: `zone::tests`, and every successful download in

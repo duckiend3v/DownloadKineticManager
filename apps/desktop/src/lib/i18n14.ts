@@ -56,7 +56,7 @@ const en = {
   // Downloads section
   downloadsSection: 'Download behavior',
   autoRetries: 'Automatic retries after a failure',
-  autoRetryDelay: 'Wait before retrying (s)',
+  autoRetryDelay: 'Wait before the first retry (s), doubled each time up to 1 h',
   duplicate: 'When the file already exists',
   duplicateRename: 'Save with a new name',
   duplicateSkip: 'Skip the download',
@@ -209,7 +209,7 @@ const vi: Messages14 = {
   },
   downloadsSection: 'Cách tải xuống',
   autoRetries: 'Số lần tự thử lại khi lỗi',
-  autoRetryDelay: 'Chờ trước khi thử lại (giây)',
+  autoRetryDelay: 'Chờ trước lần thử lại đầu (giây), gấp đôi mỗi lần, tối đa 1 giờ',
   duplicate: 'Khi tệp đã tồn tại',
   duplicateRename: 'Lưu với tên mới',
   duplicateSkip: 'Bỏ qua lượt tải',

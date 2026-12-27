@@ -118,6 +118,11 @@ async fn kill_at(point: &'static str) {
     if matches!(point, "intent" | "renamed") {
         assert_eq!(info.state, "Completed");
         assert!(server.stats.intervals.lock().unwrap().is_empty());
+        // Recovery publishes a marked file whichever side of the move crashed.
+        let mut stream = out.as_os_str().to_owned();
+        stream.push(":Zone.Identifier");
+        let zone = std::fs::read_to_string(stream).unwrap();
+        assert!(zone.contains("ZoneId=3"), "{point}: {zone}");
     } else {
         assert!(!out.exists());
         assert_eq!(info.state, "Paused");

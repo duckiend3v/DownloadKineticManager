@@ -174,10 +174,43 @@ mod clock {
             stop: "23:59".into(),
             days: [true; 7],
         };
-        let now = jiff::Zoned::now();
-        let minute =
-            u32::from(now.hour().unsigned_abs()) * 60 + u32::from(now.minute().unsigned_abs());
-        assert_eq!(always.open_now(), minute < 1439);
+        let minute = || {
+            let now = jiff::Zoned::now();
+            u32::from(now.hour().unsigned_abs()) * 60 + u32::from(now.minute().unsigned_abs())
+        };
+        let (before, open, after) = (minute(), always.open_now(), minute());
+        assert!(open == (before < 1439) || open == (after < 1439));
+    }
+
+    /// The schedule must follow the Windows wall clock, not UTC or a guessed
+    /// zone: compare with the time Windows itself reports.
+    #[cfg(windows)]
+    #[test]
+    fn local_time_matches_windows() {
+        let windows = || {
+            let out = std::process::Command::new("powershell")
+                .args([
+                    "-NoProfile",
+                    "-Command",
+                    "$d = Get-Date; \"$([int]$d.DayOfWeek) $($d.ToString('HH:mm'))\"",
+                ])
+                .output()
+                .unwrap();
+            let text = String::from_utf8(out.stdout).unwrap();
+            let (day, time) = text.trim().split_once(' ').unwrap();
+            // .NET DayOfWeek is Sunday = 0.
+            let day: usize = day.parse().unwrap();
+            ((day + 6) % 7, minutes(time).unwrap())
+        };
+        let ours = || {
+            let now = jiff::Zoned::now();
+            (
+                usize::from(now.weekday().to_monday_zero_offset().unsigned_abs()),
+                u32::from(now.hour().unsigned_abs()) * 60 + u32::from(now.minute().unsigned_abs()),
+            )
+        };
+        let (a, b, c) = (ours(), windows(), ours());
+        assert!(b == a || b == c, "jiff {a:?}/{c:?}, Windows {b:?}");
     }
 }
 

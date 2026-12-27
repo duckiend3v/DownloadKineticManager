@@ -57,3 +57,14 @@ cargo test --workspace --locked (DKM_REQUIRE_FFMPEG=1)        ok, 27 suites,
 cargo deny check: advisories ok, bans ok, licenses ok, sources ok
 cargo audit: 0 vulnerabilities; 6 warnings, all crates outside the Windows
   build graph (chrono now only via Linux/macOS Tauri crates)
+
+Review rerun - 2026-12-27 (P15-R1..R4)
+kill_and_recover: fails without the recovery mark (Zone.Identifier
+  NotFound at the "intent" crash point), passes with it
+stress: max workers > 1 asserted, ok; schedule tests 7 incl.
+  local_time_matches_windows, ok
+cargo fmt --check / clippy -D warnings                         ok
+cargo test --workspace --locked (DKM_REQUIRE_FFMPEG=1)        27 suites, 0 failed
+  (desktop 40)
+cargo deny check: advisories, bans, licenses, sources ok
+pnpm format:check / lint / typecheck / test (55) / build       ok

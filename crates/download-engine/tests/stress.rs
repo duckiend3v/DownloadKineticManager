@@ -60,6 +60,8 @@ struct Round {
     completed: usize,
     cancelled: usize,
     retries: u64,
+    /// Most workers any completed download used.
+    max_workers: u16,
 }
 
 /// Run `count` downloads at once, cancelling every `cancel_every`th one
@@ -115,6 +117,7 @@ async fn round(engine: &Engine, origin: &Origin, count: u64, cancel_every: u64) 
                 let bytes = std::fs::read(&receipt.path).unwrap();
                 assert_eq!(<[u8; 32]>::from(Sha256::digest(&bytes)), digest);
                 out.completed += 1;
+                out.max_workers = out.max_workers.max(receipt.workers);
             }
             Err(Error::Cancelled) if cancel_every > 0 && id % cancel_every == 0 => {
                 out.cancelled += 1;
@@ -149,6 +152,8 @@ async fn concurrent_downloads_survive_injected_faults() {
     assert!(r.completed >= 20, "{r:?}");
     // Faults were actually injected and recovered from.
     assert!(r.retries > 0, "{r:?}");
+    // The downloads were really segmented, so faults hit parallel ranges.
+    assert!(r.max_workers > 1, "{r:?}");
 }
 
 /// Working set and handle count of this process, read through PowerShell.
