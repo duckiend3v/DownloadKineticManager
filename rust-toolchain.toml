@@ -1,0 +1,6 @@
+# The toolchain every check is verified with. CI and release builds use it
+# through rustup; bump it deliberately and fix new lints in the same change.
+[toolchain]
+channel = "1.91.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

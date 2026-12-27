@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 24
       - uses: pnpm/action-setup@v4
-      - run: rustup toolchain install stable --profile minimal
+      - run: rustup toolchain install
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
@@ -39,7 +39,7 @@ jobs:
       - name: Tests
         run: |
           pnpm test
-          cargo +stable test --workspace --locked
+          cargo test --workspace --locked
           cargo deny check
 
       - name: Build installers

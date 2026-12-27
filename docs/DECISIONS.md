@@ -553,6 +553,9 @@ Status: accepted under the Phase 17 request and the user's answers of
   is abandoned (review of 2026-12-27).
 - `--purge` never deletes a data folder holding a configured download
   folder.
+- CI and release builds use the toolchain pinned in `rust-toolchain.toml`
+  (1.91.1, the verified one) instead of floating `stable`, whose new
+  clippy lints failed `-D warnings` on the first GitHub run.
 - CI does not run the Playwright extension smoke test (no browser on the
   runner); it stays a local check.
 
