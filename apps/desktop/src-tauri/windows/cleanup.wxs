@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DKM MSI cleanup: on a real uninstall (not an upgrade), run
+     dkm.exe -uninstall as the signed-in user to remove its HKCU browser
+     registration and autostart entry. Data is kept unless the uninstall
+     sets DKM_PURGE=1, e.g. msiexec /x <package> DKM_PURGE=1. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <ComponentGroup Id="DkmCleanupGroup" />
+    <CustomAction Id="DkmCleanup" Directory="INSTALLDIR"
+      ExeCommand="&quot;[INSTALLDIR]dkm.exe&quot; --uninstall"
+      Execute="deferred" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="DkmPurge" Directory="INSTALLDIR"
+      ExeCommand="&quot;[INSTALLDIR]dkm.exe&quot; --uninstall --purge"
+      Execute="deferred" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="DkmCleanup" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND NOT DKM_PURGE="1"</Custom>
+      <Custom Action="DkmPurge" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND DKM_PURGE="1"</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

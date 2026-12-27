@@ -3,6 +3,12 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { parseStatus, type EngineStatus } from '../status.ts';
 import type { Locale } from './i18n.ts';
 import {
+  parseUpdateInfo,
+  parseUpdateProgress,
+  type UpdateInfo,
+  type UpdateProgress,
+} from './update.ts';
+import {
   parseDiagnosticReport,
   parseDownloadNotification,
   parseDownloadSnapshot,
@@ -114,6 +120,15 @@ export const api = {
   openDetailsWindow: (id: number) => invoke<void>('open_details_window', { id }),
   revealInFolder: (id: number) => invoke<void>('reveal_in_folder', { id }),
   quitApp: () => invoke<void>('quit_app'),
+  async checkUpdate(): Promise<UpdateInfo | null> {
+    return parseUpdateInfo(await invoke<unknown>('check_update'));
+  },
+  installUpdate: () => invoke<void>('install_update'),
+  onUpdateProgress: (handler: (p: UpdateProgress) => void): Promise<UnlistenFn> =>
+    listen<unknown>('update://progress', (e) => {
+      const p = parseUpdateProgress(e.payload);
+      if (p) handler(p);
+    }),
   onProgress: (handler: (batch: ProgressBatch) => void): Promise<UnlistenFn> =>
     listen<unknown>('downloads:progress', (event) => {
       try {

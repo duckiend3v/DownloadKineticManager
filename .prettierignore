@@ -6,3 +6,5 @@ target/
 node_modules/
 dist/
 pnpm-lock.yaml
+apps/desktop/src-tauri/windows/*.wxs
+apps/desktop/src-tauri/binaries/

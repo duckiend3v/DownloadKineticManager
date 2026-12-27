@@ -256,14 +256,16 @@ pub fn root() -> Result<PathBuf> {
     }
     Ok(p)
 }
-pub fn authorized(origin: &str) -> bool {
-    let Some(id) = origin
+/// `chrome-extension://<32 letters a-p>/`, the only origin shape a host
+/// manifest may allow.
+pub fn authorized_shape(origin: &str) -> bool {
+    origin
         .strip_prefix("chrome-extension://")
         .and_then(|v| v.strip_suffix('/'))
-    else {
-        return false;
-    };
-    if id.len() != 32 || !id.bytes().all(|b| (b'a'..=b'p').contains(&b)) {
+        .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b)))
+}
+pub fn authorized(origin: &str) -> bool {
+    if !authorized_shape(origin) {
         return false;
     }
     let Ok(root) = root() else { return false };

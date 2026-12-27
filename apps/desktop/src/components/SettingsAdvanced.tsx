@@ -14,6 +14,8 @@ import {
 import { useAppStore } from '../store/useAppStore';
 import { Button, Input, Switch } from './ui/primitives';
 import { ImportDialog } from './ImportDialog';
+import { UpdateSection } from './UpdateSection';
+import { UPDATE_MESSAGES } from '../lib/update';
 
 interface Props {
   settings: DesktopSettings;
@@ -506,6 +508,9 @@ export function SettingsAdvanced({ settings, onSave }: Props) {
             {t.importList}
           </Button>
         </div>
+      </Section>
+      <Section title={UPDATE_MESSAGES[locale].section}>
+        <UpdateSection />
       </Section>
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
     </div>

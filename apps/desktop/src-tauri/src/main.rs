@@ -3,6 +3,7 @@ mod batch;
 mod browser;
 mod commands;
 mod features;
+mod install;
 mod manager;
 mod media;
 mod network;
@@ -11,6 +12,7 @@ mod schedule;
 mod secrets;
 mod settings;
 mod tray;
+mod update;
 
 use manager::DownloadManager;
 use tauri::{Manager, WindowEvent};
@@ -20,6 +22,15 @@ struct DesktopLock(#[allow(dead_code)] std::fs::File);
 
 fn main() -> tauri::Result<()> {
     tracing_subscriber::fmt().json().init();
+    // Called by the installers' uninstall step; never starts the app.
+    if std::env::args().any(|a| a == "--uninstall") {
+        let purge = std::env::args().any(|a| a == "--purge");
+        if let Err(e) = install::uninstall(purge) {
+            tracing::error!(error = %e, "uninstall cleanup incomplete");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     let minimized = std::env::args().any(|a| a == "--minimized");
     tauri::Builder::default()
         // Registered first: a second launch hands over to the running app,
@@ -35,6 +46,8 @@ fn main() -> tauri::Result<()> {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Pending::default())
         .setup(move |app| {
             // The data directory lock still guards against any other process
             // using the same profile (e.g. a copy started from another path).
@@ -47,6 +60,17 @@ fn main() -> tauri::Result<()> {
                 .map_err(std::io::Error::other)?;
             let lang = tauri::async_runtime::block_on(manager.get_settings()).language;
             browser::listen(manager.clone());
+            // Keep the browsers pointed at this copy's native host. Off the
+            // UI thread: it touches the registry and the disk.
+            std::thread::spawn(|| {
+                let host = std::env::current_exe()
+                    .map(|e| e.with_file_name("dkm-native.exe"))
+                    .map_err(|e| e.to_string());
+                match host.and_then(|h| install::Integration::current()?.register(&h)) {
+                    Ok(done) => tracing::info!(browsers = done.len(), "native host registered"),
+                    Err(e) => tracing::warn!(error = %e, "native host not registered"),
+                }
+            });
             app.manage(manager);
             if let Err(err) = tray::setup_tray(app.handle(), &lang) {
                 tracing::warn!(error = %err, "system tray unavailable");
@@ -86,6 +110,8 @@ fn main() -> tauri::Result<()> {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::check_update,
+            commands::install_update,
             commands::engine_status,
             commands::list_downloads,
             commands::get_aggregate_history,

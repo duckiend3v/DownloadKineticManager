@@ -1,0 +1,86 @@
+name: Release
+# Builds signed-for-update installers from a version tag and drafts a GitHub
+# release. Nothing is published: a maintainer reviews the draft and
+# publishes it. Secrets are read from repository secrets only.
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.ref_name }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: rustup toolchain install stable --profile minimal
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: pnpm install --frozen-lockfile
+
+      - name: Tag matches the app version
+        shell: pwsh
+        run: |
+          $v = (Get-Content apps/desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$v" -ne $env:TAG) { throw "Tag $env:TAG does not match version $v" }
+
+      - name: Tests
+        run: |
+          pnpm test
+          cargo +stable test --workspace --locked
+          cargo deny check
+
+      - name: Build installers
+        shell: pwsh
+        working-directory: apps/desktop
+        run: |
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            pnpm tauri build --config '{\"bundle\":{\"createUpdaterArtifacts\":true}}'
+          } else {
+            Write-Warning 'TAURI_SIGNING_PRIVATE_KEY is not set: building without updater signatures.'
+            pnpm tauri build
+          }
+
+      - name: Extension
+        run: pnpm extension:build
+
+      - name: Collect assets
+        shell: pwsh
+        run: |
+          $out = New-Item -ItemType Directory release-assets
+          $v = $env:TAG.TrimStart('v')
+          # Portable: the app, its native host and the marker that turns off self-update.
+          $p = New-Item -ItemType Directory portable
+          Copy-Item target/release/dkm.exe, target/release/dkm-native.exe $p
+          'Portable copy: update by replacing this folder. Data lives in %LOCALAPPDATA%\DKM.' |
+            Set-Content "$p/dkm-portable.txt"
+          Compress-Archive "$p/*" "$out/DKM_${v}_x64-portable.zip"
+          Compress-Archive apps/browser-extension/dist/* "$out/DKM_${v}_browser-extension.zip"
+          # Third-party licenses of what ships.
+          cargo deny list --format json --layout crate > "$out/licenses-rust.json"
+          pnpm licenses list --prod --json > "$out/licenses-npm.json"
+          node scripts/release-assets.mjs target/release/bundle $out $env:TAG $env:GITHUB_REPOSITORY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dkm-${{ github.ref_name }}
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: gh release create $env:TAG release-assets/* --draft --title "DKM $env:TAG" --generate-notes

@@ -159,6 +159,8 @@ pub struct DownloadManager {
     pub(crate) notify: Arc<Notify>,
     pub(crate) app: AppHandle,
     quitting: Arc<AtomicBool>,
+    /// Set while an update installs: nothing new starts from the queue.
+    updating: Arc<AtomicBool>,
     pub(crate) media: MediaJobs,
     pub(crate) secrets: Secrets,
     pub(crate) options: OptionsStore,
@@ -459,6 +461,7 @@ impl DownloadManager {
             notify: Arc::new(Notify::new()),
             app,
             quitting: Arc::new(AtomicBool::new(false)),
+            updating: Arc::new(AtomicBool::new(false)),
             media,
             secrets: Secrets::app(),
             options,
@@ -498,8 +501,53 @@ impl DownloadManager {
             return;
         }
         let _ = self.pause_all().await;
-        self.notify.notify_waiters();
+        let _ = self.wait_idle().await;
+        self.app.exit(0);
+    }
 
+    /// Before an update installs: pause every transfer, media job included,
+    /// and wait until each has saved its checkpoint. Returns the jobs it
+    /// paused. If one is still running at the deadline the update must not
+    /// install: everything paused is resumed and an error returned.
+    pub async fn quiesce_for_update(&self) -> Result<Vec<u64>, String> {
+        self.updating.store(true, Ordering::Release);
+        let mut ids: Vec<u64> = {
+            let inner = self.inner.lock().await;
+            inner
+                .jobs
+                .iter()
+                .filter(|(_, j)| j.active.is_some())
+                .map(|(&id, _)| id)
+                .chain(inner.queue.iter().copied())
+                .collect()
+        };
+        ids.extend(self.media.running_ids().await);
+        ids.sort_unstable();
+        ids.dedup();
+        let _ = self.pause_all().await;
+        if self.wait_idle().await {
+            Ok(ids)
+        } else {
+            self.resume_after_update(ids).await;
+            Err("Downloads did not stop in time; the update was not installed".into())
+        }
+    }
+
+    /// The install did not start: lift the hold and restart what was paused.
+    pub async fn resume_after_update(&self, ids: Vec<u64>) {
+        self.updating.store(false, Ordering::Release);
+        for id in ids {
+            if let Err(e) = self.resume(id, None).await {
+                tracing::warn!(id, error = %e, "could not resume after failed update");
+            }
+        }
+        self.notify.notify_waiters();
+    }
+
+    /// Wait until no transfer or media job runs, at most `SHUTDOWN_TIMEOUT`.
+    /// Returns whether everything stopped.
+    async fn wait_idle(&self) -> bool {
+        self.notify.notify_waiters();
         let deadline = tokio::time::Instant::now() + SHUTDOWN_TIMEOUT;
         loop {
             let notified = self.notify.notified();
@@ -512,14 +560,13 @@ impl DownloadManager {
                 .filter(|j| j.active.is_some())
                 .count();
             if active + self.media.running().await == 0 {
-                break;
+                return true;
             }
             if tokio::time::timeout_at(deadline, notified).await.is_err() {
-                tracing::warn!(active, "shutdown timeout reached with active transfers");
-                break;
+                tracing::warn!(active, "timeout reached with active transfers");
+                return false;
             }
         }
-        self.app.exit(0);
     }
 
     pub(crate) async fn ffmpeg_dir(&self) -> Option<PathBuf> {
@@ -1105,7 +1152,7 @@ impl DownloadManager {
     }
 
     pub(crate) async fn pump_queue(&self) {
-        if self.is_quitting() {
+        if self.is_quitting() || self.updating.load(Ordering::Acquire) {
             return;
         }
         let s = self.get_settings().await;

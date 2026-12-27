@@ -535,6 +535,27 @@ architecture change). Evidence in [Benchmarks](BENCHMARKS.md).
   user on 2026-12-27. This supersedes the manual-only rule in
   [the IDM guide](IDM-BENCHMARK-GUIDE.md).
 
+## ADR-026 - Phase 17 packaging and updates
+
+Status: accepted under the Phase 17 request and the user's answers of
+2026-12-27.
+
+- NSIS per user (updates automatically) plus MSI per machine.
+- `tauri-plugin-updater` (Tauri ecosystem, no stack change); endpoint
+  `https://github.com/duckiend3v/DownloadKineticManager/releases/latest/download/latest.json`;
+  minisign public key in config, private key only in GitHub secrets.
+- Extension ID pinned with the manifest `key`; private key outside the repo.
+- Direct dependencies `windows-registry` (already in the graph through
+  auto-launch) and `tempfile` (moved from dev) for HKCU registration.
+- Credential Manager access is serialized in-process (fixes P16-L8).
+- Releases are created as drafts; a maintainer publishes.
+- An update installs only after every transfer has stopped; on timeout it
+  is abandoned (review of 2026-12-27).
+- `--purge` never deletes a data folder holding a configured download
+  folder.
+- CI does not run the Playwright extension smoke test (no browser on the
+  runner); it stays a local check.
+
 ## Changing a decision
 
 Document the problem, options, trade-offs, test plan and impact on existing

@@ -1,5 +1,41 @@
 # Download Kinetic Manager known issues
 
+## Phase 17 review (2026-12-27)
+
+- Fixed (P17-R1): when transfers did not stop within the shutdown timeout,
+  the update installed anyway and could lose unsaved progress. The update
+  now aborts and resumes what it paused.
+- Fixed (P17-R2): running media jobs were paused for an update but not
+  resumed when it failed.
+- Fixed (P17-R3): `--purge` deleted the data folder even when a configured
+  download or category folder was inside it (the default when Windows has
+  no Downloads folder). It now keeps the folder and reports why; tested.
+- Fixed (P17-R4): CI ran `extension:smoke`, which needs a Playwright
+  Chromium the runner does not have. CI now builds the extension only.
+- Fixed (P17-R7): found in the E2E update: `displayLanguageSelector` made
+  the passive update installer stop on a language dialog. Removed; the
+  0.1.1 to 0.1.2 update then installed without interaction;
+  `tests/release.test.mts` guards it.
+- P17-R8: the installer relaunches the app through Explorer's environment,
+  so a copy started with `DKM_DATA_DIR` comes back on the default profile.
+  Production does not set it. Relaunch into a free default profile was not
+  observed.
+- P17-R5 (exercised by the E2E update, still no automated test): `quiesce_for_update` and `resume_after_update` need a Tauri
+  `AppHandle` and have no automated test; covered by review only until the
+  interactive update run (P17-L3).
+- P17-R6: the autostart entry name is assumed equal to `productName`
+  (tauri-plugin-autostart default); a rename must update `install.rs`.
+
+## Phase 17 (2026-12-27)
+
+- P17-L1: no Authenticode certificate; SmartScreen warns.
+- P17-L2: no clean VM; installers tested on the development machine only.
+- P17-L3: closed; interactive update verified end to end (Phase 17 criterion 9).
+- P17-L4: MSI uninstall cleans HKCU only for the uninstalling user.
+- P17-L5: portable data lives in `%LOCALAPPDATA%\DKM`; no self-update.
+- Fixed: P16-L8. Concurrent Credential Manager calls lost writes (5/30
+  runs); serialized, 0/30.
+
 ## Phase 16 review (2026-12-27)
 
 - Fixed (P16-R1): 1 MiB blocks with the engine's 64 MiB default budget let

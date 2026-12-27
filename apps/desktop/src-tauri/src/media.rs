@@ -223,6 +223,20 @@ impl MediaJobs {
     pub async fn owns(&self, id: u64) -> bool {
         self.0.jobs.lock().await.contains_key(&id)
     }
+    /// Jobs that are running now.
+    pub async fn running_ids(&self) -> Vec<u64> {
+        let mut ids: Vec<u64> = self
+            .0
+            .jobs
+            .lock()
+            .await
+            .iter()
+            .filter(|(_, j)| j.cancel.is_some())
+            .map(|(id, _)| *id)
+            .collect();
+        ids.sort_unstable();
+        ids
+    }
     pub async fn running(&self) -> usize {
         self.0
             .jobs

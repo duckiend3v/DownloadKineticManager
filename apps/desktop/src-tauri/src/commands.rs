@@ -310,3 +310,18 @@ pub fn autostart_enabled(app: tauri::AppHandle) -> bool {
     use tauri_plugin_autostart::ManagerExt;
     app.autolaunch().is_enabled().unwrap_or(false)
 }
+
+#[tauri::command]
+pub async fn check_update(
+    app: tauri::AppHandle,
+) -> Result<Option<crate::update::UpdateInfo>, String> {
+    crate::update::check(&app).await
+}
+
+#[tauri::command]
+pub async fn install_update(
+    app: tauri::AppHandle,
+    manager: tauri::State<'_, DownloadManager>,
+) -> Result<(), String> {
+    crate::update::install(&app, &manager).await
+}

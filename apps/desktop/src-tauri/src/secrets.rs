@@ -10,6 +10,14 @@ const MAX_PARTS: usize = 8;
 /// The longest secret: a full 8 KiB header value.
 const MAX_SECRET: usize = PART * MAX_PARTS;
 
+/// Concurrent Credential Manager calls from one process were measured to
+/// lose writes (a value read back as missing right after it was saved, 5 of
+/// 30 runs with two threads, 0 of 30 serialized). Every operation holds this.
+static STORE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+fn serialized() -> std::sync::MutexGuard<'static, ()> {
+    STORE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn part_name(account: &str, i: usize) -> String {
     if i == 0 {
         account.to_owned()
@@ -43,6 +51,7 @@ impl Secrets {
         if value.is_empty() || value.chars().count() > MAX_SECRET {
             return Err(format!("Secrets must be 1 to {MAX_SECRET} characters"));
         }
+        let _guard = serialized();
         let chars: Vec<char> = value.chars().collect();
         let parts: Vec<String> = chars.chunks(PART).map(|c| c.iter().collect()).collect();
         for (i, part) in parts.iter().enumerate() {
@@ -53,6 +62,27 @@ impl Secrets {
         // Drop the tail of a longer value saved earlier.
         (parts.len()..MAX_PARTS).try_for_each(|i| self.delete_one(&part_name(account, i)))
     }
+    /// Delete every credential saved under this service, found through
+    /// `cmdkey /list` (keyring names them `<account>.<service>`).
+    pub fn delete_all(&self) -> Result<usize, String> {
+        let _guard = serialized();
+        let out = std::process::Command::new("cmdkey")
+            .arg("/list")
+            .output()
+            .map_err(|_| "Could not list Windows Credential Manager".to_owned())?;
+        let suffix = format!(".{}", self.service);
+        let mut removed = 0;
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            let Some((_, target)) = line.split_once("target=") else {
+                continue;
+            };
+            if let Some(account) = target.trim().strip_suffix(&suffix) {
+                self.delete_one(account)?;
+                removed += 1;
+            }
+        }
+        Ok(removed)
+    }
     fn get_one(&self, account: &str) -> Result<Option<String>, String> {
         match self.entry(account)?.get_password() {
             Ok(v) => Ok(Some(v)),
@@ -61,6 +91,7 @@ impl Secrets {
         }
     }
     pub fn get(&self, account: &str) -> Result<Option<String>, String> {
+        let _guard = serialized();
         let Some(mut value) = self.get_one(account)? else {
             return Ok(None);
         };
@@ -73,6 +104,7 @@ impl Secrets {
         Ok(Some(value))
     }
     pub fn delete(&self, account: &str) -> Result<(), String> {
+        let _guard = serialized();
         (0..MAX_PARTS).try_for_each(|i| self.delete_one(&part_name(account, i)))
     }
     fn delete_one(&self, account: &str) -> Result<(), String> {
@@ -104,6 +136,20 @@ pub fn task_header(id: u64, name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn delete_all_removes_every_part_and_only_this_service() {
+        let s = Secrets::new(format!("DKM test {}", uuid::Uuid::new_v4()));
+        let other = Secrets::new(format!("DKM test {}", uuid::Uuid::new_v4()));
+        let long: String = "x".repeat(PART * 2 + 5);
+        s.set(&task_header(3, "Cookie"), &long).unwrap();
+        s.set(GLOBAL_PROXY, "p").unwrap();
+        other.set(GLOBAL_PROXY, "keep").unwrap();
+        assert_eq!(s.delete_all().unwrap(), 4);
+        assert_eq!(s.get(&task_header(3, "Cookie")).unwrap(), None);
+        assert_eq!(s.get(GLOBAL_PROXY).unwrap(), None);
+        assert_eq!(other.get(GLOBAL_PROXY).unwrap().as_deref(), Some("keep"));
+        assert_eq!(other.delete_all().unwrap(), 1);
+    }
     /// Uses the real Windows Credential Manager under a test-only service.
     #[test]
     fn round_trips_through_the_os_store_and_cleans_up() {
