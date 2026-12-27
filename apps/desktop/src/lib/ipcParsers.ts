@@ -84,7 +84,17 @@ export interface DesktopSettings {
   autoRetryDelaySecs: number;
 }
 
-export type Theme = 'system' | 'light' | 'dark';
+export const THEMES = [
+  'system',
+  'light',
+  'dark',
+  'ocean',
+  'forest',
+  'sunset',
+  'violet',
+  'graphite',
+] as const;
+export type Theme = (typeof THEMES)[number];
 export type DuplicatePolicy = 'rename' | 'skip' | 'overwrite';
 export type ProxyModeName = 'system' | 'direct' | 'manual';
 
@@ -399,7 +409,7 @@ export function parseSettings(value: unknown): DesktopSettings {
     launchAtStartup: bool(s.launchAtStartup),
     minimizeToTray: bool(s.minimizeToTray),
     notifyOnError: bool(s.notifyOnError, true),
-    theme: s.theme === 'light' || s.theme === 'dark' ? s.theme : 'system',
+    theme: THEMES.includes(s.theme as Theme) ? (s.theme as Theme) : 'system',
     autoRetryAttempts: num(s.autoRetryAttempts, 2),
     autoRetryDelaySecs: num(s.autoRetryDelaySecs, 30),
   };

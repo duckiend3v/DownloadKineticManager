@@ -93,6 +93,19 @@ try {
     assert.equal(await values.last().innerText(), duration(last.uptime_ms));
     assert.equal(await values.first().innerText(), 'v' + last.version);
 
+    // Colour themes apply at once and are saved.
+    await page.getByRole('radio', { name: 'Ocean' }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'ocean');
+    assert.equal(
+      await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
+      'rgb(8, 20, 25)',
+    );
+    if (process.env.DKM_THEME_SCREENSHOT)
+      await page.screenshot({ path: process.env.DKM_THEME_SCREENSHOT });
+    await page.getByRole('radio', { name: 'Dark' }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    // The sidebar shows the version and its update control.
+    await page.getByText('Version', { exact: true }).waitFor();
     // Settings save themselves: no Save button.
     assert.equal(await page.getByRole('button', { name: 'Save settings' }).count(), 0);
     await page.locator('#set-hz').fill('8');

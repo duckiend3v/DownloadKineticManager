@@ -76,6 +76,9 @@ const en = {
   installing: 'Starting the installer…',
   failed: 'Update failed: {m}',
   retry: 'Try again',
+  version: 'Version',
+  updateTo: 'Update to {v}',
+  latest: 'Latest',
 };
 const vi: typeof en = {
   section: 'Cập nhật',
@@ -92,6 +95,9 @@ const vi: typeof en = {
   installing: 'Đang khởi động trình cài đặt…',
   failed: 'Cập nhật thất bại: {m}',
   retry: 'Thử lại',
+  version: 'Phiên bản',
+  updateTo: 'Cập nhật lên {v}',
+  latest: 'Mới nhất',
 };
 export type UpdateMessages = typeof en;
 export const UPDATE_MESSAGES: Record<Locale, UpdateMessages> = { en, vi };

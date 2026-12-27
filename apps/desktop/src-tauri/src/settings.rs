@@ -152,7 +152,10 @@ impl DesktopSettings {
         if !matches!(self.language.as_str(), "en" | "vi") {
             return Err("Language must be 'en' or 'vi'".into());
         }
-        if !matches!(self.theme.as_str(), "system" | "light" | "dark") {
+        if !matches!(
+            self.theme.as_str(),
+            "system" | "light" | "dark" | "ocean" | "forest" | "sunset" | "violet" | "graphite"
+        ) {
             return Err("Theme must be system, light or dark".into());
         }
         if self.auto_retry_attempts > 10 {
@@ -280,6 +283,17 @@ pub fn import_settings(text: &str) -> Result<DesktopSettings, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn colour_themes_are_valid_settings() {
+        let mut s = DesktopSettings::default_for(std::env::temp_dir());
+        for theme in ["ocean", "forest", "sunset", "violet", "graphite"] {
+            s.theme = theme.into();
+            assert!(s.validate().is_ok(), "{theme}");
+        }
+        s.theme = "neon".into();
+        assert!(s.validate().is_err());
+    }
+
     #[test]
     fn settings_round_trip_and_old_files_load() {
         let mut s = DesktopSettings::default_for(std::env::temp_dir());

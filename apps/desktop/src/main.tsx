@@ -490,7 +490,6 @@ function MainApp() {
           onSelect={setNav}
           onNewDownload={() => setNewDialogOpen(true)}
           counts={counts}
-          engine={engineQuery.data ?? null}
         />
 
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--c-0b0f19)]">

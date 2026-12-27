@@ -4,6 +4,7 @@ import { useSettingsDraft } from '../lib/autosave';
 import { AutosaveStatus } from './AutosaveStatus';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { api, type DesktopSettings, type DiagnosticReport } from '../lib/ipc';
+import type { Theme } from '../lib/ipcParsers';
 import { fill, m14 } from '../lib/i18n14';
 import { getMessages } from '../lib/i18n';
 import { formatBytes } from '../lib/format';
@@ -67,6 +68,28 @@ function Toggle({
     </div>
   );
 }
+
+/** Theme, its background and accent, for the picker swatches. */
+const THEME_SWATCHES: [Theme, string, string][] = [
+  ['system', '#64748b', '#f8fafc'],
+  ['light', '#f8fafc', '#2563eb'],
+  ['dark', '#0b0f19', '#3b82f6'],
+  ['ocean', '#081419', '#06b6d4'],
+  ['forest', '#08110d', '#10b981'],
+  ['sunset', '#140c0a', '#f97316'],
+  ['violet', '#0e0b18', '#8b5cf6'],
+  ['graphite', '#111111', '#a3a3a3'],
+];
+const THEME_LABEL = {
+  system: 'themeSystem',
+  light: 'themeLight',
+  dark: 'themeDark',
+  ocean: 'themeOcean',
+  forest: 'themeForest',
+  sunset: 'themeSunset',
+  violet: 'themeViolet',
+  graphite: 'themeGraphite',
+} as const satisfies Record<Theme, string>;
 
 const selectClass =
   'h-8 w-full rounded-md border border-[var(--c-263244)] bg-[var(--c-0d1320)] px-2 text-[12.5px] text-[var(--c-e5e7eb)]';
@@ -479,19 +502,32 @@ export function SettingsAdvanced({ settings, onSave }: Props) {
           checked={form.notifyOnError}
           onChange={(v) => setForm({ ...form, notifyOnError: v })}
         />
-        <Field label={t.theme}>
-          <select
-            className={selectClass}
-            value={form.theme}
-            onChange={(e) =>
-              setForm({ ...form, theme: e.target.value as DesktopSettings['theme'] })
-            }
-          >
-            <option value="system">{t.themeSystem}</option>
-            <option value="light">{t.themeLight}</option>
-            <option value="dark">{t.themeDark}</option>
-          </select>
-        </Field>
+        <div className="space-y-1.5">
+          <span className="text-[12px] font-medium text-[var(--c-cbd5e1)]">{t.theme}</span>
+          <div role="radiogroup" aria-label={t.theme} className="grid grid-cols-4 gap-2">
+            {THEME_SWATCHES.map(([id, bg, accent]) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={form.theme === id}
+                onClick={() => setForm({ ...form, theme: id })}
+                className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-left text-[12px] ${
+                  form.theme === id
+                    ? 'border-[var(--c-3b82f6)] text-[var(--c-e5e7eb)]'
+                    : 'border-[var(--c-263244)] text-[var(--c-94a3b8)] hover:text-[var(--c-e5e7eb)]'
+                }`}
+              >
+                <span
+                  aria-hidden
+                  className="h-4 w-4 shrink-0 rounded-full border border-[var(--c-334155)]"
+                  style={{ background: `linear-gradient(135deg, ${bg} 50%, ${accent} 50%)` }}
+                />
+                {t[THEME_LABEL[id]]}
+              </button>
+            ))}
+          </div>
+        </div>
       </Section>
 
       {error && (

@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import type { NavSection } from '../lib/filter';
 import { getMessages } from '../lib/i18n';
-import type { EngineStatus } from '../lib/ipc';
+import { SidebarUpdate } from './SidebarUpdate';
 import { useAppStore } from '../store/useAppStore';
 import { Button, Kbd } from './ui/primitives';
 
@@ -24,10 +24,9 @@ interface SidebarProps {
     completed: number;
     failed: number;
   };
-  engine: EngineStatus | null;
 }
 
-export function Sidebar({ active, onSelect, onNewDownload, counts, engine }: SidebarProps) {
+export function Sidebar({ active, onSelect, onNewDownload, counts }: SidebarProps) {
   const locale = useAppStore((s) => s.locale);
   const t = getMessages(locale);
 
@@ -112,12 +111,7 @@ export function Sidebar({ active, onSelect, onNewDownload, counts, engine }: Sid
       </nav>
 
       <div className="border-t border-[var(--c-263244)] p-2.5 text-[11px] text-[var(--c-94a3b8)] max-md:hidden">
-        <div className="flex items-center justify-between">
-          <span>{t.engineLabel}</span>
-          <span className="font-mono text-[var(--c-e5e7eb)] tabular-nums">
-            {engine ? `v${engine.version}` : '—'}
-          </span>
-        </div>
+        <SidebarUpdate />
         <div className="mt-0.5 flex items-center justify-between">
           <span>{t.activeTransfers}</span>
           <span className="font-mono text-[var(--c-e5e7eb)] tabular-nums">{counts.active}</span>

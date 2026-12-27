@@ -19,8 +19,9 @@ User-facing summary: [Known limitations](LIMITATIONS.md).
   were lost. Settings now autosave (`tests/autosave.test.mts`; desktop
   smoke toggles "Sort new downloads into category folders", leaves the
   page at once and finds it in settings.json; 3 of 3 runs passed).
-- P19-L6: the desktop smoke once saw a light background at startup
-  before settings were touched; three reruns passed. Not reproduced.
+- P19-L6: the desktop smoke sometimes sees a light background at startup
+  (theme `system`, before settings load); 2 of 3 and 4 of 5 runs passed.
+  Possibly a brief light flash for users on the System theme; open.
 - Fixed: `tests/release.test.mts` failed typecheck after the MSI removal
   (CI Workspace failed on v0.3.2); the type now allows `wix`.
 

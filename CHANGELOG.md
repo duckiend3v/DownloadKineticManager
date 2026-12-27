@@ -8,6 +8,13 @@ migration when they do.
 
 ## [Unreleased]
 
+### Added
+
+- Five colour themes (Ocean, Forest, Sunset, Violet, Graphite) next to
+  System, Light and Dark, chosen from swatches in Settings.
+- The sidebar shows the app version and checks for updates when DKM
+  opens; **Update to vX** installs it in one click.
+
 ## [0.3.3] - 2026-12-28 (beta)
 
 ### Added
