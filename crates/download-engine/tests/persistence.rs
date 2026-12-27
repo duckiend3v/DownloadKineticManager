@@ -97,7 +97,11 @@ impl Case {
             rx.wait_for(|p| p.is_some_and(|s| s.bytes.written() > 0))
                 .await
                 .unwrap();
-            assert!(matches!(self.store.cancel(1, true).await, Err(Error::Busy)));
+            let busy = self.store.cancel(1, true).await;
+            assert!(
+                matches!(busy, Err(Error::Busy)),
+                "cancel while running: {busy:?}"
+            );
             match delete {
                 Some(value) => ctl.cancel(value),
                 None => ctl.pause(),
@@ -115,7 +119,11 @@ impl Case {
         } else {
             assert!(matches!(r, Err(Error::Paused)));
             assert_eq!(info.state, "Paused");
-            assert!((1..LEN).contains(&info.written));
+            assert!(
+                (1..LEN).contains(&info.written),
+                "paused with {} of {LEN} bytes",
+                info.written
+            );
         }
         assert!(!self.out().exists());
         info.written
@@ -504,7 +512,8 @@ async fn cli_starts_and_reopens_without_disclosing_signed_url() {
 
 #[tokio::test]
 async fn resume_with_span0_at_zero_and_nonzero_other_span_seeks_correctly() {
-    let mut c = Case::new("normal", 2, false).await;
+    // "durable" paces the body so the pause lands before the download ends.
+    let mut c = Case::new("durable", 2, false).await;
     // Pause after writing into both spans, then rewind span 0 in SQLite while
     // leaving span 1 with committed bytes. On resume, prepare() hashes span 1,
     // leaving the OS file cursor past offset 0. Span 0 must seek back to 0.

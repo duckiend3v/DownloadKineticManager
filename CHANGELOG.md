@@ -1,0 +1,65 @@
+# Changelog
+
+All notable changes to DKM are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions
+follow [Semantic Versioning](https://semver.org/). Versions below 1.0 are
+beta releases: settings and data formats may still change, with a
+migration when they do.
+
+## [Unreleased] - planned as 0.2.0 (beta)
+
+Release preparation and documentation (Phase 18). No change to download
+behavior.
+
+### Added
+
+- MIT license, README, contributing guide, security policy, user guide,
+  browser extension installation guide, troubleshooting guide, benchmark
+  report, known limitations, third-party notices, release checklist and
+  release notes.
+- License metadata in every Cargo and npm manifest.
+
+### Changed
+
+- CI and release builds use the Rust toolchain pinned in
+  `rust-toolchain.toml` (1.91.1), check out text files with LF and build
+  the native host before the Cargo steps.
+
+## [0.1.0] - 2026-12-27
+
+First public build, published as a GitHub release with signed updater
+artifacts.
+
+### Added
+
+- Download engine (Rust, Tokio, Reqwest): single and multi-connection HTTP
+  and HTTPS downloads, dynamic segmentation with work stealing, adaptive
+  connection count with `429`/`503` and `Retry-After` handling, bounded
+  retries, timeouts on every network stage, strict range and length checks.
+- Disk path with bounded buffers, 1 MiB blocks, preallocation and a
+  pipelined SHA-256 of multi-connection downloads.
+- Durable jobs in SQLite: pause, resume, crash recovery from the last
+  committed byte, link renewal, no-clobber publication and
+  Mark-of-the-Web.
+- Desktop app (Tauri 2, React): overview, list, queue and details views,
+  live speed and segment progress, tray, single instance, English and
+  Vietnamese, light and dark themes, command palette and shortcuts.
+- Chromium MV3 extension and Native Messaging host for Chrome, Edge and
+  Brave, with durable handoff and fallback to the browser.
+- Media downloads: HLS and DASH VOD and page media tracks, merged with
+  FFmpeg stream copy; DRM and live streams are refused.
+- Advanced features: system, HTTP/HTTPS and SOCKS5 proxies with
+  authentication, custom User-Agent and headers, network diagnostics,
+  global and per-download speed limits, automatic retries, checksums,
+  duplicate handling, categories, daily schedule, TXT/CSV import, history
+  export, clipboard offers, confirmed shutdown after the queue, start with
+  Windows, settings import and export.
+- Security: secrets in Windows Credential Manager, log redaction, file name
+  sanitizing, no automatic execution of downloads, security audit and
+  supply-chain checks (`cargo audit`, `cargo deny`, `pnpm audit`).
+- Release: per-user NSIS installer, MSI, portable zip, signed auto update
+  through GitHub Releases, native host registration and clean uninstall,
+  GitHub Actions for CI and releases.
+
+[Unreleased]: https://github.com/duckiend3v/DownloadKineticManager/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/duckiend3v/DownloadKineticManager/releases/tag/v0.1.0

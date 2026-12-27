@@ -27,8 +27,7 @@ allow = [
     "BSL-1.0",
     "0BSD",
 ]
-# DKM's own crates are not published (publish = false) and carry no
-# license field yet; the project license is still to be chosen.
+# DKM's own crates are MIT licensed but not published (publish = false).
 [licenses.private]
 ignore = true
 

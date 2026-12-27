@@ -1,0 +1,40 @@
+Phase 18 final checks, 2026-12-27, Windows 11 Pro 22631, Rust 1.91.1, Node 26.15.0, pnpm 11.25.0
+Working tree: main 580beef plus the Phase 18 changes (version 0.2.0)
+
+## Full run (final-checks2.ps1)
+== cargo fmt exit=0 s=0
+== clippy exit=0 s=8
+== cargo test exit=0 s=66
+== cargo deny exit=0 s=2
+== cargo audit exit=1 s=3
+error: 1 vulnerability found!
+== pnpm format exit=0 s=1
+== pnpm lint exit=0 s=2
+== pnpm typecheck exit=0 s=4
+== pnpm test exit=0 s=4
+== pnpm audit exit=0 s=1
+No known vulnerabilities found
+== extension build exit=0 s=2
+== smoke chrome.exe exit=0 s=18
+PASS 160.0.8195.44 isolated loopback grant offline status, settings, download integrity, POST fallback
+== smoke msedge.exe exit=0 s=18
+PASS 159.0.4402.78 isolated loopback grant offline status, settings, download integrity, POST fallback
+== smoke brave.exe exit=0 s=18
+PASS 159.0.8154.113 isolated loopback grant offline status, settings, download integrity, POST fallback
+== tauri bundle exit=0 s=73
+    Finished 2 bundles at:
+        D:\Downloads\Documents\code\Download Kinetic Manager\target\package\release\bundle\nsis\DKM - Download Kinetic Manager_0.2.0_x64-setup.exe (8.90 MiB)
+        D:\Downloads\Documents\code\Download Kinetic Manager\target\package\release\bundle\msi\DKM - Download Kinetic Manager_0.2.0_x64_en-US.msi (12.39 MiB)
+
+## Rust totals
+cargo test --workspace --locked --no-fail-fast, 5 consecutive runs after the P18-R1 fix: 217 passed, 0 failed, 5 ignored (opt-in) each
+Before the fix: 3 of 5 runs had 1 failure (persistence.rs pause/cancel race)
+cargo test -p download-engine --test persistence: 0 failures in 40 runs after the fix
+cargo fmt --check and clippy -D warnings rerun after the fix: exit 0
+
+## Node
+pnpm test: 64 tests, 64 pass, 0 fail
+
+## cargo audit
+1 vulnerability: zbus 5.19.0 RUSTSEC-2026-0724 (medium). Linux-only (tauri-plugin-notification/opener/single-instance on Linux); 'cargo tree --target x86_64-pc-windows-msvc -i zbus@5.19.0' prints nothing. cargo deny (Windows target) passes. Patched only in zbus 6.9, which the Tauri plugins do not accept yet.
+6 allowed warnings, including unmaintained chrono, proc-macro-error, zbus_names, zvariant and zvariant_derive (non-Windows Tauri dependencies) - see S15-07.

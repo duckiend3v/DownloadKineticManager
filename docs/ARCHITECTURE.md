@@ -1,6 +1,27 @@
-# VelocityDM architecture
+# DKM architecture
 
-This document describes the target Windows application. The
+## Overview
+
+DKM has three processes and four library crates:
+
+- `dkm.exe`, the Tauri 2 desktop app: a React UI over a Rust backend
+  (`apps/desktop/src-tauri`) that owns the queue, schedule, settings,
+  secrets, media jobs, tray and updater.
+- `dkm-native.exe`, the Native Messaging host started by the browser. It
+  validates each frame and passes it to the desktop through a user-only
+  SQLite mailbox; it never downloads anything.
+- The MV3 extension in the browser.
+- `download-engine` (segments, workers, adaptive admission, disk writer,
+  SQLite job store), `http-transport` (client, proxy, ranges, redirects,
+  file names), `media-engine` (HLS/DASH/tracks, FFmpeg) and
+  `shared-types`. They depend on no UI and are tested on their own.
+
+A download flows UI or extension → desktop manager → engine job → workers
+(HTTP ranges) → bounded write queue → disk writer → committed cursor in
+SQLite → verification → no-clobber publication with Mark-of-the-Web. The
+sections below record each phase's design in detail, newest first.
+
+This document describes the Windows application. The
 [decision record](DECISIONS.md) distinguishes agreed constraints from design
 proposals. See [Progress](PROGRESS.md) for implementation evidence.
 

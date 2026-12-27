@@ -1,0 +1,50 @@
+# Known limitations
+
+The user-facing limitations of the current release. Every item is tracked
+with its evidence in [Known issues](KNOWN_ISSUES.md).
+
+## Platform and distribution
+
+- Windows 10/11 x64 only. Chromium browsers only (Chrome, Edge, Brave);
+  no Firefox.
+- Installers are not Authenticode signed; SmartScreen warns (P17-L1).
+- Tested on the development machine only, not on a clean Windows install
+  (P17-L2). The MSI has been built but not install-tested.
+- The browser extension is installed unpacked; it is not in a store.
+- The portable build does not update itself and keeps its data in
+  `%LOCALAPPDATA%\DKM` (P17-L5).
+- The MSI uninstall cleans the browser registration only for the user who
+  uninstalls (P17-L4).
+- Release builds write no log file.
+
+## Downloads
+
+- HTTP and HTTPS only; no FTP, BitTorrent or other protocols.
+- Multi-connection writes to one file are slower than one stream on the
+  measured SSD; a single fast connection can beat eight (P16-L2).
+- Adaptive connections ramp up gradually, so a fixed connection count can
+  be faster on servers that limit each connection (P16-L4).
+- Links with query strings, POST forms, blob and data URLs, redirects and
+  unknown sizes are left to the browser by the extension.
+- Mark-of-the-Web cannot be written on FAT32, exFAT and some network
+  shares (S15-13).
+
+## Media
+
+- FFmpeg and FFprobe must be installed separately.
+- DRM-protected and live streams are refused.
+- Media jobs do not use the proxy, speed limit or schedule (P14-L2).
+
+## Network
+
+- PAC and WPAD proxy scripts are not evaluated; set the proxy manually
+  (P14-L1).
+- Custom headers other than `Authorization` and `Cookie` follow
+  cross-origin redirects and are stored unencrypted (S15-12).
+
+## Measurements
+
+- All performance and IDM comparisons are loopback runs on one machine;
+  no internet, TLS or HDD measurements (P16-L1).
+- The roadmap's reliability evaluation (P08: long runs, resource limits
+  and injected failures on real networks) has not been done.

@@ -1,5 +1,6 @@
 {
   "private": true,
+  "license": "MIT",
   "type": "module",
   "name": "@velocitydm/browser-extension",
   "scripts": {

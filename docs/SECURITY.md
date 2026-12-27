@@ -7,9 +7,8 @@ their own report; the latest is
 
 ## Reporting a problem
 
-DKM is not published yet. Report security problems privately to the
-maintainer, not in a public issue. Include the DKM revision, the steps and
-whether secrets or files outside the download folder are affected.
+Follow the [security policy](../SECURITY.md): report privately through
+GitHub private vulnerability reporting, never in a public issue.
 
 ## Assets
 

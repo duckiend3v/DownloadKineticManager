@@ -1,5 +1,19 @@
 # Download Kinetic Manager known issues
 
+User-facing summary: [Known limitations](LIMITATIONS.md).
+
+## Phase 18 (2026-12-27)
+
+- Fixed (P18-R1): `persistence` tests failed in 3 of 5 workspace runs
+  because the download could finish before the helper paused it (1 MiB
+  blocks and an unpaced origin). The test origin paces `durable`
+  responses; 0/40 failures, 5 clean workspace runs. Engine unchanged.
+- S18-01: `cargo audit` reports RUSTSEC-2026-0724 (`zbus` 5.19.0, medium),
+  used only by Linux builds of Tauri plugins; not in the Windows build.
+  Revisit when the plugins move to zbus 6.9.
+- P18-L1: the roadmap's P08 reliability evaluation has not started; the
+  release is labelled beta (0.2.0) for this and P17-L1/L2.
+
 ## Phase 17 review (2026-12-27)
 
 - Fixed (P17-R1): when transfers did not stop within the shutdown timeout,
@@ -126,9 +140,9 @@ See [the audit report](SECURITY-AUDIT-PHASE-15.md) for details.
 - S15-14: the native messaging end-to-end smoke test was not rerun: it
   replaces the host registration of the DKM the user has installed. The
   offline extension smoke test passed on Chrome 160.
-- S15-15: CI does not run `cargo audit` or `cargo deny` yet; they are run
-  locally as described in [SECURITY.md](SECURITY.md). Both pass now and
-  can be added to CI in a later change.
+- S15-15 (partly fixed in Phase 17: CI runs `cargo deny check`): CI does
+  not run `cargo audit` yet; it is run locally as described in
+  [SECURITY.md](SECURITY.md) (see S18-01 for its current finding).
 
 ## Phase 14 limits
 

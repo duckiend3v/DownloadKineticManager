@@ -5,8 +5,10 @@ resolver = "3"
 [workspace.package]
 edition = "2024"
 rust-version = "1.91"
-version = "0.1.0"
+version = "0.2.0"
 publish = false
+license = "MIT"
+repository = "https://github.com/duckiend3v/DownloadKineticManager"
 
 [workspace.dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "io-util", "fs"] }

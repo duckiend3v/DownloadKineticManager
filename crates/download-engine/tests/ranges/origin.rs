@@ -252,8 +252,13 @@ async fn serve(
         sleep(Duration::from_millis(800)).await;
     }
     while start < end {
-        if mode == "durable" && pinned {
-            sleep(Duration::from_millis(2)).await;
+        // Pace every durable response (about 2.6 MB/s) so a test that
+        // pauses or cancels after the first committed block still finds
+        // the job running: since 1 MiB blocks the first commit comes a
+        // third of the way through, and an unpinned first request was not
+        // paced at all, so the rest could finish before the pause.
+        if mode == "durable" {
+            sleep(Duration::from_millis(25)).await;
         }
         let pos = (start % data.len() as u64) as usize;
         let size = (end - start).min((data.len() - pos) as u64) as usize;

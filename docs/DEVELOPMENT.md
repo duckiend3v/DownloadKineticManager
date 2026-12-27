@@ -1,6 +1,61 @@
-# VelocityDM Windows development
+# DKM development guide
 
-## Durable jobs on Windows
+## Quick start
+
+Requirements: Windows 10/11 x64, PowerShell 7.2+, Visual Studio Build
+Tools with the C++ workload, rustup (the toolchain in
+`rust-toolchain.toml`, 1.91.1, installs itself), Node.js 24+ and pnpm 11
+(`corepack enable`). Optional: FFmpeg for media tests, Chrome, Edge or
+Brave for the extension smoke test.
+
+```powershell
+. .\scripts\environment.ps1          # puts the pinned tools on PATH
+$env:PATH = (Get-DevPath) + ";$PWD\.dev-tools\cargo-tools\bin"
+pnpm install --frozen-lockfile
+pnpm desktop dev                       # desktop app with hot reload
+```
+
+`pnpm desktop dev` builds the native host sidecar first
+(`apps/desktop/scripts/sidecar.mjs`). Use `DKM_DATA_DIR` for an isolated
+profile while another DKM is running.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `crates/download-engine` | Segmented engine, adaptive control, SQLite job store, CLIs `velocitydm-cli` and `velocitydm-jobs` |
+| `crates/http-transport` | Reqwest client, proxy profiles, ranges, redirects, file names, diagnostics |
+| `crates/media-engine` | HLS, DASH and page tracks, FFmpeg merge |
+| `crates/native-host` | `dkm-native` Native Messaging host |
+| `crates/shared-types` | Types shared by the crates, Mark-of-the-Web |
+| `apps/desktop` | Tauri 2 app (`src-tauri`) and React UI (`src`) |
+| `apps/browser-extension` | MV3 extension |
+| `tests` | TypeScript unit tests and browser smoke tests |
+| `benchmarks` | Benchmark server and harnesses |
+| `scripts` | Environment, native host and release scripts |
+
+## Checks
+
+Run the same checks as CI before every pull request:
+
+```powershell
+pnpm format:check; pnpm lint; pnpm typecheck; pnpm test
+pnpm build; pnpm extension:build
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --locked
+cargo deny check; cargo audit; pnpm audit --prod
+$env:DKM_BROWSER = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+pnpm extension:smoke                   # needs a Chromium browser
+```
+
+Production installers: `pnpm desktop build` (set `CARGO_TARGET_DIR` to a
+separate folder if a built `dkm.exe` is running). Signing and publishing
+are described in [Release](RELEASE.md) and the
+[release checklist](RELEASE-CHECKLIST.md).
+
+## Durable jobs on Windows (CLI)
+
 
 Use a private local directory. The database, WAL, shared-memory sidecar
 and per-job lock files belong together. Do not edit them manually.

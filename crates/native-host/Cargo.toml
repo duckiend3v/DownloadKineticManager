@@ -4,6 +4,7 @@ edition.workspace=true
 version.workspace=true
 rust-version.workspace=true
 publish.workspace=true
+license.workspace=true
 
 # Same as the workspace, except unsafe_code is deny so that the single
 # documented Windows FFI call in src/inherit.rs can opt in locally.
