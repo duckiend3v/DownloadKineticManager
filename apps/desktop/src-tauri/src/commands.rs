@@ -282,6 +282,19 @@ pub async fn preview_import(
     manager.preview_import(chosen(path)?).await
 }
 
+/// Largest dropped list accepted, as text.
+pub const MAX_DROPPED_TEXT: usize = 4 * 1024 * 1024;
+
+/// Preview links dropped on the window, or the text of a dropped TXT or
+/// CSV file, the same way as an imported file.
+#[tauri::command]
+pub fn preview_import_text(text: String, csv: bool) -> Result<crate::batch::ImportPreview, String> {
+    if text.len() > MAX_DROPPED_TEXT {
+        return Err("The dropped list is larger than 4 MiB".into());
+    }
+    Ok(crate::batch::parse_import(&text, csv))
+}
+
 #[tauri::command]
 pub async fn import_downloads(
     manager: tauri::State<'_, DownloadManager>,

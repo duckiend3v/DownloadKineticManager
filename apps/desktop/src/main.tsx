@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ask } from '@tauri-apps/plugin-dialog';
 import { FileUp, Power, SunMoon, Activity as ActivityIcon, File as FileIcon } from 'lucide-react';
-import { applyTheme } from './lib/theme';
+import { applyTheme, bootTheme } from './lib/theme';
 import { shortcutFor } from './lib/shortcuts';
 import { fill, m14 } from './lib/i18n14';
 import { openDownloadFile } from './lib/openFile';
 import { ImportDialog } from './components/ImportDialog';
 import type { PaletteEntry } from './components/CommandPalette';
 import { createRoot } from 'react-dom/client';
+import type { SortDir, SortField } from './lib/filter';
+import { linksFromText, listFile } from './lib/drop';
+import type { ImportPreview } from './lib/ipc';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { api, type DesktopSettings, type DownloadSnapshot } from './lib/ipc';
@@ -31,6 +34,35 @@ import { Button, Input } from './components/ui/primitives';
 import './style.css';
 
 const queryClient = new QueryClient();
+
+/**
+ * Every settings write goes through this queue: each one applies its
+ * change to the latest saved settings after the previous write finished,
+ * so concurrent saves (autosave, language or theme toggles) never write
+ * back stale values.
+ */
+let settingsQueue: Promise<unknown> = Promise.resolve();
+function writeSettings(change: (current: DesktopSettings) => DesktopSettings) {
+  const run = settingsQueue.then(async () => {
+    const current =
+      queryClient.getQueryData<DesktopSettings>(['settings']) ?? (await api.getSettings());
+    const saved = await api.updateSettings(change(current));
+    queryClient.setQueryData(['settings'], saved);
+    return saved;
+  });
+  settingsQueue = run.catch(() => {});
+  return run;
+}
+
+/** Sort menu next to the state filter; header clicks still sort too. */
+const SORT_CHOICES = [
+  ['id:desc', 'sortNewest'],
+  ['id:asc', 'sortOldest'],
+  ['name:asc', 'sortName'],
+  ['size:desc', 'sortLargest'],
+  ['size:asc', 'sortSmallest'],
+  ['speed:desc', 'sortFastest'],
+] as const;
 
 function DetailsWindowApp({ id }: { id: number }) {
   const item = useAppStore((s) => s.byId[id]);
@@ -68,8 +100,9 @@ function DetailsWindowApp({ id }: { id: number }) {
     }
   }, [settingsQuery.data, setLocale]);
 
-  const detailsTheme = settingsQuery.data?.theme ?? 'system';
-  useEffect(() => applyTheme(detailsTheme), [detailsTheme]);
+  // Until settings load, the theme painted at boot stays.
+  const detailsTheme = settingsQuery.data?.theme;
+  useEffect(() => (detailsTheme ? applyTheme(detailsTheme) : undefined), [detailsTheme]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -171,6 +204,8 @@ function MainApp() {
   const setSearchQuery = useAppStore((s) => s.setSearchQuery);
   const setStatusFilter = useAppStore((s) => s.setStatusFilter);
   const toggleSort = useAppStore((s) => s.toggleSort);
+  const setSort = useAppStore((s) => s.setSort);
+  const sortDirNow = useAppStore((s) => s.sortDir);
   const setSelectedId = useAppStore((s) => s.setSelectedId);
   const setNewDialogOpen = useAppStore((s) => s.setNewDialogOpen);
   const setCommandOpen = useAppStore((s) => s.setCommandOpen);
@@ -220,10 +255,12 @@ function MainApp() {
     if (settingsQuery.data) setLocale(settingsQuery.data.language);
   }, [settingsQuery.data, setLocale]);
 
-  const theme = settingsQuery.data?.theme ?? 'system';
-  useEffect(() => applyTheme(theme), [theme]);
+  const theme = settingsQuery.data?.theme;
+  useEffect(() => (theme ? applyTheme(theme) : undefined), [theme]);
 
   const [importOpen, setImportOpen] = useState(false);
+  const [dropPreview, setDropPreview] = useState<ImportPreview | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [clipboardUrl, setClipboardUrl] = useState<string | null>(null);
   const [prefillUrl, setPrefillUrl] = useState<string | undefined>(undefined);
   const [shutdownArmed, setShutdownArmed] = useState(false);
@@ -276,12 +313,10 @@ function MainApp() {
   }, [applyProgressBatch, setDownloads, pushToast, setLocale, setNewDialogOpen]);
 
   const toggleTheme = useCallback(() => {
-    const current = queryClient.getQueryData<DesktopSettings>(['settings']);
-    if (!current) return;
     const dark = document.documentElement.dataset.theme !== 'light';
-    void api
-      .updateSettings({ ...current, theme: dark ? 'light' : 'dark' })
-      .then((saved) => queryClient.setQueryData(['settings'], saved));
+    void writeSettings((current) => ({ ...current, theme: dark ? 'light' : 'dark' })).catch(
+      () => {},
+    );
   }, []);
 
   const toggleShutdown = useCallback(async () => {
@@ -362,25 +397,80 @@ function MainApp() {
     [pushToast],
   );
 
+  // Drop links or a TXT/CSV list anywhere on the window: one link opens
+  // New download prefilled, several or a list open the import preview.
+  useEffect(() => {
+    const editable = (e: DragEvent) =>
+      e.target instanceof HTMLElement && !!e.target.closest('input, textarea');
+    const wanted = (e: DragEvent) =>
+      !!e.dataTransfer &&
+      ['Files', 'text/uri-list', 'text/plain'].some((k) => e.dataTransfer!.types.includes(k));
+    const over = (e: DragEvent) => {
+      if (editable(e) || !wanted(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      setDragging(true);
+    };
+    const leave = (e: DragEvent) => {
+      if (!e.relatedTarget) setDragging(false);
+    };
+    const preview = (text: string, csv: boolean) =>
+      api
+        .previewImportText(text, csv)
+        .then((p) => {
+          setDropPreview(p);
+          setImportOpen(true);
+        })
+        .catch(notifyError);
+    const drop = (e: DragEvent) => {
+      setDragging(false);
+      if (editable(e) || !e.dataTransfer) return;
+      e.preventDefault();
+      const file = Array.from(e.dataTransfer.files)
+        .map((f) => ({ f, list: listFile(f.name, f.size) }))
+        .find((x) => x.list);
+      if (file?.list) {
+        const csv = file.list.csv;
+        void file.f.text().then((text: string) => preview(text, csv), notifyError);
+        return;
+      }
+      const links = linksFromText(
+        e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain'),
+      );
+      if (links.length === 1) {
+        setPrefillUrl(links[0]);
+        setNewDialogOpen(true);
+      } else if (links.length > 1) {
+        void preview(links.join('\n'), false);
+      } else {
+        const msg = getMessages(useAppStore.getState().locale).dropNothing;
+        pushToast({ id: 0, kind: 'warning', fileName: msg, message: '' });
+      }
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+    };
+  }, [notifyError, pushToast, setNewDialogOpen]);
+
   const handleToggleLanguage = useCallback(
     (nextLocale: Locale) => {
-      const current = settingsQuery.data;
+      const previous = settingsQuery.data?.language;
       setLocale(nextLocale);
-      if (current) {
-        const updated = { ...current, language: nextLocale };
-        void api
-          .updateSettings(updated)
-          .then((saved) => {
-            queryClient.setQueryData(['settings'], saved);
-            setLocale(saved.language);
-          })
+      if (previous) {
+        void writeSettings((current) => ({ ...current, language: nextLocale }))
+          .then((saved) => setLocale(saved.language))
           .catch((err) => {
-            setLocale(current.language);
+            setLocale(previous);
             notifyError(err);
           });
       }
     },
-    [settingsQuery.data, setLocale, notifyError],
+    [settingsQuery.data?.language, setLocale, notifyError],
   );
 
   const allItems = useMemo(
@@ -546,6 +636,24 @@ function MainApp() {
                     <option value="Failed">{t.stateFailed}</option>
                     <option value="Cancelled">{t.stateCancelled}</option>
                   </select>
+                  <select
+                    aria-label={t.sortAria}
+                    value={`${sortBy}:${sortDirNow}`}
+                    onChange={(e) => {
+                      const [field, dir] = e.target.value.split(':') as [SortField, SortDir];
+                      setSort(field, dir);
+                    }}
+                    className="h-8 rounded-md border border-[var(--c-263244)] bg-[var(--c-0d1320)] px-2 text-[12px] text-[var(--c-e5e7eb)]"
+                  >
+                    {SORT_CHOICES.map(([value, key]) => (
+                      <option key={value} value={value}>
+                        {t[key]}
+                      </option>
+                    ))}
+                    {!SORT_CHOICES.some(([v]) => v === `${sortBy}:${sortDirNow}`) && (
+                      <option value={`${sortBy}:${sortDirNow}`}>{t.sortCustom}</option>
+                    )}
+                  </select>
                   {nav === 'completed' && counts.completed > 0 && (
                     <Button size="sm" onClick={handleClearCompleted}>
                       <Trash2 size={13} />
@@ -606,9 +714,8 @@ function MainApp() {
               engineFetching={engineQuery.isFetching}
               onRefreshEngine={() => void engineQuery.refetch()}
               onQuickLanguage={handleToggleLanguage}
-              onSave={async (next) => {
-                const saved = await api.updateSettings(next);
-                queryClient.setQueryData(['settings'], saved);
+              onSave={async (patch) => {
+                const saved = await writeSettings((current) => ({ ...current, ...patch }));
                 setLocale(saved.language);
               }}
             />
@@ -671,7 +778,19 @@ function MainApp() {
         extra={paletteExtra}
       />
 
-      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
+      <ImportDialog
+        open={importOpen}
+        given={dropPreview}
+        onClose={() => {
+          setImportOpen(false);
+          setDropPreview(null);
+        }}
+      />
+      {dragging && (
+        <div className="pointer-events-none fixed inset-2 z-50 flex items-center justify-center rounded-xl border-2 border-dashed border-[var(--c-3b82f6)] bg-[var(--c-0b0f19)]/80 text-[14px] font-medium text-[var(--c-e5e7eb)]">
+          {t.dropHere}
+        </div>
+      )}
 
       {(clipboardUrl || shutdownArmed || shutdownIn !== null) && (
         <div className="pointer-events-none fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 flex-col gap-2">
@@ -751,6 +870,7 @@ const params = new URLSearchParams(window.location.search);
 const isDetailsWindow = params.get('window') === 'details';
 const detailsId = Number(params.get('id'));
 
+bootTheme();
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={queryClient}>
     {isDetailsWindow && Number.isSafeInteger(detailsId) && detailsId > 0 ? (

@@ -203,6 +203,9 @@ export const api = {
   async previewImport(path: string): Promise<ImportPreview> {
     return parseImportPreview(await invoke<unknown>('preview_import', { path }));
   },
+  async previewImportText(text: string, csv: boolean): Promise<ImportPreview> {
+    return parseImportPreview(await invoke<unknown>('preview_import_text', { text, csv }));
+  },
   async importDownloads(rows: ImportRow[], start: boolean): Promise<ImportIssue[]> {
     return parseImportIssues(await invoke<unknown>('import_downloads', { rows, start }));
   },

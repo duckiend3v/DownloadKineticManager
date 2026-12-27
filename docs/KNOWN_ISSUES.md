@@ -19,9 +19,17 @@ User-facing summary: [Known limitations](LIMITATIONS.md).
   were lost. Settings now autosave (`tests/autosave.test.mts`; desktop
   smoke toggles "Sort new downloads into category folders", leaves the
   page at once and finds it in settings.json; 3 of 3 runs passed).
-- P19-L6: the desktop smoke sometimes sees a light background at startup
-  (theme `system`, before settings load); 2 of 3 and 4 of 5 runs passed.
-  Possibly a brief light flash for users on the System theme; open.
+- Fixed (P19-L6): light background at startup. The theme painted last is
+  restored before React renders and `system` uses the window's Windows
+  theme instead of WebView2's early colour scheme; the startup check
+  passed in 11 of 11 desktop smoke runs.
+- Fixed (P19-R5, found by the desktop smoke): two settings saves close
+  together could write back stale values (progressHz reverted in 1 of 5
+  runs). Writes are now queued and apply only their changed keys to the
+  latest settings; 6 of 6 runs passed.
+- P19-L8: drag and drop uses HTML5 events (`dragDropEnabled: false` on the
+  main window). The smoke checks a dropped link by a synthetic drop; a real
+  drag from a browser or Explorer was not automated.
 - Fixed: `tests/release.test.mts` failed typecheck after the MSI removal
   (CI Workspace failed on v0.3.2); the type now allows `wix`.
 

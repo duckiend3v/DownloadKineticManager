@@ -1,5 +1,21 @@
-import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import {
+  AppWindow,
+  File,
+  FileArchive,
+  FileAudio,
+  FileImage,
+  FileText,
+  FileVideo,
   ExternalLink,
   FolderOpen,
   Link2,
@@ -9,6 +25,7 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react';
+import { fileKind, type FileKind } from '../lib/fileKind';
 import { formatBytes, formatEta, formatPercent, formatSpeed } from '../lib/format';
 import { isActiveState, type SortDir, type SortField } from '../lib/filter';
 import { getMessages } from '../lib/i18n';
@@ -18,8 +35,31 @@ import { useAppStore } from '../store/useAppStore';
 import { StateBadge } from './ui/primitives';
 
 const ROW_HEIGHT = 48;
+// The file column takes --dkm-name when the user resized it.
 const GRID_COLS =
-  'grid-cols-[minmax(120px,1.8fr)_110px_152px_80px_92px] @[720px]:grid-cols-[minmax(140px,1.9fr)_116px_152px_86px_54px_94px] @[860px]:grid-cols-[minmax(180px,2.2fr)_120px_152px_92px_68px_60px_104px]';
+  'grid-cols-[var(--dkm-name,minmax(120px,1.8fr))_110px_152px_80px_92px] @[720px]:grid-cols-[var(--dkm-name,minmax(140px,1.9fr))_116px_152px_86px_54px_94px] @[860px]:grid-cols-[var(--dkm-name,minmax(180px,2.2fr))_120px_152px_92px_68px_60px_104px]';
+const NAME_KEY = 'dkm.nameColumn';
+const NAME_MIN = 120;
+const NAME_MAX = 900;
+
+const KIND_ICON: Record<FileKind, typeof File> = {
+  video: FileVideo,
+  audio: FileAudio,
+  archive: FileArchive,
+  document: FileText,
+  program: AppWindow,
+  image: FileImage,
+  other: File,
+};
+const KIND_COLOR: Record<FileKind, string> = {
+  video: '#a78bfa',
+  audio: '#f472b6',
+  archive: '#fbbf24',
+  document: '#60a5fa',
+  program: '#34d399',
+  image: '#2dd4bf',
+  other: '#94a3b8',
+};
 
 interface RowProps {
   id: number;
@@ -30,6 +70,20 @@ interface RowProps {
   onRemove: (id: number) => void;
   onDetails: (id: number) => void;
   onReveal: (id: number) => void;
+}
+
+function KindIcon({ name }: { name: string }) {
+  const kind = fileKind(name);
+  const Icon = KIND_ICON[kind];
+  return (
+    <Icon
+      size={18}
+      aria-hidden
+      className="shrink-0"
+      style={{ color: KIND_COLOR[kind] }}
+      data-kind={kind}
+    />
+  );
 }
 
 const DownloadRow = memo(function DownloadRow({
@@ -77,12 +131,15 @@ const DownloadRow = memo(function DownloadRow({
         selected ? 'bg-[var(--c-19253b)]' : 'bg-[var(--c-0b0f19)] hover:bg-[var(--c-111827)]'
       }`}
     >
-      <div className="min-w-0">
-        <div className="truncate font-medium text-[var(--c-e5e7eb)]" title={item.fileName}>
-          {item.fileName}
-        </div>
-        <div className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--c-64748b)]">
-          {item.error ?? item.sourceRedacted ?? item.destination}
+      <div className="flex min-w-0 items-center gap-2">
+        <KindIcon name={item.fileName} />
+        <div className="min-w-0">
+          <div className="truncate font-medium text-[var(--c-e5e7eb)]" title={item.fileName}>
+            {item.fileName}
+          </div>
+          <div className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--c-64748b)]">
+            {item.error ?? item.sourceRedacted ?? item.destination}
+          </div>
         </div>
       </div>
 
@@ -234,6 +291,34 @@ export function DownloadTable({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(400);
+  const [nameWidth, setNameWidth] = useState<number | null>(() => {
+    const v = Number(localStorage.getItem(NAME_KEY));
+    return Number.isFinite(v) && v >= NAME_MIN && v <= NAME_MAX ? v : null;
+  });
+  // Drag the file column's right edge; double-click resets it.
+  const startResize = (e: ReactPointerEvent<HTMLSpanElement>) => {
+    e.preventDefault();
+    const cell = e.currentTarget.parentElement;
+    if (!cell) return;
+    const startX = e.clientX;
+    const startW = cell.getBoundingClientRect().width;
+    let last = startW;
+    const move = (ev: PointerEvent) => {
+      last = Math.round(Math.min(NAME_MAX, Math.max(NAME_MIN, startW + ev.clientX - startX)));
+      setNameWidth(last);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      localStorage.setItem(NAME_KEY, String(last));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  const resetResize = () => {
+    setNameWidth(null);
+    localStorage.removeItem(NAME_KEY);
+  };
 
   useEffect(() => {
     const el = scrollerRef.current;
@@ -308,11 +393,25 @@ export function DownloadTable({
   );
 
   return (
-    <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-[var(--c-263244)] bg-[var(--c-0b0f19)]">
+    <div
+      className="@container flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-[var(--c-263244)] bg-[var(--c-0b0f19)]"
+      style={nameWidth ? ({ '--dkm-name': `${nameWidth}px` } as CSSProperties) : undefined}
+    >
       <div
         className={`grid h-8 shrink-0 ${GRID_COLS} items-center gap-2 border-b border-[var(--c-263244)] bg-[var(--c-111827)] px-3`}
       >
-        {headerBtn(t.colFile, 'name')}
+        <div className="relative flex h-full items-center">
+          {headerBtn(t.colFile, 'name')}
+          <span
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t.resizeColumn}
+            title={t.resizeColumn}
+            onPointerDown={startResize}
+            onDoubleClick={resetResize}
+            className="absolute top-1 -right-1.5 bottom-1 w-2 cursor-col-resize rounded hover:bg-[var(--c-3b82f6)]/40"
+          />
+        </div>
         {headerBtn(t.colState, 'state')}
         {headerBtn(t.colProgress, 'progress')}
         {headerBtn(t.colSpeed, 'speed', 'right')}

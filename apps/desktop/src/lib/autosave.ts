@@ -21,13 +21,14 @@ export type AutosaveState = 'idle' | 'saving' | 'saved' | 'error';
 /**
  * A settings draft that saves itself: every edit is written shortly after
  * the user stops changing it, and a pending edit is written at once when
- * the view closes. Only the keys this draft changed are applied on top of
- * the latest saved settings, so two drafts of the same settings (the main
- * and advanced sections) never overwrite each other's edits.
+ * the view closes. Only the keys this draft changed are sent; the caller
+ * applies them on top of the latest saved settings, one save at a time,
+ * so two drafts (the main and advanced sections) never overwrite each
+ * other's edits.
  */
 export function useSettingsDraft(
   settings: DesktopSettings,
-  onSave: (next: DesktopSettings) => Promise<void>,
+  onSave: (patch: Partial<DesktopSettings>) => Promise<void>,
 ) {
   const [form, setForm] = useState(settings);
   const [state, setState] = useState<AutosaveState>('idle');
@@ -50,7 +51,7 @@ export function useSettingsDraft(
       pending.current = null;
       setState('saving');
       save
-        .current({ ...base.current, ...patch })
+        .current(patch)
         .then(() => {
           setError(null);
           setState('saved');

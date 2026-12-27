@@ -6,8 +6,19 @@ import { getMessages } from '../lib/i18n';
 import { useAppStore } from '../store/useAppStore';
 import { Button, Dialog } from './ui/primitives';
 
-/** Pick a TXT or CSV list, preview what is valid, then queue it. */
-export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * Pick a TXT or CSV list, preview what is valid, then queue it. `given`
+ * is a preview made from links or a list dropped on the window.
+ */
+export function ImportDialog({
+  open,
+  onClose,
+  given,
+}: {
+  open: boolean;
+  onClose: () => void;
+  given?: ImportPreview | null;
+}) {
   const locale = useAppStore((s) => s.locale);
   const pushToast = useAppStore((s) => s.pushToast);
   const t = m14(locale);
@@ -19,8 +30,9 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    setPreview(null);
+    setPreview(given ?? null);
     setError(null);
+    if (given) return;
     void openDialog({
       multiple: false,
       filters: [{ name: 'TXT / CSV', extensions: ['txt', 'csv'] }],
@@ -34,7 +46,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
     return () => {
       cancelled = true;
     };
-  }, [open, onClose]);
+  }, [open, onClose, given]);
 
   const add = async (start: boolean) => {
     if (!preview) return;

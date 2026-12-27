@@ -142,6 +142,7 @@ fn main() -> tauri::Result<()> {
             commands::export_history,
             commands::preview_import,
             commands::import_downloads,
+            commands::preview_import_text,
             commands::arm_shutdown,
             commands::cancel_shutdown,
             commands::autostart_enabled,

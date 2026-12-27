@@ -39,6 +39,7 @@ interface AppState {
   setSearchQuery: (query: string) => void;
   setStatusFilter: (status: string) => void;
   toggleSort: (field: SortField) => void;
+  setSort: (sortBy: SortField, sortDir: SortDir) => void;
   setSelectedId: (id: number | null) => void;
   setNewDialogOpen: (open: boolean) => void;
   setCommandOpen: (open: boolean) => void;
@@ -117,6 +118,7 @@ export const useAppStore = create<AppState>((set) => ({
   setNav: (nav) => set({ nav, contextMenu: null }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setStatusFilter: (statusFilter) => set({ statusFilter }),
+  setSort: (sortBy, sortDir) => set({ sortBy, sortDir }),
   toggleSort: (field) =>
     set((state) =>
       state.sortBy === field

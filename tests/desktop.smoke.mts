@@ -169,6 +169,28 @@ try {
       await page.screenshot({ path: process.env.DKM_SCREENSHOT });
     }
 
+    // 7b. List upgrades: file-type icon, sort menu, dropped link.
+    await page.getByRole('button', { name: 'All downloads' }).first().click();
+    assert.ok((await page.locator('svg[data-kind]').count()) > 0, 'file-type icons');
+    const sort = page.getByRole('combobox', { name: 'Sort downloads' });
+    await sort.selectOption('size:desc');
+    assert.equal(await sort.inputValue(), 'size:desc');
+    await sort.selectOption('id:desc');
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.setData('text/uri-list', 'https://example.com/dropped.iso');
+      for (const type of ['dragover', 'drop'])
+        document.body.dispatchEvent(
+          new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }),
+        );
+    });
+    const dropped = page.getByPlaceholder('https://example.com/file.iso');
+    await dropped.waitFor();
+    assert.equal(await dropped.inputValue(), 'https://example.com/dropped.iso');
+    await page.keyboard.press('Escape');
+    await dropped.waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Overview' }).first().click();
+
     // 8. Switch language to Vietnamese and verify persistence & layout
     await page.getByRole('button', { name: 'Switch language to Vietnamese' }).click();
     await page.getByRole('heading', { name: 'Tổng quan' }).waitFor();

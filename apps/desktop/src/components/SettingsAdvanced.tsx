@@ -22,7 +22,8 @@ import { UPDATE_MESSAGES } from '../lib/update';
 
 interface Props {
   settings: DesktopSettings;
-  onSave: (next: DesktopSettings) => Promise<void>;
+  /** Saves only the changed keys, on top of the latest saved settings. */
+  onSave: (patch: Partial<DesktopSettings>) => Promise<void>;
 }
 
 function Section({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {

@@ -12,6 +12,7 @@
     "windows": [
       {
         "label": "main",
+        "dragDropEnabled": false,
         "title": "DKM - Download Kinetic Manager",
         "decorations": false,
         "width": 1200,

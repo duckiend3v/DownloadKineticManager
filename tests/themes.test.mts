@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { THEMES } from '../apps/desktop/src/lib/ipcParsers.ts';
-import { resolveTheme } from '../apps/desktop/src/lib/theme.ts';
+import { resolveTheme } from '../apps/desktop/src/lib/themeResolve.ts';
 
 const css = readFileSync('apps/desktop/src/style.css', 'utf8');
 

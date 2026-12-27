@@ -14,7 +14,8 @@ interface SettingsViewProps {
   engineError: boolean;
   engineFetching: boolean;
   onRefreshEngine: () => void;
-  onSave: (next: DesktopSettings) => Promise<void>;
+  /** Saves only the changed keys, on top of the latest saved settings. */
+  onSave: (patch: Partial<DesktopSettings>) => Promise<void>;
   onQuickLanguage?: (locale: Locale) => void;
 }
 

@@ -19,6 +19,13 @@ migration when they do.
 
 ### Added
 
+- File-type icons (video, audio, archive, document, program, image) in
+  the download list.
+- A sort menu (newest, oldest, name, largest, smallest, fastest) next to
+  the state filter; the file column can be resized by dragging its edge
+  (double-click resets) and keeps its width.
+- Drag and drop onto the window: one link opens New download prefilled,
+  several links or a TXT/CSV list open the import preview.
 - Five colour themes (Ocean, Forest, Sunset, Violet, Graphite) next to
   System, Light and Dark, chosen from swatches in Settings.
 - The sidebar shows the app version and checks for updates when DKM
@@ -36,9 +43,14 @@ migration when they do.
 
 ### Changed
 
+- The last theme is painted before the window loads its settings, and
+  the System theme follows Windows' own setting, so DKM no longer flashes
+  light at startup.
 - Settings save themselves half a second after each change, and at once
   when you leave the page; the Save settings button is gone. An option
   changed without pressing Save was lost before, e.g. after an update.
+  All settings writes are queued and apply only their changes to the
+  latest saved settings, so quick changes no longer undo each other.
 
 ## [0.3.2] - 2026-12-28 (beta)
 

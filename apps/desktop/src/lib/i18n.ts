@@ -60,6 +60,17 @@ export interface Messages {
   colSpeed: string;
   colEta: string;
   colWorkers: string;
+  dropHere: string;
+  dropNothing: string;
+  sortAria: string;
+  sortNewest: string;
+  sortOldest: string;
+  sortName: string;
+  sortLargest: string;
+  sortSmallest: string;
+  sortFastest: string;
+  sortCustom: string;
+  resizeColumn: string;
   colActions: string;
   downloadsListAria: string;
   emptySearchTitle: string;
@@ -263,6 +274,17 @@ export const MESSAGES: Record<Locale, Messages> = {
     colSpeed: 'Speed',
     colEta: 'ETA',
     colWorkers: 'Workers',
+    dropHere: 'Drop links or a TXT/CSV list to download',
+    dropNothing: 'No http(s) link in what was dropped',
+    sortAria: 'Sort downloads',
+    sortNewest: 'Newest first',
+    sortOldest: 'Oldest first',
+    sortName: 'Name A–Z',
+    sortLargest: 'Largest first',
+    sortSmallest: 'Smallest first',
+    sortFastest: 'Fastest first',
+    sortCustom: 'Custom order',
+    resizeColumn: 'Drag to resize, double-click to reset',
     colActions: 'Actions',
     downloadsListAria: 'Downloads list',
     emptySearchTitle: 'No matching downloads',
@@ -456,6 +478,17 @@ export const MESSAGES: Record<Locale, Messages> = {
     colSpeed: 'Tốc độ',
     colEta: 'ETA',
     colWorkers: 'Luồng',
+    dropHere: 'Thả liên kết hoặc danh sách TXT/CSV để tải',
+    dropNothing: 'Không có liên kết http(s) trong nội dung vừa thả',
+    sortAria: 'Sắp xếp lượt tải',
+    sortNewest: 'Mới nhất',
+    sortOldest: 'Cũ nhất',
+    sortName: 'Tên A–Z',
+    sortLargest: 'Lớn nhất',
+    sortSmallest: 'Nhỏ nhất',
+    sortFastest: 'Nhanh nhất',
+    sortCustom: 'Thứ tự tùy chỉnh',
+    resizeColumn: 'Kéo để đổi độ rộng, bấm đúp để đặt lại',
     colActions: 'Thao tác',
     downloadsListAria: 'Danh sách tải xuống',
     emptySearchTitle: 'Không tìm thấy tệp phù hợp',
