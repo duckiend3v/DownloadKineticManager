@@ -227,7 +227,14 @@ test('page tracks of the playing video come first and show their length', async 
   assert.ok(c);
   assert.deepEqual(
     options(c, undefined, 11).map((o) => o.label),
-    ['▶ 576p · 0:11', '1024p · 0:31', '1024p · 1:04'],
+    ['▶ 576p · 0:11'],
+  );
+  // A feed preloaded other videos only: nothing is offered, never another one.
+  assert.deepEqual(options(c, undefined, 48), []);
+  // Unknown length: everything, highest first.
+  assert.deepEqual(
+    options(c).map((o) => o.label),
+    ['1024p · 0:31', '1024p · 1:04', '576p · 0:11'],
   );
   assert.equal(
     catalog({ protocol: 'tracks', choices: [{ id: 't0', kind: 'muxed', duration: -1 }] }),
@@ -263,4 +270,16 @@ test('file names come from the caption, then the page title without the site', a
   assert.equal(pageTitle('Facebook', 'web.facebook.com'), '');
   assert.equal(pageTitle('Clip name - TikTok', 'www.tiktok.com'), 'Clip name');
   assert.equal(choose(['', '  ', 'Caption a\nb', 'fallback']), 'Caption a b');
+});
+
+test('with no caption the name is the site and the time, not the host', async () => {
+  const { fallbackName } = await import('../apps/browser-extension/src/title.ts');
+  assert.equal(
+    fallbackName('www.facebook.com', new Date(2026, 11, 28, 1, 35, 7)),
+    'facebook 2026-12-28 01-35-07',
+  );
+  assert.equal(
+    fallbackName('m.youtube.com', new Date(2026, 0, 2, 3, 4, 5)),
+    'youtube 2026-01-02 03-04-05',
+  );
 });

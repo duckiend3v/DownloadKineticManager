@@ -2,7 +2,7 @@
 // media detection. It sees whether audio or video elements exist and talks
 // to the extension worker. Only when the user picks a quality does it read
 // the text around the playing element, to name the file sent to DKM.
-import { caption, choose as pickTitle, pageTitle } from './title.ts';
+import { caption, choose as pickTitle, fallbackName, pageTitle } from './title.ts';
 (() => {
   type Item = { key: string; kind: string; label: string };
   // Text comes from the worker in the user's language; English until then.
@@ -51,6 +51,13 @@ import { caption, choose as pickTitle, pageTitle } from './title.ts';
   /** Caption-like text in the nearest container of the playing element
    * that is still smaller than the whole page. */
   function nearbyCaption(el: Element | null): string {
+    // A post or reel (Facebook and most feeds mark one as an article):
+    // its own text names the video, however large its markup is.
+    const post = el?.closest('[role="article"], article, [aria-posinset]');
+    if (post instanceof HTMLElement) {
+      const text = caption(post.innerText || '');
+      if (text) return text;
+    }
     for (
       let node = el?.parentElement, depth = 0;
       node && depth < 12;
@@ -77,7 +84,7 @@ import { caption, choose as pickTitle, pageTitle } from './title.ts';
       nearbyCaption(target),
       og && pageTitle(og, location.hostname),
       pageTitle(document.title, location.hostname),
-      location.hostname,
+      fallbackName(location.hostname, new Date()),
     ]).slice(0, 200);
   }
   /** The video the user is watching: the largest visible area, a playing

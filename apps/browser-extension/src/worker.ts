@@ -31,6 +31,7 @@ const errorKeys: Record<string, keyof Text> = {
   timeout: 'timeout',
   busy: 'addBusy',
   status: 'status',
+  notPlaying: 'notPlaying',
 };
 import {
   catalog,
@@ -41,7 +42,7 @@ import {
   hlsLinks,
   peekLimit,
   rememberMedia,
-  maxTracks,
+  trackBatches,
   trackUrl,
   type Candidate,
 } from './media.ts';
@@ -734,7 +735,6 @@ async function page(tabId: number, m: Record<string, unknown>) {
   const tracks = list
     .filter((c) => c.kind === 'track')
     .sort((a, b) => a.time - b.time)
-    .slice(-maxTracks)
     .map((c) => c.url);
   const files = list.filter((c) => c.kind !== 'track');
   if (m.op === 'mediaList')
@@ -834,15 +834,23 @@ async function rememberInspected(tabId: number, entry: Inspected) {
 async function pageTracks(tabId: number, m: Record<string, unknown>, urls: string[], t: Text) {
   if (!urls.length) throw Error('unsupported');
   if (m.op === 'mediaInspect') {
-    const specs = await trackSpecs(tabId, urls);
-    const r = await native('inspectMedia', { tracks: specs }, 15000);
-    const c = catalog(r.media);
-    if (!c || c.protocol !== 'tracks') throw Error('unsupported');
     const playing =
       typeof m.duration === 'number' && Number.isFinite(m.duration) && m.duration > 0
         ? m.duration
         : undefined;
-    const opts = options(c, t, playing);
+    // Newest files first; older groups only while none matches the length
+    // of the video being watched (a feed preloads others meanwhile).
+    let specs: Awaited<ReturnType<typeof trackSpecs>> = [];
+    let opts: ReturnType<typeof options> = [];
+    for (const batch of trackBatches(urls).slice(0, 5)) {
+      specs = await trackSpecs(tabId, batch);
+      const r = await native('inspectMedia', { tracks: specs }, 15000);
+      const c = catalog(r.media);
+      if (!c || c.protocol !== 'tracks') continue;
+      opts = options(c, t, playing);
+      if (opts.length) break;
+    }
+    if (!opts.length) throw Error(playing === undefined ? 'unsupported' : 'notPlaying');
     // Only URLs are kept; cookies are read again when the user chooses.
     await rememberInspected(tabId, {
       key: tracksKey,

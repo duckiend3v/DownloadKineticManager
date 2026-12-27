@@ -59,3 +59,11 @@ export function choose(candidates: (string | undefined | null)[]): string {
   }
   return '';
 }
+
+/** Last resort when the page names nothing: the site and the time, so two
+ * videos of one site do not share a name like "www.facebook.com". */
+export function fallbackName(host: string, at: Date): string {
+  const site = host.replace(/^(?:www|web|m)\./, '').split('.')[0] || 'video';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${site} ${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())} ${p(at.getHours())}-${p(at.getMinutes())}-${p(at.getSeconds())}`;
+}

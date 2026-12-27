@@ -13,7 +13,8 @@ export type Candidate = {
 };
 /** Bytes of a playlist read to tell a master from a media playlist. */
 export const peekLimit = 256 * 1024;
-export const perTab = 20;
+// Feeds preload many videos; enough room that the playing one stays.
+export const perTab = 40;
 export const maxAge = 30 * 60 * 1000;
 
 /** Like `http` in policy.ts, but a query is kept: CDNs sign media URLs. */
@@ -81,6 +82,14 @@ export function trackUrl(url: string): string {
   return u.href;
 }
 export const maxTracks = 8;
+/** Script-fetched files in groups the desktop can inspect at once,
+ * newest first: the video being watched is usually fetched last. */
+export function trackBatches(urls: string[], size = maxTracks): string[][] {
+  const out: string[][] = [];
+  for (let end = urls.length; end > 0; end -= size)
+    out.push(urls.slice(Math.max(0, end - size), end));
+  return out;
+}
 
 /** Add a candidate, newest last, dropping stale and duplicate entries. */
 export function rememberMedia(list: Candidate[], next: Candidate, now: number): Candidate[] {
@@ -198,12 +207,18 @@ const clock = (s?: number) =>
     ? ''
     : ' · ' + Math.floor(s / 60) + ':' + String(Math.round(s % 60) % 60).padStart(2, '0');
 /** `playing`: duration of the video the button belongs to. A page may have
- * fetched files of several videos; those of matching length come first. */
+ * fetched files of several videos (a feed preloads the next ones): when
+ * that length is known, only files of that length are offered, and none
+ * when no file matches, so another video is never sent by mistake. */
 export function options(c: Catalog, w: Words = english, playing?: number): Option[] {
   const near = (x: Choice) =>
     playing !== undefined && x.duration !== undefined && Math.abs(x.duration - playing) <= 1.5
       ? 0
       : 1;
+  const timed = c.protocol === 'tracks' && playing !== undefined;
+  const pool = timed ? c.choices.filter((x) => near(x) === 0) : c.choices;
+  if (timed && !pool.some((x) => x.kind !== 'audio')) return [];
+  c = { ...c, choices: pool };
   const audio = c.choices
     .filter((x) => x.kind === 'audio')
     .sort((a, b) => near(a) - near(b) || (b.bandwidth ?? 0) - (a.bandwidth ?? 0));

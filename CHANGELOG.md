@@ -8,6 +8,15 @@ migration when they do.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Download Video** on Facebook could send another video of the feed
+  (one the page had preloaded) and name it after the site. It now offers
+  only files whose length matches the video being watched, looks through
+  older fetched files when the newest do not match, and says so instead
+  of sending a different video. The name comes from the post's text,
+  else the site and the time.
+
 ### Added
 
 - Five colour themes (Ocean, Forest, Sunset, Violet, Graphite) next to
