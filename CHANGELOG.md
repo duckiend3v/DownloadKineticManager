@@ -8,6 +8,17 @@ migration when they do.
 
 ## [Unreleased]
 
+### Changed
+
+- **Download video** now opens the Download file dialog too: the name
+  comes from the post (as `.mp4`, or `.m4a` for sound only), so the
+  suggested folder is the Video category; the download starts after you
+  confirm. Assembled videos start at once on Download later too.
+
+### Fixed
+
+- **Open in folder** opened Documents instead of the download's folder.
+
 ## [0.3.4] - 2026-12-28 (beta)
 
 ### Fixed

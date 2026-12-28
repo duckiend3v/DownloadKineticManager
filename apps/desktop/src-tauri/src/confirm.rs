@@ -2,7 +2,7 @@
 //! the file name and folder, as IDM does. The request, including the
 //! browser's cookie, stays here; the window only receives the URL, the
 //! suggested name and folder, and a token.
-use crate::manager::{AddDownloadRequest, DownloadManager, DownloadSnapshot, derive_file_name};
+use crate::manager::{AddDownloadRequest, DownloadManager, derive_file_name};
 use serde::Serialize;
 use std::{
     path::Path,
@@ -26,10 +26,26 @@ pub struct Offer {
     pub directory: String,
 }
 
+/// A video assembled by the media engine, kept with everything needed to
+/// start it once the user confirms.
+#[derive(Clone)]
+pub struct MediaJob {
+    pub key: String,
+    pub url: url::Url,
+    pub catalog: media_engine::Catalog,
+    pub selection: media_engine::Selection,
+}
+
+#[derive(Clone)]
+enum Pending {
+    File(AddDownloadRequest),
+    Media(MediaJob),
+}
+
 struct Waiting {
     offer: Offer,
     since: Instant,
-    request: AddDownloadRequest,
+    request: Pending,
 }
 
 static WAITING: Mutex<Vec<Waiting>> = Mutex::new(Vec::new());
@@ -49,6 +65,10 @@ pub fn is_waiting(token: &str) -> bool {
 /// Keep `request` for the user to confirm. Returns false when it cannot
 /// wait (too many already), and the caller then starts it at once.
 pub fn hold(offer: Offer, request: AddDownloadRequest) -> bool {
+    hold_pending(offer, Pending::File(request))
+}
+
+fn hold_pending(offer: Offer, request: Pending) -> bool {
     let mut w = waiting();
     if w.iter().any(|x| x.offer.token == offer.token) {
         return true;
@@ -64,7 +84,7 @@ pub fn hold(offer: Offer, request: AddDownloadRequest) -> bool {
     true
 }
 
-fn take(token: &str) -> Option<AddDownloadRequest> {
+fn take(token: &str) -> Option<Pending> {
     let mut w = waiting();
     let i = w.iter().position(|x| x.offer.token == token)?;
     Some(w.remove(i).request)
@@ -111,6 +131,86 @@ pub async fn ask(m: &DownloadManager, token: &str, request: AddDownloadRequest) 
     true
 }
 
+/// The name a media job is offered under: its title with the extension
+/// the media engine normally produces, so the category folder is the one
+/// for video (or music when only the sound is kept).
+pub fn media_file_name(title: &str, audio_only: bool) -> String {
+    let stem = media_engine::job::safe_stem(title.trim());
+    let stem = if stem.trim().is_empty() {
+        "media".to_owned()
+    } else {
+        stem
+    };
+    format!("{stem}.{}", if audio_only { "m4a" } else { "mp4" })
+}
+
+/// Hold a media job for the user, as [`ask`] does for a file.
+pub async fn ask_media(m: &DownloadManager, job: MediaJob, title: &str) -> bool {
+    let settings = m.get_settings().await;
+    if !settings.confirm_browser_downloads {
+        return false;
+    }
+    let file_name = media_file_name(title, job.selection.audio_only);
+    let directory = crate::organize::folder_for(
+        Path::new(&settings.download_dir),
+        &file_name,
+        &settings.categories,
+        settings.organize_by_category,
+    );
+    let offer = Offer {
+        token: job.key.clone(),
+        url: job.url.to_string(),
+        file_name,
+        directory: directory.to_string_lossy().into_owned(),
+    };
+    if !hold_pending(offer.clone(), Pending::Media(job)) {
+        return false;
+    }
+    crate::tray::show_main(&m.app);
+    let _ = m.app.emit("browser:confirm", &offer);
+    true
+}
+
+async fn start_media(
+    manager: &DownloadManager,
+    job: MediaJob,
+    name: &str,
+    dir: &str,
+) -> Result<u64, String> {
+    let settings = manager.get_settings().await;
+    let dest = std::path::PathBuf::from(if dir.is_empty() {
+        settings.download_dir.as_str()
+    } else {
+        dir
+    });
+    if !dest.is_absolute() {
+        return Err("Choose a full folder path".into());
+    }
+    // The engine picks the container itself; the name gives only the stem.
+    let stem = Path::new(name)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "media".into());
+    let id = manager.allocate_id().await;
+    let cancel = tokio_util::sync::CancellationToken::new();
+    manager
+        .media
+        .add(
+            id,
+            Some(job.key),
+            &job.url,
+            &job.catalog,
+            job.selection,
+            &stem,
+            &dest,
+            settings.ffmpeg_dir.as_deref().map(Path::new),
+            &cancel,
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn pending_browser_downloads() -> Vec<Offer> {
     waiting().iter().map(|x| x.offer.clone()).collect()
@@ -123,10 +223,32 @@ pub async fn confirm_browser_download(
     file_name: String,
     directory: String,
     start: bool,
-) -> Result<DownloadSnapshot, String> {
-    let mut request = take(&token).ok_or("This download is no longer waiting")?;
+) -> Result<(), String> {
+    let pending = take(&token).ok_or("This download is no longer waiting")?;
     let name = file_name.trim();
     let dir = directory.trim();
+    let mut request = match pending {
+        Pending::File(r) => r,
+        Pending::Media(job) => {
+            // Media jobs always start: the engine has no paused-and-queued
+            // state to wait in.
+            let _ = start;
+            let keep = job.clone();
+            return match start_media(&manager, job, name, dir).await {
+                Ok(_) => Ok(()),
+                Err(e) => {
+                    let offer = Offer {
+                        token,
+                        url: keep.url.to_string(),
+                        file_name: name.to_owned(),
+                        directory: dir.to_owned(),
+                    };
+                    hold_pending(offer, Pending::Media(keep));
+                    Err(e)
+                }
+            };
+        }
+    };
     if !name.is_empty() {
         request.file_name = Some(name.to_owned());
     }
@@ -136,7 +258,7 @@ pub async fn confirm_browser_download(
     request.start_immediately = Some(start);
     let keep = request.clone();
     match manager.enqueue(request, Some(token.clone())).await {
-        Ok(task) => Ok(task),
+        Ok(_) => Ok(()),
         Err(e) => {
             // A bad name or folder: keep it waiting so the user can fix it.
             let offer = Offer {
@@ -186,7 +308,7 @@ mod tests {
                 .count(),
             1
         );
-        assert_eq!(take(&id).map(|r| r.url), Some(req.url.clone()));
+        assert!(matches!(take(&id), Some(Pending::File(r)) if r.url == req.url));
         assert!(take(&id).is_none());
         assert!(!is_waiting(&id));
         let mut held = Vec::new();
@@ -219,5 +341,26 @@ mod tests {
             o.directory, "C:\\Downloads",
             "zip goes to its category folder"
         );
+    }
+
+    #[test]
+    fn media_is_offered_as_video_or_music_by_extension() {
+        assert_eq!(
+            media_file_name("Tin công nghệ: AI?", false),
+            "Tin công nghệ_ AI_.mp4"
+        );
+        assert_eq!(media_file_name("song", true), "song.m4a");
+        assert_eq!(media_file_name("  ", false), "media.mp4");
+        let mut s = crate::settings::DesktopSettings::default_for("C:\\Downloads".into());
+        s.organize_by_category = true;
+        let video = crate::organize::folder_for(
+            Path::new(&s.download_dir),
+            &media_file_name("clip", false),
+            &s.categories,
+            true,
+        );
+        let plain =
+            crate::organize::folder_for(Path::new(&s.download_dir), "a.zip", &s.categories, true);
+        assert_ne!(video, plain, "a video goes to its own category folder");
     }
 }

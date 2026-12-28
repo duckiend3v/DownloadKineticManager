@@ -327,7 +327,7 @@ async fn one(
             // A single download the user started in the browser waits for
             // the file name and folder (ADR-030); the extension only needs
             // to know DKM accepted it. Batches start as before.
-            if matches!(r.op, Op::Commit | Op::AddDownload)
+            if matches!(r.op, Op::Commit | Op::AddDownload | Op::CaptureMedia)
                 && crate::confirm::ask(m, &row.token, req.clone()).await
             {
                 return Ok(Value::Null);
@@ -404,9 +404,13 @@ async fn inspect_media(m: &DownloadManager, d: &Delivery, r: &Request) -> Result
     serde_json::to_value(&c).map_err(|_| "media")
 }
 
-async fn add_media(m: &DownloadManager, d: &Delivery, r: &Request, key: String) -> Result<u64> {
+async fn add_media(m: &DownloadManager, d: &Delivery, r: &Request, key: String) -> Result<Value> {
     if let Some(task) = m.media.task_for(&key).await {
-        return Ok(task);
+        return Ok(json!(task));
+    }
+    // A retry while the dialog is open must not ask twice or start it.
+    if crate::confirm::is_waiting(&key) {
+        return Ok(Value::Null);
     }
     let c = catalog(m, d, r).await?;
     let sel = r.selection.clone().ok_or("selection")?;
@@ -430,6 +434,15 @@ async fn add_media(m: &DownloadManager, d: &Delivery, r: &Request, key: String) 
         .as_deref()
         .filter(|t| !t.trim().is_empty())
         .unwrap_or("media");
+    let job = crate::confirm::MediaJob {
+        key: key.clone(),
+        url: url.clone(),
+        catalog: c.clone(),
+        selection: selection.clone(),
+    };
+    if crate::confirm::ask_media(m, job, title).await {
+        return Ok(Value::Null);
+    }
     let id = m.allocate_id().await;
     let cancel = tokio_util::sync::CancellationToken::new();
     // Planning may outlive the reply deadline; a retried request with the
@@ -447,6 +460,7 @@ async fn add_media(m: &DownloadManager, d: &Delivery, r: &Request, key: String) 
             &cancel,
         )
         .await
+        .map(|task| json!(task))
         .map_err(|e| e.code())
 }
 
@@ -499,7 +513,7 @@ async fn dispatch(
         }
         Op::Ping => ack["status"] = json!("online"),
         Op::InspectMedia => ack["media"] = inspect_media(m, d, r).await?,
-        Op::AddMedia => ack["task"] = json!(add_media(m, d, r, key).await?),
+        Op::AddMedia => ack["task"] = add_media(m, d, r, key).await?,
         Op::Handshake => {
             ack["capabilities"] = json!([
                 "prepare",
