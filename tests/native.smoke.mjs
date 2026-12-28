@@ -4,6 +4,7 @@ import { chromium } from 'playwright-core';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { mkdtemp, readFile, readdir, writeFile, cp, rm, mkdir } from 'node:fs/promises';
 
 import { existsSync } from 'node:fs';
@@ -80,6 +81,27 @@ const server = createServer(async (req, res) => {
     res.end(
       '<a href="/capture.zip">Download</a><form method="post" action="/post.zip"><button>POST</button></form>',
     );
+    return;
+  }
+  // Like Overwolf's CDN: the installer is always sent gzip-coded, whatever
+  // the request accepts; the browser saves it expanded and so must DKM.
+  if (req.url === '/coded') {
+    res.setHeader('Content-Type', 'text/html');
+    res.end('<a id="coded" href="/OverwolfInstaller.exe">Download the App</a>');
+    return;
+  }
+  if (req.url === '/OverwolfInstaller.exe') {
+    const coded = gzipSync(bytes);
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Encoding': 'gzip',
+      'Content-Length': coded.length,
+      ETag: '"coded"',
+    });
+    if (req.method === 'HEAD') return res.end();
+    res.write(coded.subarray(0, 64));
+    await sleep(1400);
+    res.end(coded.subarray(64));
     return;
   }
   if (req.url === '/missing.zip') {
@@ -264,6 +286,13 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
   assert.ok(await d.failure());
   await confirmSave('capture.zip');
   await verify('capture.zip');
+  // A gzip-coded installer is captured and saved expanded (ADR-031).
+  await page.goto(url + '/coded');
+  const coded = await download('#coded');
+  assert.ok(await coded.failure(), 'the coded download was handed over');
+  await confirmSave('OverwolfInstaller.exe');
+  await verify('OverwolfInstaller.exe');
+  console.log('PASS gzip-coded download captured and saved decoded');
   // Drive-like: redirect, signed query, cookie-only file, no ETag.
   await page.goto(url + '/drive');
   const drive = await download('#drive');

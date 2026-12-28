@@ -150,6 +150,15 @@ pub fn listen(manager: DownloadManager) {
     });
 }
 
+/// The engine downloads a gzip-coded file and expands it (ADR-031); any
+/// other coding would be saved as the wrong bytes, so the browser keeps it.
+fn gzip_or_identity(v: &[u8]) -> bool {
+    let v = v.trim_ascii();
+    [&b"gzip"[..], b"x-gzip", b"identity"]
+        .iter()
+        .any(|c| v.eq_ignore_ascii_case(c))
+}
+
 /// Validate the download and return the file name the server suggests
 /// (`Content-Disposition`, else the final URL's last segment), already
 /// checked to be one safe path component.
@@ -173,7 +182,11 @@ async fn validate_get(client: &reqwest::Client, url: &str, r: &Request) -> Resul
         .map_err(|e| if e.is_timeout() { "timeout" } else { "network" })?;
     let h = res.headers();
     if res.status() != 200
-        || h.contains_key("content-encoding")
+        || !h
+            .get_all("content-encoding")
+            .iter()
+            .all(|v| gzip_or_identity(v.as_bytes()))
+        || h.get_all("content-encoding").iter().count() > 1
         || h.contains_key("content-range")
         || h.contains_key("www-authenticate")
     {
@@ -609,12 +622,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn gzip_coded_files_are_admitted_for_the_engine_to_expand() {
+        let url = serve(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Encoding: gzip\r\nContent-Length: 7",
+        )
+        .await;
+        assert_eq!(
+            validate_get(&client(), &url, &request("addDownload", None)).await,
+            Ok(Some("file.bin".into()))
+        );
+    }
+
+    #[tokio::test]
     async fn pages_redirects_auth_and_encoded_bodies_are_rejected() {
         for head in [
             "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 7",
             "HTTP/1.1 302 Found\r\nLocation: /x\r\nContent-Length: 7",
             "HTTP/1.1 200 OK\r\nWWW-Authenticate: Basic\r\nContent-Length: 7",
-            "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 7",
+            "HTTP/1.1 200 OK\r\nContent-Encoding: br\r\nContent-Length: 7",
+            "HTTP/1.1 200 OK\r\nContent-Encoding: gzip, br\r\nContent-Length: 7",
             "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-6/7\r\nContent-Length: 7",
         ] {
             let url = serve(head).await;

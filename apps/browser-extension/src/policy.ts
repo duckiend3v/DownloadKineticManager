@@ -197,7 +197,9 @@ export function evidence(
     count('content-length') > 1 ||
     (size !== -1 && (!Number.isSafeInteger(size) || size <= 0)) ||
     /^(?:text\/html|application\/xhtml\+xml)(?:;|$)/i.test(one('content-type').trim()) ||
-    (encoding !== '' && encoding !== 'identity') ||
+    // DKM expands gzip after the download (ADR-031); other codings stay here.
+    count('content-encoding') > 1 ||
+    !['', 'identity', 'gzip', 'x-gzip'].includes(encoding) ||
     headers.some((h) => ['www-authenticate', 'content-range'].includes(h.name.toLowerCase()))
   )
     return null;

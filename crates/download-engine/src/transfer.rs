@@ -1,8 +1,9 @@
 use super::{DownloadTask, Engine};
+mod decode;
 pub(crate) mod io;
 mod segments;
 pub(crate) mod store;
-use http_transport::{Body, Bytes, Metadata, Source, safe_component};
+use http_transport::{Body, Bytes, Coding, Metadata, Source, safe_component};
 use io::{Block, Buffers, Pipe};
 pub use io::{DiskConfig, DiskStats};
 pub use segments::{DynamicConfig, ScheduleStats};
@@ -458,10 +459,37 @@ fn write_stream(
         }
         stats.verify_time = verification.elapsed();
     }
-    let sha256: [u8; 32] = hash.finalize().into();
+    let mut sha256: [u8; 32] = hash.finalize().into();
+    let mut size = written;
+    // A gzip-coded body is complete and verified as sent; expand it now so
+    // the file saved is the one the browser would save (ADR-031).
+    let decoded = if metadata.coding == Coding::Gzip {
+        let mut out = io::partial(parent).map_err(disk("create decoded"))?;
+        match decode::gunzip(part.as_file(), out.as_file_mut(), &token) {
+            Ok((digest, n)) => (sha256, size) = (digest, n),
+            Err(Error::Cancelled) => {
+                if let Some(j) = journal {
+                    j.save(part.as_file(), &spans, written, true)?;
+                }
+                return Err(Error::Cancelled);
+            }
+            Err(e) => return Err(e),
+        }
+        Some(out)
+    } else {
+        None
+    };
     if expected.is_some_and(|digest| sha256 != digest) {
         return Err(Error::Integrity);
     }
+    // Without a journal the decoded file simply replaces the coded one.
+    let mut decoded = match decoded {
+        Some(out) if journal.is_none() => {
+            part = out;
+            None
+        }
+        other => other,
+    };
     let sync = Instant::now();
     part.as_file().sync_all().map_err(disk("sync"))?;
     stats.sync_time = sync.elapsed();
@@ -474,7 +502,18 @@ fn write_stream(
     }
     // Once claimed, the no-clobber move must settle even on late cancellation.
     if let Some(j) = journal {
-        j.intent(sha256, written)?;
+        j.intent(sha256, size)?;
+        if let Some(out) = decoded.as_mut() {
+            // The journal knows its own partial; keep that file and write the
+            // decoded bytes into it. A crash here fails recovery's digest
+            // check, so a half-copied file is never published.
+            decode::replace(
+                out.as_file_mut(),
+                part.as_file_mut(),
+                &CancellationToken::new(),
+            )?;
+            part.as_file().sync_all().map_err(disk("sync decoded"))?;
+        }
         j.check_path(part.path())?;
     }
     // Mark-of-the-Web before the move, so the file is never visible

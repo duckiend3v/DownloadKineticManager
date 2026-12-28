@@ -645,3 +645,35 @@ cancelled as before; a commit replayed while the dialog is open does not
 start the task. If DKM exits before the answer, the download is lost and
 must be started again from the browser. When 16 offers already wait, a
 new one starts without asking so none is lost.
+
+## ADR-031 - Download gzip-coded files and expand them
+
+Status: accepted (2026-12-28, approved by the user).
+
+Some servers (Overwolf's installer CDN, for one) send a file with
+`Content-Encoding: gzip` even when the request asks for `identity`. A
+browser expands the body before saving, so the user expects the
+installer, not a gzip stream. Before this decision the extension and the
+desktop left such downloads to the browser, and a link added to DKM
+directly was saved as the coded bytes without any error.
+
+Now `http-transport` reads the coding into `Metadata::coding`:
+`identity` (or none) and `gzip`/`x-gzip` are accepted, any other coding
+is refused (`unsupported content coding`) instead of being saved as the
+wrong bytes. Lengths, ranges, ETags and resume all count the coded bytes,
+as HTTP defines them, so a coded file still downloads in parallel and
+resumes; every range must carry the probe's coding. Once the coded body
+is complete and its digest verified, the writer expands it
+(`transfer/decode.rs`, `flate2`, already a transitive dependency) into a
+temporary file on the writer thread. It checks the gzip CRC-32 and length
+trailer itself, since `flate2` accepts a truncated trailer, and rejects
+trailing bytes. A corrupt stream fails with `Integrity` and leaves no
+file. The receipt's SHA-256 and a user-supplied checksum refer to the
+decoded file. A journaled job records the decoded digest and size as its
+publication intent, then copies the decoded bytes into its own partial
+file, so the partial file stays the same one. A crash during that copy
+fails recovery's digest check; it does not publish a half-written file.
+
+Costs: the file is written twice and, for journaled jobs, three times
+(coded, decoded, copied back). The progress shows coded bytes.
+Expanding needs free space for both copies at once.

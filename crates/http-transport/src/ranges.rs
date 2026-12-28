@@ -11,6 +11,7 @@ pub struct Verified {
     etag: String,
     modified: Option<String>,
     length: u64,
+    coding: super::Coding,
 }
 
 pub(super) fn validate_headers(response: &Response) -> Result<(), Error> {
@@ -43,13 +44,6 @@ pub(super) fn validate_headers(response: &Response) -> Result<(), Error> {
     Ok(())
 }
 
-fn identity(response: &Response) -> bool {
-    response
-        .headers()
-        .get(CONTENT_ENCODING)
-        .is_none_or(|v| v.as_bytes().eq_ignore_ascii_case(b"identity"))
-}
-
 pub(super) fn unsatisfied(response: &Response) -> Result<u64, Error> {
     validate_headers(response)?;
     response
@@ -63,12 +57,11 @@ pub(super) fn unsatisfied(response: &Response) -> Result<u64, Error> {
 }
 
 impl Verified {
-    pub(super) fn from_probe(meta: &Metadata, response: &Response) -> Option<Self> {
+    pub(super) fn from_probe(meta: &Metadata) -> Option<Self> {
         let length = meta.length?;
         let tag = meta.etag.as_ref()?;
         let inner = tag.strip_prefix('"')?.strip_suffix('"')?;
         if length < 2
-            || !identity(response)
             || !inner
                 .bytes()
                 .all(|b| b == 0x21 || (0x23..=0x7e).contains(&b))
@@ -80,6 +73,7 @@ impl Verified {
             etag: tag.clone(),
             modified: meta.last_modified.clone(),
             length,
+            coding: meta.coding,
         })
     }
     pub fn url(&self) -> &Url {
@@ -139,7 +133,8 @@ impl Transport {
             _ => return Err(Error::Http(status.as_u16())),
         }
         let meta = Metadata::read(&response)?;
-        if !identity(&response)
+        // Ranges count coded bytes, so every part must share the probe's coding.
+        if meta.coding != pin.coding
             || meta.etag.as_ref().is_some_and(|v| v != &pin.etag)
             || matches!((&pin.modified,&meta.last_modified),(Some(a),Some(b)) if a!=b)
         {

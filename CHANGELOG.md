@@ -8,6 +8,14 @@ migration when they do.
 
 ## [Unreleased]
 
+### Fixed
+
+- Downloads that a server sends gzip-compressed (such as the Overwolf
+  installer) are now taken over from the browser and saved expanded, as
+  the browser would save them. Before, the browser kept them, and the
+  same link added to DKM directly was saved as compressed bytes. Other
+  compressions are refused instead of saved wrongly (ADR-031).
+
 ## [0.3.5] - 2026-12-28 (beta)
 
 ### Changed

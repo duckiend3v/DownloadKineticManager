@@ -39,6 +39,31 @@ impl Source {
     }
 }
 
+/// The content coding a server applied to the file itself. Gzip is the only
+/// one DKM decodes (after the download, ADR-031); any other is refused, as
+/// saving its bytes would silently produce a different file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Coding {
+    #[default]
+    Identity,
+    Gzip,
+}
+impl Coding {
+    fn read(response: &Response) -> Result<Self, Error> {
+        let Some(v) = response.headers().get(CONTENT_ENCODING) else {
+            return Ok(Self::Identity);
+        };
+        let v = v.to_str().unwrap_or("").trim();
+        if v.eq_ignore_ascii_case("identity") || v.is_empty() {
+            Ok(Self::Identity)
+        } else if v.eq_ignore_ascii_case("gzip") || v.eq_ignore_ascii_case("x-gzip") {
+            Ok(Self::Gzip)
+        } else {
+            Err(Error::InvalidResponse("unsupported content coding"))
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Metadata {
     pub final_url: Url,
@@ -48,6 +73,8 @@ pub struct Metadata {
     pub etag: Option<String>,
     pub last_modified: Option<String>,
     pub ranges: RangeSupport,
+    /// Coding of the bytes on the wire; lengths and ranges count those bytes.
+    pub coding: Coding,
 }
 impl Metadata {
     pub fn filename(&self) -> Option<String> {
@@ -99,6 +126,7 @@ impl Metadata {
             etag: text(ETAG),
             last_modified: text(LAST_MODIFIED),
             ranges,
+            coding: Coding::read(response)?,
         })
     }
     fn merge(&mut self, old: Self) -> Result<(), Error> {
@@ -396,7 +424,7 @@ impl Transport {
             }
             meta.length = range_total(&response)?;
             // Require the evidence on GET itself. HEAD alone cannot authorize a split.
-            let verified = Verified::from_probe(&meta, &response);
+            let verified = Verified::from_probe(&meta);
             meta.ranges = RangeSupport::Confirmed;
             if let Some(old) = hint.take() {
                 meta.merge(old)?

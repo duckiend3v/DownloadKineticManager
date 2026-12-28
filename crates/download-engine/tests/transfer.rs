@@ -329,7 +329,17 @@ async fn range_fallback_and_ignored_range_do_not_duplicate() {
 #[tokio::test]
 async fn unknown_length_raw_encoding_and_empty() {
     let s = Server::start(false).await;
-    for path in ["chunked", "unknown", "encoded", "empty", "traversal"] {
+    // A body labelled gzip that is not gzip was once saved as sent; now
+    // it is expanded (ADR-031) and fails integrity, leaving no file.
+    let dir = tempdir().unwrap();
+    let encoded = run(task(&format!("{}/encoded", s.base), dir.path()), options()).await;
+    assert!(
+        matches!(encoded, Err(Error::Integrity)),
+        "{:?}",
+        encoded.err()
+    );
+    assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+    for path in ["chunked", "unknown", "empty", "traversal"] {
         let dir = tempdir().unwrap();
         let r = run(task(&format!("{}/{path}", s.base), dir.path()), options())
             .await
