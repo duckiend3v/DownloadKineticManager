@@ -175,8 +175,14 @@ pub async fn reveal_in_folder(
         }
         #[cfg(windows)]
         {
+            use std::os::windows::process::CommandExt;
+            // Explorer neither understands `\\?\` verbatim paths nor the
+            // quoting Rust applies to a whole `/select,<path>` argument, and
+            // falls back to Documents. Windows file names cannot contain `"`,
+            // so quoting the plain path ourselves is unambiguous.
+            let plain = explorer_path(&canonical.to_string_lossy());
             std::process::Command::new("explorer.exe")
-                .arg(format!("/select,{}", canonical.to_string_lossy()))
+                .raw_arg(format!("/select,\"{plain}\""))
                 .spawn()
                 .map_err(|e| format!("Failed to open Explorer: {e}"))?;
             Ok(())
@@ -189,6 +195,19 @@ pub async fn reveal_in_folder(
     })
     .await
     .map_err(|_| "Reveal task panicked".to_owned())?
+}
+
+/// Turns a canonical Windows path back into the form Explorer accepts:
+/// `\\?\C:\x` becomes `C:\x` and `\\?\UNC\host\share` becomes `\\host\share`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn explorer_path(path: &str) -> String {
+    if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = path.strip_prefix(r"\\?\") {
+        rest.to_owned()
+    } else {
+        path.to_owned()
+    }
 }
 
 #[tauri::command]
@@ -337,4 +356,22 @@ pub async fn install_update(
     manager: tauri::State<'_, DownloadManager>,
 ) -> Result<(), String> {
     crate::update::install(&app, &manager).await
+}
+
+#[cfg(test)]
+mod explorer_path_tests {
+    use super::explorer_path;
+
+    #[test]
+    fn verbatim_prefixes_are_removed_for_explorer() {
+        assert_eq!(
+            explorer_path(r"\\?\D:\Downloads\a b, c.zip"),
+            r"D:\Downloads\a b, c.zip"
+        );
+        assert_eq!(
+            explorer_path(r"\\?\UNC\nas\share\f.zip"),
+            r"\\nas\share\f.zip"
+        );
+        assert_eq!(explorer_path(r"D:\x.zip"), r"D:\x.zip");
+    }
 }
