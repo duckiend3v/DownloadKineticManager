@@ -8,6 +8,8 @@ migration when they do.
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-28 (beta)
+
 ### Changed
 
 - **Download video** now opens the Download file dialog too: the name

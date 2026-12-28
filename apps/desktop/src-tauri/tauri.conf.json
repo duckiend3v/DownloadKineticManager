@@ -1,6 +1,6 @@
 {
   "productName": "DKM - Download Kinetic Manager",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "identifier": "app.dkm.desktop",
   "build": {
     "beforeDevCommand": "node scripts/sidecar.mjs debug && pnpm dev",
