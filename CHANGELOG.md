@@ -8,6 +8,8 @@ migration when they do.
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-28 (beta)
+
 ### Fixed
 
 - **Download Video** on Facebook could send another video of the feed
