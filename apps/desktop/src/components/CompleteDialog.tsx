@@ -10,7 +10,7 @@ import { Frame } from './BrowserConfirmDialog';
 import { Button } from './ui/primitives';
 
 /**
- * "Download complete", as IDM shows it: the newest finished download with
+ * "Download complete": the newest finished download with
  * Open, Open folder and Close, in a small window of its own. Nothing is
  * opened unless the user presses a button (executables still ask).
  */

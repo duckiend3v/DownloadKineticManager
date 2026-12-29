@@ -309,7 +309,7 @@ try {
   for (let i = 0; i < 50 && !urls().some((u) => u.includes('window=details')); i++)
     await sleep(100);
   cdp.off('page', seen);
-  // Start opens the download's own progress window, as IDM does.
+  // Start opens the download's own progress window.
   assert.ok(
     urls().some((u) => u.includes('window=details')),
     'progress window after Start: ' + urls(),

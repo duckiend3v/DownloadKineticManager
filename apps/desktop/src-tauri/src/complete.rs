@@ -1,4 +1,4 @@
-//! The "Download complete" window, as IDM shows one: every finished
+//! The "Download complete" window: every finished
 //! download (file or media) is listed in a small window of its own with
 //! Open, Open folder and Close, without bringing the main window forward.
 //! `showCompleteDialog` turns it off.
@@ -39,7 +39,7 @@ pub async fn announce(m: &DownloadManager, s: &DownloadSnapshot) {
     if !m.get_settings().await.show_complete_dialog {
         return;
     }
-    // The progress window gives way to "Download complete", as in IDM.
+    // The progress window gives way to "Download complete".
     if let Some(win) = tauri::Manager::get_webview_window(&m.app, &format!("details-{}", s.id)) {
         let _ = win.close();
     }

@@ -14,7 +14,7 @@ export type Settings = {
 export const defaults: Settings = {
   v: 2,
   enabled: true,
-  // IDM-style: browser downloads go to DKM unless the user turns it off.
+  // Browser downloads go to DKM unless the user turns it off.
   auto: true,
   extensions: [],
   excluded: [],

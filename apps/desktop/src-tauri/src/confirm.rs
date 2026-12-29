@@ -1,5 +1,5 @@
 //! Downloads taken over from the browser that wait for the user to confirm
-//! the file name and folder, as IDM does. The request, including the
+//! the file name and folder. The request, including the
 //! browser's cookie, stays here; the window only receives the URL, the
 //! suggested name and folder, and a token.
 use crate::manager::{AddDownloadRequest, DownloadManager, derive_file_name};
@@ -113,8 +113,8 @@ pub fn offer_for(
     })
 }
 
-/// The label of the small window that asks, as IDM's "Download File Info"
-/// does; the main window stays where it is (often hidden in the tray).
+/// The label of the small "Download file" window that asks; the main
+/// window stays where it is (often hidden in the tray).
 pub const WINDOW: &str = "confirm";
 
 /// Show the asking window, creating it the first time. It hides itself
@@ -329,7 +329,7 @@ pub async fn confirm_browser_download(
     }
 }
 
-/// After Start, show the download's own progress window, as IDM does,
+/// After Start, show the download's own progress window,
 /// when the settings allow it.
 async fn progress_window(manager: &DownloadManager, id: u64) {
     if !manager.get_settings().await.show_progress_window {

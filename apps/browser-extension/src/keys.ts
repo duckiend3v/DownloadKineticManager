@@ -1,5 +1,5 @@
 // Alt+click on a page tells DKM to leave the download it starts to the
-// browser, as in IDM. Only the fact that Alt was held is sent; nothing
+// browser. Only the fact that Alt was held is sent; nothing
 // about the page or the link.
 addEventListener(
   'click',

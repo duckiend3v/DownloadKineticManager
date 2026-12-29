@@ -223,7 +223,7 @@ export interface Messages {
 
 export const MESSAGES: Record<Locale, Messages> = {
   en: {
-    appShort: 'DKM',
+    appShort: 'Download Kinetic Manager',
     appFull: 'DKM - Download Kinetic Manager',
     engineReady: 'Engine ready',
     engineDisconnected: 'Disconnected',
@@ -427,7 +427,7 @@ export const MESSAGES: Record<Locale, Messages> = {
     statePending: 'Pending',
   },
   vi: {
-    appShort: 'DKM',
+    appShort: 'Download Kinetic Manager',
     appFull: 'DKM - Download Kinetic Manager',
     engineReady: 'Engine sẵn sàng',
     engineDisconnected: 'Mất kết nối',

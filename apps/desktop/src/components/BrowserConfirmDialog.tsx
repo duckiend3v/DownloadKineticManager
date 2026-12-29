@@ -11,7 +11,7 @@ import { Button, Input } from './ui/primitives';
 
 /**
  * Asks for the file name and folder of a download taken over from the
- * browser before it starts, as IDM does (ADR-030). Offers come one at a
+ * browser before it starts (ADR-030). Offers come one at a
  * time, oldest first; the browser's cookie never reaches this window.
  * It lives in its own small window (`?window=confirm`), so DKM's main
  * window can stay hidden; that window hides itself when nothing waits.

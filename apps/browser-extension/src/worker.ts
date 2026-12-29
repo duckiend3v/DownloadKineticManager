@@ -234,7 +234,7 @@ chrome.webRequest.onHeadersReceived.addListener(
   { urls: ['http://*/*', 'https://*/*'], types: ['main_frame', 'sub_frame', 'other'] },
   ['responseHeaders'],
 );
-// Alt+click leaves the next download to the browser, as in IDM.
+// Alt+click leaves the next download to the browser.
 const bypassFor = 5000;
 async function bypassed() {
   const { bypass } = (await session.get('bypass')) as { bypass?: number };
