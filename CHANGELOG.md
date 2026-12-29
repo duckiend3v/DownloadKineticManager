@@ -8,6 +8,8 @@ migration when they do.
 
 ## [Unreleased]
 
+## [0.3.7] - 2026-12-29 (beta)
+
 ### Changed
 
 - The Download file dialog opens in its own small window; DKM's main
