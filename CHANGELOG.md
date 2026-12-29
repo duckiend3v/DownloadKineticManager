@@ -8,6 +8,8 @@ migration when they do.
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-29 (beta)
+
 ### Fixed
 
 - Downloads that a server sends gzip-compressed (such as the Overwolf
