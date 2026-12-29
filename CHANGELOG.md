@@ -8,6 +8,8 @@ migration when they do.
 
 ## [Unreleased]
 
+## [0.3.9] - 2026-12-30 (beta)
+
 ### Fixed
 
 - A download from a server without ETag or Last-Modified no longer fails
