@@ -4,41 +4,91 @@
 :root {
   color-scheme: dark;
   font:
-    13px/1.5 'Segoe UI',
+    14px/1.5 'Segoe UI Variable Text',
+    'Segoe UI',
+    system-ui,
     sans-serif;
-  color: #edf4ff;
+  color: #e5edf8;
   background: #0b0f19;
+  --line: #1f2a3c;
+  --card: #111827;
+  --muted: #94a3b8;
+  --accent: #3b82f6;
+}
+/* A fixed width: Chromium sizes the popup to its content, and a
+   viewport-relative width would shrink it to the minimum. */
+html,
+body {
+  width: 400px;
 }
 body {
   margin: 0;
-  width: 380px;
-  max-width: 100vw;
 }
-header,
-.row,
-.toggle {
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  background: linear-gradient(135deg, #13213d, #0f172a 60%);
+  border-bottom: 1px solid var(--line);
+}
+header img {
+  border-radius: 10px;
+  flex: none;
+}
+.brand {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.brand strong {
+  font-size: 16px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.brand span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+main {
+  padding: 14px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.card.status,
+.toggle,
+.row {
   display: flex;
   align-items: center;
   gap: 10px;
   justify-content: space-between;
 }
-header {
-  padding: 15px 18px;
-  border-bottom: 1px solid #263244;
-  background: #111827;
-  font-size: 15px;
-}
-header strong {
-  flex: 1;
-}
-main {
-  padding: 16px 18px;
+h2 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 fieldset {
   margin: 0;
   padding: 0;
   border: 0;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 fieldset:disabled {
   opacity: 0.5;
@@ -51,62 +101,81 @@ summary {
   cursor: pointer;
 }
 input,
+select,
 button {
   font: inherit;
-  border-radius: 7px;
-  border: 1px solid #354461;
+  border-radius: 8px;
+  border: 1px solid #2c3a52;
   color: inherit;
-  min-height: 34px;
-  padding: 6px 10px;
+  min-height: 38px;
+  padding: 7px 12px;
+}
+input,
+select {
+  background: #0a101c;
 }
 input {
   width: 100%;
-  background: #080e19;
-  margin: 5px 0 12px;
+  margin: 6px 0 12px;
   min-width: 0;
+}
+input:focus,
+select:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+select {
+  min-height: 34px;
+  padding: 4px 10px;
+  cursor: pointer;
 }
 input[type='checkbox'] {
   width: 16px;
   height: 16px;
   margin: 0;
   min-height: 0;
-  accent-color: #3b82f6;
+  accent-color: var(--accent);
 }
 input[role='switch'] {
   appearance: none;
+  flex: none;
   cursor: pointer;
-  width: 32px;
-  height: 18px;
+  width: 40px;
+  height: 22px;
+  margin: 0;
   border: 0;
-  border-radius: 12px;
-  background: #465675;
+  border-radius: 999px;
+  background: #3a4864;
   padding: 3px;
+  transition: background 0.15s;
 }
 input[role='switch']:before {
   content: '';
   display: block;
   background: white;
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
+  transition: transform 0.15s;
 }
 input[role='switch']:checked {
   background: #2563eb;
 }
 input[role='switch']:checked:before {
-  transform: translateX(14px);
+  transform: translateX(18px);
 }
 #url {
   margin: 0;
   flex: 1;
 }
 button {
-  background: #1b293f;
+  background: #1a2540;
   cursor: pointer;
   font-weight: 600;
+  transition: background 0.12s;
 }
 button:hover:not(:disabled) {
-  background: #29426b;
+  background: #243559;
 }
 button:disabled {
   opacity: 0.55;
@@ -116,6 +185,23 @@ button:disabled {
   background: #2563eb;
   border-color: #3b82f6;
 }
+.primary:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+button.icon {
+  flex: none;
+  width: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+button.icon svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .row button {
   flex: 1;
 }
@@ -123,57 +209,87 @@ button:disabled {
 #clear {
   flex: none;
 }
-#refresh {
-  font-size: 19px;
-  line-height: 1;
-}
 #status {
-  color: #ffca80;
-}
-#status[data-online='true'] {
-  color: #59e5b0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: #fbbf24;
 }
 #status:before {
-  content: '●';
-  margin-right: 6px;
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 25%, transparent);
 }
-p,
-footer {
-  color: #a6b8d1;
-  margin: 8px 0 14px;
+#status[data-online='true'] {
+  color: #34d399;
+}
+p {
+  color: var(--muted);
+  margin: 8px 0 0;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
-footer {
-  margin: 12px 0 0;
-  font-size: 11px;
+#result:empty,
+#pending:empty {
+  display: none;
+}
+#result {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #0f1a2e;
+  border: 1px solid var(--line);
 }
 #manual .row {
   margin: 6px 0 10px;
 }
-section,
-details {
-  margin-top: 16px;
-  border-top: 1px solid #263244;
-  padding-top: 13px;
+#review {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
 }
-summary {
+details summary {
   cursor: pointer;
-  color: #b7d2ff;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+details summary::-webkit-details-marker {
+  display: none;
+}
+details summary:after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+details[open] summary:after {
+  transform: rotate(-135deg);
 }
 details .toggle,
-form {
-  margin-top: 12px;
+details form {
+  margin-top: 14px;
 }
 #grants button,
 #active button,
 #pending button {
   display: block;
-  margin: 7px 0;
-  max-width: 100%;
+  width: 100%;
+  margin: 6px 0;
+  text-align: left;
   overflow-wrap: anywhere;
 }
 #items {
-  max-height: 140px;
+  max-height: 160px;
   overflow: auto;
   margin-top: 8px;
 }
@@ -187,6 +303,11 @@ form {
 }
 #items input {
   flex: none;
+}
+footer {
+  color: #64748b;
+  font-size: 11.5px;
+  text-align: center;
 }
 :focus-visible {
   outline: 2px solid #7bbcff;

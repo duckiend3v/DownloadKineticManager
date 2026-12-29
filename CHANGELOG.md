@@ -8,6 +8,11 @@ migration when they do.
 
 ## [Unreleased]
 
+### Changed
+
+- A redesigned, wider extension popup: a header with the DKM logo, the
+  connection status in its own card, grouped sections and larger text.
+
 ## [0.3.9] - 2026-12-30 (beta)
 
 ### Fixed
