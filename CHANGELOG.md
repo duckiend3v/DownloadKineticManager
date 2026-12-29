@@ -10,6 +10,10 @@ migration when they do.
 
 ### Fixed
 
+- Videos (Download video) now announce when they finish or fail, like
+  other downloads: a Windows notification when DKM is not in front, a
+  toast in the window and a taskbar flash. Settings → notifications apply.
+
 - Facebook reels in the feed were named "Facebook": a Media Session title
   that is only the site's name is ignored, and a reel's own link label
   (when unique on the page) names it.

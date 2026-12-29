@@ -85,6 +85,53 @@ pub struct DownloadNotification {
     pub message: String,
 }
 
+/// Notes for media jobs that reached Completed or Failed since `seen` was
+/// last updated (a job first seen already finished counts too, as it was
+/// added and finished between two looks). Updates `seen`.
+pub(crate) fn media_notes(
+    seen: &mut HashMap<u64, String>,
+    now: &[DownloadSnapshot],
+    cfg: &crate::settings::DesktopSettings,
+) -> Vec<DownloadNotification> {
+    let vi = cfg.language == "vi";
+    let mut notes = Vec::new();
+    for s in now {
+        if seen.insert(s.id, s.state.clone()).as_deref() == Some(s.state.as_str()) {
+            continue;
+        }
+        let note = |kind: &str, message: String| DownloadNotification {
+            id: s.id,
+            file_name: s.file_name.clone(),
+            kind: kind.into(),
+            message,
+        };
+        match s.state.as_str() {
+            "Completed" if cfg.notify_on_complete => notes.push(note(
+                "completed",
+                if vi {
+                    "Tải xuống hoàn tất"
+                } else {
+                    "Download completed"
+                }
+                .into(),
+            )),
+            "Failed" if cfg.notify_on_error => notes.push(note(
+                "error",
+                s.error.clone().unwrap_or_else(|| {
+                    if vi {
+                        "Tải xuống thất bại"
+                    } else {
+                        "Download failed"
+                    }
+                    .into()
+                }),
+            )),
+            _ => {}
+        }
+    }
+    notes
+}
+
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct AddDownloadRequest {
@@ -473,9 +520,22 @@ impl DownloadManager {
 
         let watcher = manager.clone();
         tauri::async_runtime::spawn(async move {
+            // Media jobs settle outside settle_run; announce their end here.
+            let mut seen: HashMap<u64, String> = watcher
+                .media
+                .snapshots()
+                .await
+                .into_iter()
+                .map(|s| (s.id, s.state))
+                .collect();
             loop {
                 watcher.media.changed().await;
                 watcher.emit_changed().await;
+                let cfg = watcher.get_settings().await;
+                let now = watcher.media.snapshots().await;
+                for note in media_notes(&mut seen, &now, &cfg) {
+                    watcher.announce(note);
+                }
                 watcher.notify.notify_waiters();
             }
         });
@@ -1358,15 +1418,20 @@ impl DownloadManager {
         }
         self.emit_changed().await;
         if let Some(note) = notif {
-            self.os_notify(&note);
-            let _ = self.app.emit("downloads:notification", note);
-            if let Some(win) = self.app.get_webview_window("main")
-                && !win.is_focused().unwrap_or(true)
-            {
-                let _ = win.request_user_attention(Some(tauri::UserAttentionType::Informational));
-            }
+            self.announce(note);
         }
         self.notify.notify_waiters();
+    }
+
+    /// Windows notification, in-app toast and a taskbar flash.
+    fn announce(&self, note: DownloadNotification) {
+        self.os_notify(&note);
+        let _ = self.app.emit("downloads:notification", note);
+        if let Some(win) = self.app.get_webview_window("main")
+            && !win.is_focused().unwrap_or(true)
+        {
+            let _ = win.request_user_attention(Some(tauri::UserAttentionType::Informational));
+        }
     }
 
     pub(crate) async fn emit_changed(&self) {
@@ -1606,5 +1671,33 @@ mod tests {
         let chosen = unique_destination_avoiding(&dir, "archive.zip", &reserved);
         assert_eq!(chosen, dir.join("archive (2).zip"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn media_jobs_announce_their_end_once() {
+        let snap = |id, state: &str| job(id, state).snapshot;
+        let mut cfg = crate::settings::DesktopSettings::default_for("C:\\D".into());
+        cfg.language = "vi".into();
+        let mut seen: HashMap<u64, String> = HashMap::from([(1, "Completed".into())]);
+        // Already finished before DKM looked: no note.
+        assert!(media_notes(&mut seen, &[snap(1, "Completed")], &cfg).is_empty());
+        assert!(media_notes(&mut seen, &[snap(2, "Downloading")], &cfg).is_empty());
+        let done = media_notes(&mut seen, &[snap(2, "Completed")], &cfg);
+        assert_eq!(done.len(), 1);
+        assert_eq!(
+            (done[0].kind.as_str(), done[0].message.as_str()),
+            ("completed", "Tải xuống hoàn tất")
+        );
+        assert!(
+            media_notes(&mut seen, &[snap(2, "Completed")], &cfg).is_empty(),
+            "once"
+        );
+        // Added and finished between two looks still counts.
+        assert_eq!(
+            media_notes(&mut seen, &[snap(3, "Failed")], &cfg)[0].kind,
+            "error"
+        );
+        cfg.notify_on_complete = false;
+        assert!(media_notes(&mut seen, &[snap(4, "Completed")], &cfg).is_empty());
     }
 }
