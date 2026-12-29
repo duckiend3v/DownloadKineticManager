@@ -49,7 +49,7 @@ pub async fn announce(m: &DownloadManager, s: &DownloadSnapshot) {
         destination: s.destination.clone(),
         size: s.total.or(Some(s.written)).filter(|n| *n > 0),
     });
-    if crate::confirm::show_small(&m.app, WINDOW, "Download complete — DKM", 520.0, 260.0) {
+    if crate::confirm::show_small(&m.app, WINDOW, "Download complete — DKM", 520.0, 230.0) {
         let _ = m.app.emit("downloads:finished", s.id);
     } else {
         list().retain(|x| x.id != s.id);

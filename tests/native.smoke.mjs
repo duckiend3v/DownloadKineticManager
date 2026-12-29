@@ -389,6 +389,7 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
   const box = done.getByRole('dialog', { name: 'Download complete' });
   await box.getByText('capture (1).zip', { exact: true }).waitFor();
   assert.ok(await mainHidden(), 'the complete window leaves DKM in the tray');
+  if (process.env.DKM_SHOT) await done.screenshot({ path: process.env.DKM_SHOT });
   // Each Close shows the next one; the list re-renders between clicks.
   for (let i = 0; i < 12 && (await box.count()); i++) {
     await box

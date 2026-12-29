@@ -56,48 +56,56 @@ export function CompleteDialog() {
   };
   const more = items.length - 1;
 
+  const folder = item.destination.replace(/[\\/][^\\/]*$/, '');
+
   return (
-    <Frame onClose={close} title={t.completeTitle} description={item.destination}>
-      <div className="space-y-3">
-        <div className="flex items-center gap-3">
-          <File size={28} className="shrink-0 text-[var(--c-60a5fa)]" />
-          <div className="min-w-0">
-            <div
-              className="truncate text-[14px] font-semibold text-[var(--c-e5e7eb)]"
-              title={item.fileName}
-            >
-              {item.fileName}
-            </div>
-            <div className="text-[12px] text-[var(--c-94a3b8)]">
-              {item.size != null ? formatBytes(item.size) : ''}
-              {more > 0 ? (item.size != null ? ' · ' : '') + fill(t.completeMore, { n: more }) : ''}
-            </div>
-          </div>
+    <Frame onClose={close} title={t.completeTitle}>
+      <div className="flex items-center gap-3 rounded-lg border border-[var(--c-263244)] bg-[var(--c-0b0f19)] p-3">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[var(--c-60a5fa)]/15">
+          <File size={22} className="text-[var(--c-60a5fa)]" />
         </div>
-        {error && (
+        <div className="min-w-0 flex-1">
           <div
-            role="alert"
-            className="rounded-md border border-[var(--c-5b222c)] bg-[var(--c-2a1419)] px-3 py-2 text-[12px] text-[var(--c-fca5a5)]"
+            className="truncate text-[14px] font-semibold text-[var(--c-e5e7eb)]"
+            title={item.fileName}
           >
-            {error}
+            {item.fileName}
           </div>
-        )}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={close}>
-            {t.close}
-          </Button>
-          <Button onClick={() => run(() => api.revealInFolder(item.id))}>
-            <FolderOpen size={14} />
-            {t.openFolder}
-          </Button>
-          <Button
-            variant="primary"
-            autoFocus
-            onClick={() => run(() => openDownloadFile(item.id, item.fileName, locale))}
-          >
-            {t.openFile}
-          </Button>
+          <div className="truncate text-[12px] text-[var(--c-94a3b8)]" title={item.destination}>
+            {[item.size != null ? formatBytes(item.size) : '', folder].filter(Boolean).join(' · ')}
+          </div>
         </div>
+      </div>
+      {more > 0 && (
+        <div className="mt-2 text-[12px] text-[var(--c-94a3b8)]">
+          {fill(t.completeMore, { n: more })}
+        </div>
+      )}
+      {error && (
+        <div
+          role="alert"
+          className="mt-2 rounded-md border border-[var(--c-5b222c)] bg-[var(--c-2a1419)] px-3 py-2 text-[12px] text-[var(--c-fca5a5)]"
+        >
+          {error}
+        </div>
+      )}
+      <div className="mt-auto flex items-center gap-2 pt-3">
+        <Button variant="ghost" onClick={close}>
+          {t.close}
+        </Button>
+        <div className="flex-1" />
+        <Button onClick={() => run(() => api.revealInFolder(item.id))}>
+          <FolderOpen size={14} />
+          {t.openFolder}
+        </Button>
+        <Button
+          variant="primary"
+          autoFocus
+          onClick={() => run(() => openDownloadFile(item.id, item.fileName, locale))}
+        >
+          <File size={14} />
+          {t.openFile}
+        </Button>
       </div>
     </Frame>
   );

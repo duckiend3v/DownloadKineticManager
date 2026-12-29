@@ -143,7 +143,7 @@ export function Frame({
   children,
 }: {
   title: string;
-  description: string;
+  description?: string;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -173,13 +173,15 @@ export function Frame({
           <h1 data-tauri-drag-region className="text-[14px] font-semibold text-[var(--c-e5e7eb)]">
             {title}
           </h1>
-          <p
-            data-tauri-drag-region
-            className="truncate text-[12px] text-[var(--c-94a3b8)]"
-            title={description}
-          >
-            {description}
-          </p>
+          {description && (
+            <p
+              data-tauri-drag-region
+              className="truncate text-[12px] text-[var(--c-94a3b8)]"
+              title={description}
+            >
+              {description}
+            </p>
+          )}
         </div>
         <button
           type="button"
@@ -190,7 +192,7 @@ export function Frame({
           <X size={16} />
         </button>
       </div>
-      <div className="flex-1 overflow-auto px-4 py-3">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto px-4 py-3">{children}</div>
     </div>
   );
 }
