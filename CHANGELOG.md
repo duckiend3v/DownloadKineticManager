@@ -8,12 +8,13 @@ migration when they do.
 
 ## [Unreleased]
 
+## [0.3.9] - 2026-12-30 (beta)
+
 ### Changed
 
 - A redesigned, wider extension popup: a header with the DKM logo, the
   connection status in its own card, grouped sections and larger text.
-
-## [0.3.9] - 2026-12-30 (beta)
+- The title bar shows the full name, Download Kinetic Manager.
 
 ### Fixed
 
@@ -25,7 +26,7 @@ migration when they do.
 ### Added
 
 - After **Start** in the Download file dialog, a progress window for that
-  download opens (speed, progress, Pause, Cancel), like IDM; it gives way
+  download opens (speed, progress, Pause, Cancel); it gives way
   to "Download complete" when done. Settings: *Show the progress window
   after Start*.
 
