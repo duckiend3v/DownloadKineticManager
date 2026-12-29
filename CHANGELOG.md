@@ -8,6 +8,13 @@ migration when they do.
 
 ## [Unreleased]
 
+### Fixed
+
+- A download from a server without ETag or Last-Modified no longer fails
+  at the first stall ("timeout during body"): within the retry budget it
+  starts over with a fresh request, which must promise the same size.
+  It is never spliced, since nothing proves the file is the same.
+
 ### Added
 
 - After **Start** in the Download file dialog, a progress window for that

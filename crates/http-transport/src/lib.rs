@@ -487,4 +487,28 @@ impl Transport {
         }
         Ok((meta, Source::Full(Body::new(response, token.clone()))))
     }
+
+    /// A fresh full GET to start a stalled single-stream transfer over.
+    /// Without validators nothing can prove two responses are the same
+    /// file, so it never resumes; it only restarts, and only when the
+    /// length and coding match what was promised.
+    pub async fn refetch(
+        &self,
+        url: &Url,
+        expected: &Metadata,
+        token: &CancellationToken,
+    ) -> Result<Body, Error> {
+        let response = self.send(Method::GET, url.clone(), false, token).await?;
+        if response.status() != StatusCode::OK {
+            return Err(Error::Http(response.status().as_u16()));
+        }
+        let meta = Metadata::read(&response)?;
+        if expected.length.is_none()
+            || meta.length != expected.length
+            || meta.coding != expected.coding
+        {
+            return Err(Error::RepresentationChanged);
+        }
+        Ok(Body::new(response, token.clone()))
+    }
 }

@@ -862,6 +862,8 @@ impl Engine {
             };
             let path = task.destination().to_owned();
             let total = metadata.length;
+            let first = metadata.clone();
+            let url = task.source().clone();
             let cancel = token.clone();
             // A long-lived blocking_recv must not occupy Tokio's DNS / fs pool.
             // The engine's admission permit bounds the number of writer threads.
@@ -893,17 +895,31 @@ impl Engine {
             let produced = async {
                 let mut schedule = ScheduleStats::default();
                 match source {
-                    Source::Full(body) => {
-                        pump(
-                            body,
-                            &tx,
-                            &token,
-                            &mut Cursor {
+                    Source::Full(mut body) => {
+                        // A stalled or broken full stream starts over with a
+                        // fresh GET (within the retry budget); it is never
+                        // spliced, as nothing proves the file is the same.
+                        let mut attempt = 0u32;
+                        loop {
+                            let mut cursor = Cursor {
                                 end: total,
                                 ..Default::default()
-                            },
-                        )
-                        .await?
+                            };
+                            let err = match pump(body, &tx, &token, &mut cursor).await {
+                                Ok(()) => break,
+                                Err(e @ (Error::Timeout(_) | Error::Interrupted | Error::Network("body")))
+                                    if total.is_some() && !token.is_cancelled() =>
+                                {
+                                    e
+                                }
+                                Err(e) => return Err(e),
+                            };
+                            tracing::warn!(attempt, error = %err, "restarting a single-stream download");
+                            transport.retry(err, attempt, &token).await?;
+                            attempt += 1;
+                            enqueue(&tx, Message::Restart, &token).await?;
+                            body = transport.refetch(&url, &first, &token).await?;
+                        }
                     }
                     Source::Ranges(pin) => {
                         schedule =

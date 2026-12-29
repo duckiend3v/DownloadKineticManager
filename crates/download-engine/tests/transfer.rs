@@ -633,3 +633,53 @@ async fn destination_created_during_download_survives() {
     assert_eq!(tokio::fs::read(path).await.unwrap(), b"other writer");
     assert_eq!(dir.path().read_dir().unwrap().count(), 1);
 }
+
+fn retrying(idle_ms: u64) -> DownloadConfig {
+    DownloadConfig {
+        max_retries: 2,
+        ..config(idle_ms)
+    }
+}
+
+#[tokio::test]
+async fn a_stalled_stream_without_validators_starts_over() {
+    let s = Server::start(false).await;
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("out");
+    let t = DownloadTask::new(
+        NonZeroU64::MIN,
+        &format!("{}/flaky", s.base),
+        path.clone(),
+        retrying(300),
+    )
+    .unwrap();
+    run(t, options()).await.unwrap();
+    // Never spliced: the second, full response wrote every byte.
+    assert_eq!(tokio::fs::read(&path).await.unwrap(), DATA);
+    let gets = s
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|h| h.starts_with("get /flaky "))
+        .count();
+    assert!(gets >= 2, "restarted with a fresh GET");
+}
+
+#[tokio::test]
+async fn a_restart_that_finds_another_file_stops() {
+    let s = Server::start(false).await;
+    let dir = tempdir().unwrap();
+    let t = DownloadTask::new(
+        NonZeroU64::MIN,
+        &format!("{}/flaky-changed", s.base),
+        dir.path().join("out"),
+        retrying(300),
+    )
+    .unwrap();
+    assert!(matches!(
+        run(t, options()).await,
+        Err(Error::RepresentationChanged)
+    ));
+    assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+}

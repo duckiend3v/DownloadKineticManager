@@ -94,6 +94,13 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     let head = header.starts_with("head ");
     let range = header.contains("\r\nrange: bytes=0-0\r\n");
     seen.lock().unwrap().push(header.clone());
+    // `/flaky*`: no validators; the first GET stalls halfway.
+    let gets = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|h| h.starts_with(&format!("get {path} ")))
+        .count();
     let size = DATA.len();
     let meta = "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"fallback.bin\"; filename*=UTF-8''safe%20file.bin\r\nETag: \"v1\"\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\n";
     let mut body = DATA;
@@ -158,6 +165,11 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
         "/encoded" => format!(
             "200 OK\r\nAccept-Ranges: none\r\nContent-Encoding: gzip\r\nContent-Length: {size}"
         ),
+        "/flaky" => format!("200 OK\r\nAccept-Ranges: bytes\r\nContent-Length: {size}"),
+        "/flaky-changed" => format!(
+            "200 OK\r\nAccept-Ranges: bytes\r\nContent-Length: {}",
+            if gets > 1 { size - 1 } else { size }
+        ),
         "/slow" | "/paced" => format!(
             "200 OK\r\nAccept-Ranges: bytes\r\nContent-Length: {}",
             1024 * 1024
@@ -171,6 +183,17 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
         .write_all(format!("HTTP/1.1 {headers}\r\nConnection: close\r\n\r\n").as_bytes())
         .await?;
     if !head && headers.starts_with('2') {
+        if path.starts_with("/flaky") && gets == 1 {
+            stream.write_all(&body[..body.len() / 2]).await?;
+            stream.flush().await?;
+            // Longer than the test's idle timeout; the fixture serves one
+            // connection at a time, so the restart waits for this.
+            tokio::time::sleep(Duration::from_millis(700)).await;
+            return Ok(());
+        }
+        if path == "/flaky-changed" && gets > 1 {
+            body = &body[..body.len() - 1];
+        }
         if path == "/slow" || path == "/paced" {
             let block = vec![7; 256 * 1024];
             for _ in 0..4 {
