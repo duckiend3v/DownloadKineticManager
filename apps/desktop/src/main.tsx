@@ -108,6 +108,11 @@ function DetailsWindowApp({ id }: { id: number }) {
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+  // Its own taskbar title, not the main window's "DKM - Download Kinetic Manager".
+  const fileName = item?.fileName;
+  useEffect(() => {
+    document.title = `${fileName ?? t.detailsTitle} — DKM`;
+  }, [fileName, t.detailsTitle]);
 
   useEffect(() => {
     let active = true;

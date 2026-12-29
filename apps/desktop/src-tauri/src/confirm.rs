@@ -283,7 +283,10 @@ pub async fn confirm_browser_download(
             let _ = start;
             let keep = job.clone();
             return match start_media(&manager, job, name, dir).await {
-                Ok(_) => Ok(()),
+                Ok(id) => {
+                    progress_window(&manager, id).await;
+                    Ok(())
+                }
                 Err(e) => {
                     let offer = Offer {
                         token,
@@ -306,7 +309,12 @@ pub async fn confirm_browser_download(
     request.start_immediately = Some(start);
     let keep = request.clone();
     match manager.enqueue(request, Some(token.clone())).await {
-        Ok(_) => Ok(()),
+        Ok(s) => {
+            if start {
+                progress_window(&manager, s.id).await;
+            }
+            Ok(())
+        }
         Err(e) => {
             // A bad name or folder: keep it waiting so the user can fix it.
             let offer = Offer {
@@ -318,6 +326,19 @@ pub async fn confirm_browser_download(
             hold(offer, keep);
             Err(e)
         }
+    }
+}
+
+/// After Start, show the download's own progress window, as IDM does,
+/// when the settings allow it.
+async fn progress_window(manager: &DownloadManager, id: u64) {
+    if !manager.get_settings().await.show_progress_window {
+        return;
+    }
+    if let Ok(s) = manager.get_details(id).await
+        && let Err(e) = crate::commands::show_details(&manager.app, id, &s.file_name)
+    {
+        tracing::warn!(error = %e, "could not open the progress window");
     }
 }
 

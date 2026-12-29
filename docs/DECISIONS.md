@@ -701,3 +701,10 @@ presses a button; executables still ask first. The setting
 `showCompleteDialog` (on by default) turns it off. Media jobs, which
 settle outside the engine path, are detected by comparing job states
 and also send the completion notification they used to miss.
+
+Amendment (2026-12-30): after **Start** in the Download file dialog, DKM
+opens that download's own window (the existing details window: speed,
+progress, Pause, Cancel), as IDM shows its progress dialog; the main
+window stays in the tray. When the download completes, that window gives
+way to "Download complete". The setting `showProgressWindow` (on by
+default) turns it off.

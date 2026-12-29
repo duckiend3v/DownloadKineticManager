@@ -299,8 +299,21 @@ try {
   // Nothing is written before the user answers the dialog.
   await sleep(1500);
   assert.equal(existsSync(join(downloads, 'manual.zip')), false);
+  await desktop();
+  const opened = [];
+  const seen = (pg) => opened.push(pg);
+  const urls = () => opened.map((pg) => pg.url());
+  cdp.on('page', seen);
   await confirmSave('manual.zip');
   await verify('manual.zip');
+  for (let i = 0; i < 50 && !urls().some((u) => u.includes('window=details')); i++)
+    await sleep(100);
+  cdp.off('page', seen);
+  // Start opens the download's own progress window, as IDM does.
+  assert.ok(
+    urls().some((u) => u.includes('window=details')),
+    'progress window after Start: ' + urls(),
+  );
   console.log('PASS save dialog before a browser download starts');
   // Started by the browser, DKM stays in the tray: only the dialog showed.
   assert.ok(await mainHidden(), 'a browser launch keeps the main window hidden');

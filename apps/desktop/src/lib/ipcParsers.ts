@@ -77,6 +77,7 @@ export interface DesktopSettings {
   clipboardWatch: boolean;
   confirmBrowserDownloads: boolean;
   showCompleteDialog: boolean;
+  showProgressWindow: boolean;
   launchAtStartup: boolean;
   minimizeToTray: boolean;
   notifyOnError: boolean;
@@ -408,6 +409,7 @@ export function parseSettings(value: unknown): DesktopSettings {
     clipboardWatch: bool(s.clipboardWatch),
     confirmBrowserDownloads: bool(s.confirmBrowserDownloads, true),
     showCompleteDialog: bool(s.showCompleteDialog, true),
+    showProgressWindow: bool(s.showProgressWindow, true),
     launchAtStartup: bool(s.launchAtStartup),
     minimizeToTray: bool(s.minimizeToTray),
     notifyOnError: bool(s.notifyOnError, true),

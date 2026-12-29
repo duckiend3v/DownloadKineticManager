@@ -39,6 +39,10 @@ pub async fn announce(m: &DownloadManager, s: &DownloadSnapshot) {
     if !m.get_settings().await.show_complete_dialog {
         return;
     }
+    // The progress window gives way to "Download complete", as in IDM.
+    if let Some(win) = tauri::Manager::get_webview_window(&m.app, &format!("details-{}", s.id)) {
+        let _ = win.close();
+    }
     push(Finished {
         id: s.id,
         file_name: s.file_name.clone(),

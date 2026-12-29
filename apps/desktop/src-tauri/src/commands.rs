@@ -136,6 +136,12 @@ pub async fn open_details_window(
     id: u64,
 ) -> Result<(), String> {
     let details = manager.get_details(id).await?;
+    show_details(&app, id, &details.file_name)
+}
+
+/// Show the window of one download (progress, pause, cancel), on its own
+/// so the main window can stay in the tray.
+pub fn show_details(app: &AppHandle, id: u64, file_name: &str) -> Result<(), String> {
     let label = format!("details-{id}");
     if let Some(existing) = app.get_webview_window(&label) {
         let _ = existing.show();
@@ -143,8 +149,8 @@ pub async fn open_details_window(
         return Ok(());
     }
     let url = WebviewUrl::App(format!("index.html?window=details&id={id}").into());
-    WebviewWindowBuilder::new(&app, &label, url)
-        .title(format!("{} — DKM", details.file_name))
+    WebviewWindowBuilder::new(app, &label, url)
+        .title(format!("{file_name} — DKM"))
         .decorations(false)
         .background_color(tauri::window::Color(11, 15, 25, 255))
         .inner_size(720.0, 620.0)

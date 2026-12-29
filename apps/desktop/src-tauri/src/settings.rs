@@ -66,6 +66,10 @@ pub struct DesktopSettings {
     /// IDM does. On by default.
     #[serde(default = "default_true")]
     pub show_complete_dialog: bool,
+    /// Show the download's progress window after Start in the browser
+    /// download dialog, as IDM does. On by default.
+    #[serde(default = "default_true")]
+    pub show_progress_window: bool,
     #[serde(default)]
     pub launch_at_startup: bool,
     #[serde(default)]
@@ -111,6 +115,7 @@ impl DesktopSettings {
             clipboard_watch: false,
             confirm_browser_downloads: true,
             show_complete_dialog: true,
+            show_progress_window: true,
             launch_at_startup: false,
             minimize_to_tray: false,
             notify_on_error: true,

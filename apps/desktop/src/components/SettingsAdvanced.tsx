@@ -480,6 +480,12 @@ export function SettingsAdvanced({ settings, onSave }: Props) {
           onChange={(v) => setForm({ ...form, confirmBrowserDownloads: v })}
         />
         <Toggle
+          label={t.progressShow}
+          hint={t.progressShowHint}
+          checked={form.showProgressWindow}
+          onChange={(v) => setForm({ ...form, showProgressWindow: v })}
+        />
+        <Toggle
           label={t.completeShow}
           hint={t.completeShowHint}
           checked={form.showCompleteDialog}

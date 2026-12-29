@@ -8,6 +8,13 @@ migration when they do.
 
 ## [Unreleased]
 
+### Added
+
+- After **Start** in the Download file dialog, a progress window for that
+  download opens (speed, progress, Pause, Cancel), like IDM; it gives way
+  to "Download complete" when done. Settings: *Show the progress window
+  after Start*.
+
 ## [0.3.8] - 2026-12-29 (beta)
 
 ### Added
