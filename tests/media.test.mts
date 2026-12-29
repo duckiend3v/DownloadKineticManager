@@ -268,6 +268,9 @@ test('file names come from the caption, then the page title without the site', a
   );
   assert.equal(pageTitle('(3) Big Buck Bunny | Facebook', 'web.facebook.com'), 'Big Buck Bunny');
   assert.equal(pageTitle('Facebook', 'web.facebook.com'), '');
+  // A Media Session title that is only the site's name is no name either.
+  assert.equal(pageTitle('Facebook', 'www.facebook.com'), '');
+  assert.equal(pageTitle('Facebook - Facebook', 'www.facebook.com'), '');
   assert.equal(pageTitle('Clip name - TikTok', 'www.tiktok.com'), 'Clip name');
   assert.equal(choose(['', '  ', 'Caption a\nb', 'fallback']), 'Caption a b');
 });

@@ -8,6 +8,12 @@ migration when they do.
 
 ## [Unreleased]
 
+### Fixed
+
+- Facebook reels in the feed were named "Facebook": a Media Session title
+  that is only the site's name is ignored, and a reel's own link label
+  (when unique on the page) names it.
+
 ## [0.3.7] - 2026-12-29 (beta)
 
 ### Changed

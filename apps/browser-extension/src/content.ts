@@ -58,6 +58,16 @@ import { caption, choose as pickTitle, fallbackName, pageTitle } from './title.t
       const text = caption(post.innerText || '');
       if (text) return text;
     }
+    // A reel or short in a carousel shows no text; its link is labelled.
+    // Only a label unique on the page names this one video: a generic
+    // "Open reel" on every card would name them all alike.
+    const label = el
+      ?.closest('a[aria-label], [role="link"][aria-label]')
+      ?.getAttribute('aria-label');
+    if (label && document.querySelectorAll(`[aria-label="${CSS.escape(label)}"]`).length === 1) {
+      const named = caption(label);
+      if (named) return named;
+    }
     for (
       let node = el?.parentElement, depth = 0;
       node && depth < 12;
@@ -74,7 +84,10 @@ import { caption, choose as pickTitle, fallbackName, pageTitle } from './title.t
     let session: string;
     try {
       const m = navigator.mediaSession?.metadata;
-      session = m?.title ? m.title + (m.artist ? ' - ' + m.artist : '') : '';
+      // Sites often set only their own name here ("Facebook").
+      session = m?.title
+        ? pageTitle(m.title + (m.artist ? ' - ' + m.artist : ''), location.hostname)
+        : '';
     } catch {
       session = '';
     }
