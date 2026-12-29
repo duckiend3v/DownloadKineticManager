@@ -2,6 +2,7 @@
 mod batch;
 mod browser;
 mod commands;
+mod complete;
 mod confirm;
 mod features;
 mod install;
@@ -149,6 +150,8 @@ fn main() -> tauri::Result<()> {
             confirm::pending_browser_downloads,
             confirm::confirm_browser_download,
             confirm::discard_browser_download,
+            complete::finished_downloads,
+            complete::dismiss_finished,
         ])
         .run(tauri::generate_context!())
 }

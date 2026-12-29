@@ -480,6 +480,12 @@ export function SettingsAdvanced({ settings, onSave }: Props) {
           onChange={(v) => setForm({ ...form, confirmBrowserDownloads: v })}
         />
         <Toggle
+          label={t.completeShow}
+          hint={t.completeShowHint}
+          checked={form.showCompleteDialog}
+          onChange={(v) => setForm({ ...form, showCompleteDialog: v })}
+        />
+        <Toggle
           label={t.clipboard}
           hint={t.clipboardHint}
           checked={form.clipboardWatch}

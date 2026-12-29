@@ -686,3 +686,18 @@ fails recovery's digest check; it does not publish a half-written file.
 Costs: the file is written twice and, for journaled jobs, three times
 (coded, decoded, copied back). The progress shows coded bytes.
 Expanding needs free space for both copies at once.
+
+## ADR-032 - A "Download complete" window, as IDM shows
+
+Status: accepted (2026-12-29, requested by the user).
+
+When any download finishes (a file or a media job), DKM shows a small
+window of its own (`complete`, always on top, like the ADR-030 dialog)
+with the file name, size and folder, and **Open file**, **Open folder**
+and **Close**. The main window stays where it is. Several finished
+downloads queue (at most 16, newest first); Close shows the next, and
+the window hides when none is left. Nothing is opened unless the user
+presses a button; executables still ask first. The setting
+`showCompleteDialog` (on by default) turns it off. Media jobs, which
+settle outside the engine path, are detected by comparing job states
+and also send the completion notification they used to miss.

@@ -76,6 +76,7 @@ export interface DesktopSettings {
   schedule: Schedule;
   clipboardWatch: boolean;
   confirmBrowserDownloads: boolean;
+  showCompleteDialog: boolean;
   launchAtStartup: boolean;
   minimizeToTray: boolean;
   notifyOnError: boolean;
@@ -406,6 +407,7 @@ export function parseSettings(value: unknown): DesktopSettings {
     schedule: parseSchedule(s.schedule),
     clipboardWatch: bool(s.clipboardWatch),
     confirmBrowserDownloads: bool(s.confirmBrowserDownloads, true),
+    showCompleteDialog: bool(s.showCompleteDialog, true),
     launchAtStartup: bool(s.launchAtStartup),
     minimizeToTray: bool(s.minimizeToTray),
     notifyOnError: bool(s.notifyOnError, true),

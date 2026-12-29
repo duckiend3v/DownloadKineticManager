@@ -81,6 +81,13 @@ export interface AddDownloadInput {
   confirmOverwrite?: boolean;
 }
 
+export interface FinishedDownload {
+  id: number;
+  fileName: string;
+  destination: string;
+  size: number | null;
+}
+
 export interface BrowserOffer {
   token: string;
   url: string;
@@ -177,6 +184,10 @@ export const api = {
   discardBrowserDownload: (token: string) => invoke<void>('discard_browser_download', { token }),
   onBrowserConfirm: (handler: () => void): Promise<UnlistenFn> =>
     listen('browser:confirm', () => handler()),
+  finishedDownloads: () => invoke<FinishedDownload[]>('finished_downloads'),
+  dismissFinished: (id: number) => invoke<void>('dismiss_finished', { id }),
+  onFinished: (handler: () => void): Promise<UnlistenFn> =>
+    listen('downloads:finished', () => handler()),
   onOpenNewDownload: (handler: () => void): Promise<UnlistenFn> =>
     listen('ui:open-new-download', () => handler()),
   openDownload: (id: number, confirmed: boolean) =>

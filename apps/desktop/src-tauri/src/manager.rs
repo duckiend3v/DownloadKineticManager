@@ -85,20 +85,30 @@ pub struct DownloadNotification {
     pub message: String,
 }
 
-/// Notes for media jobs that reached Completed or Failed since `seen` was
-/// last updated (a job first seen already finished counts too, as it was
-/// added and finished between two looks). Updates `seen`.
-pub(crate) fn media_notes(
+/// Media jobs that reached Completed or Failed since `seen` was last
+/// updated (a job first seen already finished counts too, as it was added
+/// and finished between two looks). Updates `seen`.
+pub(crate) fn media_ended(
     seen: &mut HashMap<u64, String>,
     now: &[DownloadSnapshot],
+) -> Vec<DownloadSnapshot> {
+    now.iter()
+        .filter(|s| {
+            seen.insert(s.id, s.state.clone()).as_deref() != Some(s.state.as_str())
+                && matches!(s.state.as_str(), "Completed" | "Failed")
+        })
+        .cloned()
+        .collect()
+}
+
+/// Notifications for media jobs that just ended, as the settings allow.
+pub(crate) fn media_notes(
+    ended: &[DownloadSnapshot],
     cfg: &crate::settings::DesktopSettings,
 ) -> Vec<DownloadNotification> {
     let vi = cfg.language == "vi";
     let mut notes = Vec::new();
-    for s in now {
-        if seen.insert(s.id, s.state.clone()).as_deref() == Some(s.state.as_str()) {
-            continue;
-        }
+    for s in ended {
         let note = |kind: &str, message: String| DownloadNotification {
             id: s.id,
             file_name: s.file_name.clone(),
@@ -533,7 +543,11 @@ impl DownloadManager {
                 watcher.emit_changed().await;
                 let cfg = watcher.get_settings().await;
                 let now = watcher.media.snapshots().await;
-                for note in media_notes(&mut seen, &now, &cfg) {
+                let ended = media_ended(&mut seen, &now);
+                for s in ended.iter().filter(|s| s.state == "Completed") {
+                    crate::complete::announce(&watcher, s).await;
+                }
+                for note in media_notes(&ended, &cfg) {
                     watcher.announce(note);
                 }
                 watcher.notify.notify_waiters();
@@ -1307,6 +1321,7 @@ impl DownloadManager {
         result: Result<download_engine::Receipt, DownloadError>,
     ) {
         let mut notif: Option<DownloadNotification> = None;
+        let mut finished: Option<DownloadSnapshot> = None;
         let cfg = self.get_settings().await;
         let notify_enabled = cfg.notify_on_complete;
         let notify_errors = cfg.notify_on_error;
@@ -1351,6 +1366,7 @@ impl DownloadManager {
                         job.snapshot.retries = receipt.retries;
                         job.snapshot.error = None;
                         job.snapshot.needs_url = false;
+                        finished = Some(job.snapshot.clone());
                         if notify_enabled {
                             notif = Some(DownloadNotification {
                                 id,
@@ -1417,6 +1433,9 @@ impl DownloadManager {
             }
         }
         self.emit_changed().await;
+        if let Some(done) = finished {
+            crate::complete::announce(self, &done).await;
+        }
         if let Some(note) = notif {
             self.announce(note);
         }
@@ -1673,6 +1692,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    fn ended_notes(
+        seen: &mut HashMap<u64, String>,
+        now: &[DownloadSnapshot],
+        cfg: &crate::settings::DesktopSettings,
+    ) -> Vec<DownloadNotification> {
+        media_notes(&media_ended(seen, now), cfg)
+    }
+
     #[test]
     fn media_jobs_announce_their_end_once() {
         let snap = |id, state: &str| job(id, state).snapshot;
@@ -1680,24 +1707,24 @@ mod tests {
         cfg.language = "vi".into();
         let mut seen: HashMap<u64, String> = HashMap::from([(1, "Completed".into())]);
         // Already finished before DKM looked: no note.
-        assert!(media_notes(&mut seen, &[snap(1, "Completed")], &cfg).is_empty());
-        assert!(media_notes(&mut seen, &[snap(2, "Downloading")], &cfg).is_empty());
-        let done = media_notes(&mut seen, &[snap(2, "Completed")], &cfg);
+        assert!(ended_notes(&mut seen, &[snap(1, "Completed")], &cfg).is_empty());
+        assert!(ended_notes(&mut seen, &[snap(2, "Downloading")], &cfg).is_empty());
+        let done = ended_notes(&mut seen, &[snap(2, "Completed")], &cfg);
         assert_eq!(done.len(), 1);
         assert_eq!(
             (done[0].kind.as_str(), done[0].message.as_str()),
             ("completed", "Tải xuống hoàn tất")
         );
         assert!(
-            media_notes(&mut seen, &[snap(2, "Completed")], &cfg).is_empty(),
+            ended_notes(&mut seen, &[snap(2, "Completed")], &cfg).is_empty(),
             "once"
         );
         // Added and finished between two looks still counts.
         assert_eq!(
-            media_notes(&mut seen, &[snap(3, "Failed")], &cfg)[0].kind,
+            ended_notes(&mut seen, &[snap(3, "Failed")], &cfg)[0].kind,
             "error"
         );
         cfg.notify_on_complete = false;
-        assert!(media_notes(&mut seen, &[snap(4, "Completed")], &cfg).is_empty());
+        assert!(ended_notes(&mut seen, &[snap(4, "Completed")], &cfg).is_empty());
     }
 }

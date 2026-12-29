@@ -136,7 +136,7 @@ export function BrowserConfirmDialog() {
 }
 
 /** The whole window is the dialog: a draggable header, Esc cancels. */
-function Frame({
+export function Frame({
   title,
   description,
   onClose,
@@ -147,6 +147,11 @@ function Frame({
   onClose: () => void;
   children: ReactNode;
 }) {
+  // index.html's own title would name this window "DKM - Download
+  // Kinetic Manager" in the taskbar, like the main window.
+  useEffect(() => {
+    document.title = `${title} — DKM`;
+  }, [title]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();

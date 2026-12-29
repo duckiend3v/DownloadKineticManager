@@ -8,6 +8,13 @@ migration when they do.
 
 ## [Unreleased]
 
+### Added
+
+- **Download complete window**, like IDM: when a download (file or
+  video) finishes, a small window offers Open file, Open folder and
+  Close; DKM stays in the tray. Turn it off in Settings: *Show a window
+  when a download completes* (ADR-032).
+
 ### Fixed
 
 - Videos (Download video) now announce when they finish or fail, like

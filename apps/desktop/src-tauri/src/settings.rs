@@ -62,6 +62,10 @@ pub struct DesktopSettings {
     /// the browser starts, as IDM does. On by default.
     #[serde(default = "default_true")]
     pub confirm_browser_downloads: bool,
+    /// Show the "Download complete" window when any download finishes, as
+    /// IDM does. On by default.
+    #[serde(default = "default_true")]
+    pub show_complete_dialog: bool,
     #[serde(default)]
     pub launch_at_startup: bool,
     #[serde(default)]
@@ -106,6 +110,7 @@ impl DesktopSettings {
             schedule: Default::default(),
             clipboard_watch: false,
             confirm_browser_downloads: true,
+            show_complete_dialog: true,
             launch_at_startup: false,
             minimize_to_tray: false,
             notify_on_error: true,

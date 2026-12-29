@@ -121,27 +121,33 @@ pub const WINDOW: &str = "confirm";
 /// once no offer waits and is reused, so an offer never races a closing
 /// window. False when it cannot be shown.
 fn show_window(app: &tauri::AppHandle) -> bool {
+    show_small(app, WINDOW, "Download file — DKM", 560.0, 300.0)
+}
+
+/// Show (or create) a small always-on-top window `label` that renders
+/// `index.html?window=<label>`, leaving the main window where it is.
+pub fn show_small(app: &tauri::AppHandle, label: &str, title: &str, w: f64, h: f64) -> bool {
     use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
-    if let Some(w) = app.get_webview_window(WINDOW) {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
+    if let Some(win) = app.get_webview_window(label) {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
         return true;
     }
-    let url = WebviewUrl::App("index.html?window=confirm".into());
-    let built = WebviewWindowBuilder::new(app, WINDOW, url)
-        .title("Download file — DKM")
+    let url = WebviewUrl::App(format!("index.html?window={label}").into());
+    let built = WebviewWindowBuilder::new(app, label, url)
+        .title(title)
         .decorations(false)
         .background_color(tauri::window::Color(11, 15, 25, 255))
-        .inner_size(560.0, 300.0)
-        .min_inner_size(460.0, 280.0)
+        .inner_size(w, h)
+        .min_inner_size(w - 100.0, h - 20.0)
         .resizable(true)
         .always_on_top(true)
         .center()
         .focused(true)
         .build();
     if let Err(e) = built {
-        tracing::warn!(error = %e, "could not open the download dialog window");
+        tracing::warn!(error = %e, label, "could not open a dialog window");
         return false;
     }
     true

@@ -158,9 +158,9 @@ async function desktop() {
 }
 let cdp;
 // The asking window (ADR-030): its own small window, not the main one.
-async function confirmWindow() {
+async function confirmWindow(name = 'confirm') {
   await desktop();
-  const ask = (p) => p.url().includes('window=confirm');
+  const ask = (p) => p.url().includes('window=' + name);
   for (let i = 0; i < 150; i++) {
     const found = cdp.pages().find(ask);
     if (found) return found;
@@ -369,6 +369,24 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
   // DKM's list still holds the first capture.zip, so the new one is numbered.
   await verify('capture (1).zip');
   console.log('PASS dialog window only, repeated click captured');
+  // Every finished download shows "Download complete" (newest first), in
+  // its own window too; Close goes through them, then the window hides.
+  const done = await confirmWindow('complete');
+  done.setDefaultTimeout(15000);
+  const box = done.getByRole('dialog', { name: 'Download complete' });
+  await box.getByText('capture (1).zip', { exact: true }).waitFor();
+  assert.ok(await mainHidden(), 'the complete window leaves DKM in the tray');
+  // Each Close shows the next one; the list re-renders between clicks.
+  for (let i = 0; i < 12 && (await box.count()); i++) {
+    await box
+      .getByRole('button', { name: 'Close', exact: true })
+      .last()
+      .click({ timeout: 3000 })
+      .catch(() => {});
+    await sleep(300);
+  }
+  await box.waitFor({ state: 'detached' });
+  console.log('PASS download complete window');
   // A gzip-coded installer is captured and saved expanded (ADR-031).
   await page.goto(url + '/coded');
   const coded = await download('#coded');

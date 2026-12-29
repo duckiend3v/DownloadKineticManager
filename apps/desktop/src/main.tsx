@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ask } from '@tauri-apps/plugin-dialog';
 import { FileUp, Power, SunMoon, Activity as ActivityIcon, File as FileIcon } from 'lucide-react';
 import { applyTheme, bootTheme } from './lib/theme';
@@ -26,6 +26,7 @@ import { QueueView } from './components/QueueView';
 import { SettingsView } from './components/SettingsView';
 import { NewDownloadDialog } from './components/NewDownloadDialog';
 import { BrowserConfirmDialog } from './components/BrowserConfirmDialog';
+import { CompleteDialog } from './components/CompleteDialog';
 import { RenewUrlDialog } from './components/RenewUrlDialog';
 import { CommandPalette } from './components/CommandPalette';
 import { ContextMenu } from './components/ContextMenu';
@@ -865,9 +866,9 @@ function MainApp() {
   );
 }
 
-/** The small window that asks for the name and folder of a browser
- * download (ADR-030), shown without bringing the main window forward. */
-function ConfirmWindowApp() {
+/** A small window of its own (the Download file and Download complete
+ * dialogs), shown without bringing the main window forward. */
+function SmallWindowApp({ children }: { children: ReactNode }) {
   const setLocale = useAppStore((s) => s.setLocale);
   const settingsQuery = useQuery({
     queryKey: ['settings'],
@@ -888,23 +889,25 @@ function ConfirmWindowApp() {
     });
     return () => void off.then((f) => f());
   }, [setLocale]);
-  return (
-    <div className="h-full bg-[var(--c-0b0f19)]">
-      <BrowserConfirmDialog />
-    </div>
-  );
+  return <div className="h-full bg-[var(--c-0b0f19)]">{children}</div>;
 }
 
 const params = new URLSearchParams(window.location.search);
 const isDetailsWindow = params.get('window') === 'details';
-const isConfirmWindow = params.get('window') === 'confirm';
+const small = params.get('window');
 const detailsId = Number(params.get('id'));
 
 bootTheme();
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={queryClient}>
-    {isConfirmWindow ? (
-      <ConfirmWindowApp />
+    {small === 'confirm' ? (
+      <SmallWindowApp>
+        <BrowserConfirmDialog />
+      </SmallWindowApp>
+    ) : small === 'complete' ? (
+      <SmallWindowApp>
+        <CompleteDialog />
+      </SmallWindowApp>
     ) : isDetailsWindow && Number.isSafeInteger(detailsId) && detailsId > 0 ? (
       <DetailsWindowApp id={detailsId} />
     ) : (
