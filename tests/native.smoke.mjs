@@ -98,11 +98,9 @@ const server = createServer(async (req, res) => {
       'Content-Length': coded.length,
       ETag: '"coded"',
     });
-    if (req.method === 'HEAD') return res.end();
-    res.write(coded.subarray(0, 64));
-    await sleep(1400);
-    res.end(coded.subarray(64));
-    return;
+    // All at once, as a fast CDN: the browser then reports the expanded
+    // size while DKM is still checking, which must not count as a change.
+    return res.end(req.method === 'HEAD' ? undefined : coded);
   }
   if (req.url === '/missing.zip') {
     res.writeHead(404).end();

@@ -8,6 +8,13 @@ migration when they do.
 
 ## [Unreleased]
 
+### Fixed
+
+- Gzip-compressed downloads from a fast server (the TFTAcademy and
+  Overwolf installers) were still left to the browser: the browser counts
+  them in expanded bytes, which looked like a different file. Their size
+  is no longer compared.
+
 ## [0.3.6] - 2026-12-29 (beta)
 
 ### Fixed

@@ -145,7 +145,10 @@ test('GET evidence accepts files without ETag or attachment and refuses pages an
   assert.equal(evidence('GET', 200, [{ name: 'ETag', value: 'W/"x"' }], 1000)?.tag, '');
   // A gzip-coded file is the engine's to expand (ADR-031); one coding only.
   const coded = [...headers, { name: 'Content-Encoding', value: 'gzip' }];
-  assert.deepEqual(evidence('GET', 200, coded, 1000), proof);
+  // Its sizes are not comparable: the browser reports expanded bytes.
+  const codedProof = evidence('GET', 200, coded, 1000)!;
+  assert.deepEqual(codedProof, { time: 1000, size: -1, tag: '' });
+  assert.ok(matches({ ...item, totalBytes: 3166424 }, codedProof, 1001));
   assert.equal(
     evidence('GET', 200, [...coded, { name: 'content-encoding', value: 'gzip' }], 1000),
     null,

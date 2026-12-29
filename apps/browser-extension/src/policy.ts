@@ -203,6 +203,9 @@ export function evidence(
     headers.some((h) => ['www-authenticate', 'content-range'].includes(h.name.toLowerCase()))
   )
     return null;
+  // The browser counts a gzip-coded file in expanded bytes, the server in
+  // coded ones: the sizes cannot be compared, nor the tag pinned to one.
+  if (encoding === 'gzip' || encoding === 'x-gzip') return { tag: '', size: -1, time };
   // Only a strong ETag can pin the representation.
   const tag = /^"[\x21\x23-\x7e]{1,160}"$/.test(etag) && size > 0 ? etag : '';
   return { tag, size, time };
