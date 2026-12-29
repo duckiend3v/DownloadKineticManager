@@ -8,6 +8,8 @@ migration when they do.
 
 ## [Unreleased]
 
+## [0.3.8] - 2026-12-29 (beta)
+
 ### Added
 
 - **Download complete window**, like IDM: when a download (file or
