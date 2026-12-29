@@ -110,11 +110,12 @@ async function state() {
   return {
     headers: ((data.headers ?? []) as Header[]).filter((p) => now - p.time < 20000),
     seen: ((data.seen ?? []) as Seen[]).filter((p) => now - p.proof.time < 20000),
-    recent: ((data.recent ?? []) as { key: string; time: number }[]).filter(
-      (p) => now - p.time < 60000,
-    ),
+    recent: ((data.recent ?? []) as Recent[]).filter((p) => now - p.time < 60000),
   };
 }
+// What was sent lately: a browser download by its id (one click), a link
+// from the popup or menu by its URL (one minute).
+type Recent = { key: string; time: number; browserId?: number };
 type Review = { id: string; time: number; urls: string[]; failed?: boolean };
 const tickets = async (): Promise<Ticket[]> =>
   ((await local.get('tickets')).tickets ?? []) as Ticket[];
@@ -123,20 +124,21 @@ async function save(t: Ticket) {
   if (rest.length >= 32) throw Error('pending limit');
   await local.set({ tickets: [...rest, t] });
 }
-async function remember(key: string) {
+async function remember(key: string, browserId?: number) {
   const { recent } = await state();
-  await session.set({ recent: [...recent, { key, time: Date.now() }].slice(-256) });
+  await session.set({ recent: [...recent, { key, time: Date.now(), browserId }].slice(-256) });
 }
 async function finish(t: Ticket, sent: boolean) {
-  if (sent) await remember(t.key);
+  if (sent) await remember(t.key, t.browserId);
   await local.set({ tickets: (await tickets()).filter((x) => x.id !== t.id) });
 }
 const io = { request, save, finish, lookup, cancel: (id: number) => chrome.downloads.cancel(id) };
-async function duplicate(key: string) {
-  return (
-    (await tickets()).some((x) => x.key === key) ||
-    (await state()).recent.some((x) => x.key === key)
-  );
+async function duplicate(key: string, browserId?: number) {
+  // Clicking the same link again starts a new browser download, which the
+  // user means: only the same download, or a link still in flight, repeats.
+  const same = (x: { key: string; browserId?: number }) =>
+    x.key === key && (browserId === undefined || x.browserId === browserId);
+  return (await tickets()).some(same) || (await state()).recent.some(same);
 }
 // Cookies the browser holds for this URL, as one Cookie header. Too long a
 // jar cannot be sent, so the browser keeps that download.
@@ -158,7 +160,7 @@ async function identity(url: string, from?: string): Promise<Auth | null> {
 }
 async function submit(url: string, seen?: Seen, browser = false): Promise<Result> {
   const key = await digest(url);
-  if (await duplicate(key)) return 'duplicate';
+  if (await duplicate(key, seen?.id)) return 'duplicate';
   const current = async () => {
     const s = await config();
     if (!seen)
@@ -240,6 +242,15 @@ async function bypassed() {
   await session.remove('bypass');
   return true;
 }
+// Downloads the user kept in the browser (Alt+click): later size or name
+// updates must not capture them after all.
+async function kept(id: number) {
+  return (((await session.get('kept')).kept ?? []) as number[]).includes(id);
+}
+async function keep(id: number) {
+  const list = ((await session.get('kept')).kept ?? []) as number[];
+  await session.set({ kept: [...list, id].slice(-32) });
+}
 // Capture decisions still running, by download id. The browser waits for
 // onDeterminingFilename before it asks where to save, so a download DKM
 // takes over is cancelled before any Save As dialog appears.
@@ -250,7 +261,8 @@ const decideFor = 9000;
 chrome.downloads.onCreated.addListener((item) => {
   if (item.incognito || item.byExtensionId) return;
   const done = event(async () => {
-    if (!(await config()).enabled || (await bypassed())) return;
+    if (!(await config()).enabled) return;
+    if (await bypassed()) return keep(item.id);
     await setStatus(await capture(item.id));
   });
   deciding.set(item.id, done);
@@ -278,7 +290,12 @@ chrome.downloads.onChanged.addListener((change) => {
   if (!change.state && (change.totalBytes || change.filename))
     event(async () => {
       const { headers, seen } = await state();
-      if (!headers.length || seen.some((x) => x.id === change.id) || !(await config()).enabled)
+      if (
+        !headers.length ||
+        seen.some((x) => x.id === change.id) ||
+        !(await config()).enabled ||
+        (await kept(change.id))
+      )
         return;
       const result = await capture(change.id);
       if (result !== 'browser') await setStatus(result);

@@ -646,6 +646,15 @@ start the task. If DKM exits before the answer, the download is lost and
 must be started again from the browser. When 16 offers already wait, a
 new one starts without asking so none is lost.
 
+Amended 2026-12-29 (requested by the user): the dialog has its own small
+window (`confirm`, always on top, centered); DKM's main window stays
+where it is, usually hidden in the tray. The window hides itself when
+nothing waits and is reused, so an offer never races a closing window.
+If it cannot be created, the offer starts without asking. A DKM started
+by the native host runs `--minimized`. Clicking the same link again is a
+new browser download and is captured again; only the same browser
+download (or a link still in flight) counts as a duplicate.
+
 ## ADR-031 - Download gzip-coded files and expand them
 
 Status: accepted (2026-12-28, approved by the user).

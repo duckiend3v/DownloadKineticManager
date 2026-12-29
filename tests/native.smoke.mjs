@@ -98,9 +98,13 @@ const server = createServer(async (req, res) => {
       'Content-Length': coded.length,
       ETag: '"coded"',
     });
-    // All at once, as a fast CDN: the browser then reports the expanded
-    // size while DKM is still checking, which must not count as a change.
-    return res.end(req.method === 'HEAD' ? undefined : coded);
+    if (req.method === 'HEAD') return res.end();
+    // Most of it at once, as a fast CDN. Under Playwright the browser names
+    // the file itself, so the last bytes wait until DKM has taken it over;
+    // the expanded-size mismatch is covered by tests/extension.test.mts.
+    res.write(coded.subarray(0, coded.length - 8));
+    await sleep(1400);
+    return res.end(coded.subarray(coded.length - 8));
   }
   if (req.url === '/missing.zip') {
     res.writeHead(404).end();
@@ -146,15 +150,68 @@ async function desktop() {
   }
   assert.ok(port, 'DKM window debugging port');
   const b = await chromium.connectOverCDP('http://127.0.0.1:' + port, { timeout: 10000 });
-  const c = b.contexts()[0];
-  app = c.pages()[0] ?? (await c.waitForEvent('page'));
+  cdp = b.contexts()[0];
+  const main = (p) => !p.url().includes('window=');
+  app = cdp.pages().find(main) ?? (await cdp.waitForEvent('page', { predicate: main }));
   app.setDefaultTimeout(15000);
   return app;
 }
+let cdp;
+// The asking window (ADR-030): its own small window, not the main one.
+async function confirmWindow() {
+  await desktop();
+  const ask = (p) => p.url().includes('window=confirm');
+  for (let i = 0; i < 150; i++) {
+    const found = cdp.pages().find(ask);
+    if (found) return found;
+    await sleep(100);
+  }
+  throw Error('no download dialog window');
+}
+// Titles of DKM's visible top-level windows, as Windows sees them (a
+// hidden WebView still reports itself visible to the page).
+const visibleWindows = () =>
+  execFileSync(
+    'pwsh',
+    [
+      '-NoProfile',
+      '-Command',
+      `
+Add-Type -Namespace Test -Name Win -MemberDefinition @'
+public delegate bool Cb(System.IntPtr h, System.IntPtr l);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool EnumWindows(Cb cb, System.IntPtr l);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr h, System.Text.StringBuilder s, int n);
+'@
+$ids = @(Get-Process dkm | Where-Object { $_.Path -eq $env:DKM_TEST_EXE } | ForEach-Object Id)
+$out = [System.Collections.Generic.List[string]]::new()
+$cb = [Test.Win+Cb]{ param($h, $l)
+  $p = 0; [void][Test.Win]::GetWindowThreadProcessId($h, [ref]$p)
+  if ($ids -contains $p -and [Test.Win]::IsWindowVisible($h)) {
+    $b = New-Object System.Text.StringBuilder 256; [void][Test.Win]::GetWindowText($h, $b, 256)
+    if ($b.Length) { $out.Add($b.ToString()) }
+  }
+  $true }
+[void][Test.Win]::EnumWindows($cb, [System.IntPtr]::Zero)
+$out
+`,
+    ],
+    { env: { ...env, DKM_TEST_EXE: join(bin, 'dkm.exe') } },
+  )
+    .toString()
+    .split(/\r?\n/)
+    .filter(Boolean);
+const mainHidden = async () => {
+  const shown = visibleWindows();
+  console.log('visible DKM windows', shown);
+  return !shown.includes('DKM - Download Kinetic Manager');
+};
 // Answers DKM's "Download file" dialog (ADR-030): checks the suggested
 // name, optionally renames, and starts the download.
 async function confirmSave(suggested, rename) {
-  const w = await desktop();
+  const w = await confirmWindow();
+  w.setDefaultTimeout(15000);
   const dialog = w.getByRole('dialog', { name: 'Download file' });
   await dialog.waitFor();
   const name = dialog.locator('input').first();
@@ -245,6 +302,8 @@ try {
   await confirmSave('manual.zip');
   await verify('manual.zip');
   console.log('PASS save dialog before a browser download starts');
+  // Started by the browser, DKM stays in the tray: only the dialog showed.
+  assert.ok(await mainHidden(), 'a browser launch keeps the main window hidden');
   const tray = execFileSync(
     'pwsh',
     [
@@ -252,6 +311,10 @@ try {
       '-Command',
       `
 $exe = $env:DKM_TEST_EXE
+# Opening DKM again shows the window kept in the tray.
+$open = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden
+if (!$open.WaitForExit(4000)) { throw 'Open from tray' }
+Start-Sleep -Milliseconds 600
 $first = Get-Process dkm | Where-Object { $_.Path -eq $exe }
 Add-Type -Name Visibility -Namespace Test -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr hwnd);'
 $handle = $first.MainWindowHandle
@@ -279,11 +342,33 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
     ]);
     return d;
   }
+  // Back to the tray (the second launch above showed the window).
+  execFileSync(
+    'pwsh',
+    [
+      '-NoProfile',
+      '-Command',
+      'Get-Process dkm | Where-Object { $_.Path -eq $env:DKM_TEST_EXE } | ForEach-Object { [void]$_.CloseMainWindow() }; Start-Sleep -Milliseconds 500',
+    ],
+    { env: { ...env, DKM_TEST_EXE: join(bin, 'dkm.exe') } },
+  );
+  assert.ok(await mainHidden(), 'closed to the tray');
   const d = await download('a');
   console.log('capture', await d.failure());
   assert.ok(await d.failure());
   await confirmSave('capture.zip');
   await verify('capture.zip');
+  // The main window was closed to the tray: answering the dialog must not
+  // bring it back (only the small window shows).
+  assert.ok(await mainHidden(), 'the main window stays hidden');
+  // Clicking the same link again is a new download, captured again.
+  await rm(join(downloads, 'capture.zip'));
+  const again = await download('a');
+  assert.ok(await again.failure(), 'the repeated click was handed over too');
+  await confirmSave('capture.zip');
+  // DKM's list still holds the first capture.zip, so the new one is numbered.
+  await verify('capture (1).zip');
+  console.log('PASS dialog window only, repeated click captured');
   // A gzip-coded installer is captured and saved expanded (ADR-031).
   await page.goto(url + '/coded');
   const coded = await download('#coded');
@@ -413,11 +498,16 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
   await verify('retry.zip');
   const db = new DatabaseSync(join(env.DKM_DATA_DIR, 'dkm.sqlite'), { readOnly: true });
   try {
-    for (const name of ['once.zip', 'retry.zip', 'capture.zip']) {
+    // capture.zip was clicked twice on purpose: two downloads, no more.
+    for (const [name, n] of [
+      ['once.zip', 1],
+      ['retry.zip', 1],
+      ['capture.zip', 2],
+    ]) {
       const record = db
         .prepare('SELECT count(*) AS n FROM tasks WHERE source=?')
         .get(url + '/' + name);
-      assert.equal(record.n, 1);
+      assert.equal(record.n, n, name);
     }
     assert.equal(
       db.prepare('SELECT count(*) AS n FROM tasks WHERE source=?').get(url + '/discard.zip').n,

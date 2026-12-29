@@ -113,6 +113,40 @@ pub fn offer_for(
     })
 }
 
+/// The label of the small window that asks, as IDM's "Download File Info"
+/// does; the main window stays where it is (often hidden in the tray).
+pub const WINDOW: &str = "confirm";
+
+/// Show the asking window, creating it the first time. It hides itself
+/// once no offer waits and is reused, so an offer never races a closing
+/// window. False when it cannot be shown.
+fn show_window(app: &tauri::AppHandle) -> bool {
+    use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+    if let Some(w) = app.get_webview_window(WINDOW) {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        return true;
+    }
+    let url = WebviewUrl::App("index.html?window=confirm".into());
+    let built = WebviewWindowBuilder::new(app, WINDOW, url)
+        .title("Download file — DKM")
+        .decorations(false)
+        .background_color(tauri::window::Color(11, 15, 25, 255))
+        .inner_size(560.0, 300.0)
+        .min_inner_size(460.0, 280.0)
+        .resizable(true)
+        .always_on_top(true)
+        .center()
+        .focused(true)
+        .build();
+    if let Err(e) = built {
+        tracing::warn!(error = %e, "could not open the download dialog window");
+        return false;
+    }
+    true
+}
+
 /// Hold the download and bring DKM forward with the dialog. False when it
 /// must start without asking.
 pub async fn ask(m: &DownloadManager, token: &str, request: AddDownloadRequest) -> bool {
@@ -126,7 +160,11 @@ pub async fn ask(m: &DownloadManager, token: &str, request: AddDownloadRequest) 
     if !hold(offer.clone(), request) {
         return false;
     }
-    crate::tray::show_main(&m.app);
+    // Nobody could answer an offer without its window: start it instead.
+    if !show_window(&m.app) {
+        drop(take(&offer.token));
+        return false;
+    }
     let _ = m.app.emit("browser:confirm", &offer);
     true
 }
@@ -166,7 +204,11 @@ pub async fn ask_media(m: &DownloadManager, job: MediaJob, title: &str) -> bool 
     if !hold_pending(offer.clone(), Pending::Media(job)) {
         return false;
     }
-    crate::tray::show_main(&m.app);
+    // Nobody could answer an offer without its window: start it instead.
+    if !show_window(&m.app) {
+        drop(take(&offer.token));
+        return false;
+    }
     let _ = m.app.emit("browser:confirm", &offer);
     true
 }

@@ -12,7 +12,10 @@ fn launch() -> Result<()> {
     // only the browser pipe would stay referenced.
     let _ = disinherit_stdio();
     let mut cmd = Command::new(exe);
-    cmd.stdin(Stdio::null())
+    // Started for the browser: stay in the tray; a download that asks
+    // shows only its own small window (ADR-030).
+    cmd.arg("--minimized")
+        .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     #[cfg(windows)]

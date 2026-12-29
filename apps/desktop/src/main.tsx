@@ -736,7 +736,6 @@ function MainApp() {
         )}
       </div>
 
-      <BrowserConfirmDialog onStarted={() => setNav('all')} />
       <NewDownloadDialog
         open={newDialogOpen}
         settings={settingsQuery.data ?? null}
@@ -866,14 +865,47 @@ function MainApp() {
   );
 }
 
+/** The small window that asks for the name and folder of a browser
+ * download (ADR-030), shown without bringing the main window forward. */
+function ConfirmWindowApp() {
+  const setLocale = useAppStore((s) => s.setLocale);
+  const settingsQuery = useQuery({
+    queryKey: ['settings'],
+    queryFn: api.getSettings,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const settings = settingsQuery.data;
+  useEffect(() => {
+    if (settings) setLocale(settings.language);
+  }, [settings, setLocale]);
+  const theme = settings?.theme;
+  useEffect(() => (theme ? applyTheme(theme) : undefined), [theme]);
+  useEffect(() => {
+    const off = api.onSettingsChanged((next) => {
+      queryClient.setQueryData(['settings'], next);
+      setLocale(next.language);
+    });
+    return () => void off.then((f) => f());
+  }, [setLocale]);
+  return (
+    <div className="h-full bg-[var(--c-0b0f19)]">
+      <BrowserConfirmDialog />
+    </div>
+  );
+}
+
 const params = new URLSearchParams(window.location.search);
 const isDetailsWindow = params.get('window') === 'details';
+const isConfirmWindow = params.get('window') === 'confirm';
 const detailsId = Number(params.get('id'));
 
 bootTheme();
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={queryClient}>
-    {isDetailsWindow && Number.isSafeInteger(detailsId) && detailsId > 0 ? (
+    {isConfirmWindow ? (
+      <ConfirmWindowApp />
+    ) : isDetailsWindow && Number.isSafeInteger(detailsId) && detailsId > 0 ? (
       <DetailsWindowApp id={detailsId} />
     ) : (
       <MainApp />

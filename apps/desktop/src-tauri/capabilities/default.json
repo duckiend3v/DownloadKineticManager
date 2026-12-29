@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default window and IPC capabilities for DKM - Download Kinetic Manager",
-  "windows": ["main", "details-*"],
+  "windows": ["main", "details-*", "confirm"],
   "permissions": [
     "core:default",
     "core:event:default",

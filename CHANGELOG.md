@@ -8,7 +8,18 @@ migration when they do.
 
 ## [Unreleased]
 
+### Changed
+
+- The Download file dialog opens in its own small window; DKM's main
+  window stays in the tray. When the browser has to start DKM, it starts
+  in the tray too.
+
 ### Fixed
+
+- Clicking the same download again within a minute was left to the
+  browser (taken for a duplicate); it is now captured again.
+- A download kept in the browser with Alt+click could still be taken
+  over when the browser later reported its size or name.
 
 - Gzip-compressed downloads from a fast server (the TFTAcademy and
   Overwolf installers) were still left to the browser: the browser counts
