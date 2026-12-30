@@ -8,6 +8,14 @@ migration when they do.
 
 ## [Unreleased]
 
+## [0.3.11] - 2026-12-30 (beta)
+
+### Changed
+
+- The main window scales up on large screens (x1.1 from about 1440 px
+  wide, x1.2 from 1700 px, x1.35 from 2200 px), so a maximised window
+  shows larger text and controls. Dialog windows keep their size.
+
 ## [0.3.10] - 2026-12-30 (beta)
 
 ### Changed
