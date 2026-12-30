@@ -299,3 +299,22 @@ button:enabled {
   --color-primary: #3b82f6;
   --color-primary-hover: #2563eb;
 }
+
+/* The main window scales up on large screens, so a maximised window shows
+   larger text and controls instead of the same small layout stretched
+   wide. Small dialog windows keep their size. */
+@media (min-width: 1440px) and (min-height: 840px) {
+  html.main-window {
+    zoom: 1.1;
+  }
+}
+@media (min-width: 1700px) and (min-height: 940px) {
+  html.main-window {
+    zoom: 1.2;
+  }
+}
+@media (min-width: 2200px) and (min-height: 1200px) {
+  html.main-window {
+    zoom: 1.35;
+  }
+}

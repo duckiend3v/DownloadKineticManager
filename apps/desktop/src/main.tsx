@@ -903,6 +903,7 @@ const small = params.get('window');
 const detailsId = Number(params.get('id'));
 
 bootTheme();
+if (!small) document.documentElement.classList.add('main-window');
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={queryClient}>
     {small === 'confirm' ? (
