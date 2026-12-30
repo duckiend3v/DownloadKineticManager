@@ -401,6 +401,18 @@ if (!$second.WaitForExit(4000) -or $second.ExitCode -ne 0) { throw 'Second insta
   }
   await box.waitFor({ state: 'detached' });
   console.log('PASS download complete window');
+  // Optional: the main window with the downloads above, for the README.
+  if (process.env.DKM_SHOT_MAIN) {
+    const w = await desktop();
+    await w.evaluate(() =>
+      globalThis.__TAURI_INTERNALS__.invoke('plugin:window|show', { label: 'main' }),
+    );
+    await sleep(1500);
+    await w.screenshot({ path: process.env.DKM_SHOT_MAIN });
+    await w.evaluate(() =>
+      globalThis.__TAURI_INTERNALS__.invoke('plugin:window|hide', { label: 'main' }),
+    );
+  }
   // A gzip-coded installer is captured and saved expanded (ADR-031).
   await page.goto(url + '/coded');
   const coded = await download('#coded');

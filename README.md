@@ -6,14 +6,15 @@ connections, adapts the number of connections to the server, resumes after
 pauses and crashes, and checks every finished file. A Chromium extension
 hands browser downloads and page media over to the desktop app.
 
-> **Status: beta.** The first public build is v0.1.0. Not everything on
-> the roadmap is finished or measured; see
+> **Status: beta** (latest release on the
+> [releases page](https://github.com/duckiend3v/DownloadKineticManager/releases/latest)).
+> Not everything on the roadmap is finished or measured; see
 > [Known limitations](docs/LIMITATIONS.md) before relying on DKM.
 
-![DKM overview window](docs/phase-10-overview.png)
+![DKM overview window](docs/overview.png)
 
-_The overview window of an earlier development build (Phase 10, real
-transfer data). Later versions add settings, media and update sections._
+_The overview window of v0.3.11 after three browser downloads from a local
+test server, each verified by SHA-256._
 
 ## Key features
 
@@ -26,6 +27,8 @@ transfer data). Later versions add settings, media and update sections._
 - **Pause, resume and crash recovery**: progress is committed to SQLite
   only after the bytes are on disk; a crash or power loss resumes from the
   last committed byte. Expired links can be renewed without losing data.
+  A server without ETag or Last-Modified cannot be resumed safely, so a
+  stalled transfer from it starts over within the retry budget.
 - **Integrity**: SHA-256 of every multi-connection download, optional
   MD5/SHA-1/SHA-256/SHA-512 checks against a value you supply, strict
   `Content-Range` and length checks, no-clobber publication.
@@ -33,11 +36,17 @@ transfer data). Later versions add settings, media and update sections._
   global and per-download speed limits, a daily schedule window, optional
   confirmed shutdown after the queue.
 - **Browser integration**: Manifest V3 extension for Chrome, Edge and Brave
-  with Native Messaging. Like IDM, downloads started in the browser go to
-  DKM automatically, including signed links and signed-in sites such as
+  with Native Messaging. Downloads started in the browser go to DKM
+  automatically, including signed links and signed-in sites such as
   Google Drive (cookies are handed over and kept in Credential Manager).
   Alt+click keeps a download in the browser; if DKM cannot take it, the
-  browser download continues untouched.
+  browser download continues untouched. Gzip-coded files are taken too
+  and saved expanded.
+- **Download windows**: a small _Download file_ window asks for the name
+  and folder before a browser download starts (DKM suggests a folder by
+  file type), a progress window follows **Start**, and a
+  _Download complete_ window offers Open file and Open folder. The main
+  window stays in the tray; each window can be turned off in Settings.
 - **Media**: HLS and DASH (VOD, unencrypted) downloads with FFmpeg stream
   copy, plus page media detected by the extension. DRM and live streams are
   refused.
@@ -47,8 +56,9 @@ transfer data). Later versions add settings, media and update sections._
 - **Safety**: TLS is always verified, downloaded files are never run
   automatically, Mark-of-the-Web is written, and sensitive values are
   redacted from logs.
-- **Desktop**: tray, single instance, light and dark themes, English and
-  Vietnamese, keyboard shortcuts and command palette, signed auto update.
+- **Desktop**: tray, single instance, eight colour themes, English and
+  Vietnamese, keyboard shortcuts and command palette, a layout that scales
+  up on large screens, notifications, signed auto update.
 
 ## Architecture
 
@@ -79,15 +89,15 @@ The engine crates have no UI dependency and are tested on their own. See
 
 ## Tech stack
 
-| Area | Technology |
-|---|---|
-| Engine | Rust (stable, pinned 1.91.1), Tokio, Reqwest with rustls |
+| Area    | Technology                                                |
+| ------- | --------------------------------------------------------- |
+| Engine  | Rust (stable, pinned 1.91.1), Tokio, Reqwest with rustls  |
 | Desktop | Tauri 2, React, TypeScript, Vite, Tailwind CSS, shadcn/ui |
-| State | Zustand, TanStack Query |
-| Storage | SQLite |
-| Browser | Manifest V3, Native Messaging |
-| Media | FFmpeg and FFprobe (installed separately) |
-| Build | Cargo, pnpm, GitHub Actions, NSIS and WiX installers |
+| State   | Zustand, TanStack Query                                   |
+| Storage | SQLite                                                    |
+| Browser | Manifest V3, Native Messaging                             |
+| Media   | FFmpeg and FFprobe (installed separately)                 |
+| Build   | Cargo, pnpm, GitHub Actions, NSIS installer               |
 
 ## Installation
 
@@ -147,46 +157,13 @@ pnpm test                                   # TypeScript tests
 ```
 
 The [development guide](docs/DEVELOPMENT.md) lists every check, the
-environment script and the benchmark tools. Release builds and signing are
+environment script and the test tools. Release builds and signing are
 in [Release](docs/RELEASE.md).
-
-## Benchmark methodology
-
-- Same machine, same build, same server and file for every product; the
-  order of products alternates every round and a warm-up round is dropped.
-- Every DKM output is verified by SHA-256 outside the timer and deleted.
-- Results are medians with minimum and maximum; failed runs are counted
-  and excluded from medians, never retried silently.
-- Raw rows are kept in the repository next to the summaries.
-- Network conditions are produced by a local server
-  ([bench-server.mjs](benchmarks/bench-server.mjs)) with per-connection and
-  shared rate limits, latency, request limits and disconnects.
-
-Details: [Benchmark report](docs/BENCHMARK-REPORT.md) and the full
-[benchmark protocol](docs/BENCHMARKS.md).
-
-## Benchmark results
-
-Windows 11, Intel i5-13500HX, NVMe SSD, loopback HTTP/1.1, 7 measured
-rounds, default settings for both products, IDM 6.43 build 21 (trial).
-Medians in MB/s.
-
-| Profile | IDM | DKM adaptive | DKM / IDM |
-|---|---:|---:|---:|
-| 100 MB, loopback | 163.8 | 607.5 | 371 % |
-| 1 GB, loopback | 224.3 | 503.6 | 225 % |
-| 100 MB, 4 MB/s per connection, 20 ms | 22.6 | 25.6 | 114 % |
-| 50 MB, 16 MB/s shared, 20 ms | 14.6 | 15.6 | 107 % |
-
-These are **local loopback results on one machine**. Real internet servers,
-TLS, HDDs and other machines were not measured, so they do not show how
-the two compare on the internet. IDM failed 4 of 28 runs (180 s timeouts,
-cause not visible to the harness).
 
 ## Roadmap
 
 Done: core and multi-connection engine, dynamic segmentation, adaptive
-connections, disk I/O, pause/resume/recovery, benchmarking, desktop UI,
+connections, disk I/O, pause/resume/recovery, desktop UI,
 browser extension, Native Messaging, media, advanced features, security
 audit, performance work, installers and signed updates.
 
@@ -194,7 +171,6 @@ Next, before 1.0:
 
 - Reliability evaluation (roadmap P08): long runs, resource limits and
   injected failures on real networks.
-- Benchmarks over real internet servers and TLS.
 - Authenticode signing and a clean-machine test.
 - Chrome Web Store publication of the extension.
 
