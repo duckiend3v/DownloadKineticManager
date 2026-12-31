@@ -88,6 +88,9 @@ pub struct DownloadNotification {
 /// Media jobs that reached Completed or Failed since `seen` was last
 /// updated (a job first seen already finished counts too, as it was added
 /// and finished between two looks). Updates `seen`.
+/// Smallest file split without ETag or Last-Modified when the setting is on.
+const UNVALIDATED_MIN: u64 = 8 * 1024 * 1024;
+
 pub(crate) fn media_ended(
     seen: &mut HashMap<u64, String>,
     now: &[DownloadSnapshot],
@@ -1254,7 +1257,8 @@ impl DownloadManager {
                     base_engine.clone().with_dynamic(DynamicConfig::default())
                 } else {
                     base_engine.clone()
-                };
+                }
+                .with_unvalidated_ranges(s.split_without_validators.then_some(UNVALIDATED_MIN));
                 let control = Control::default();
                 let (ptx, prx) = watch::channel(None);
                 let (stx, srx) = watch::channel(job.snapshot.segments.clone());

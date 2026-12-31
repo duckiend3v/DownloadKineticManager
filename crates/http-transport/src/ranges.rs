@@ -13,6 +13,10 @@ enum Validator {
     /// least 60 seconds before the response's Date (If-Unmodified-Since /
     /// If-Range).
     Modified(String),
+    /// Nothing but the length: allowed only when the user enables it for
+    /// files of at least the given size (ADR-034). Every part must still
+    /// report the probed total in Content-Range.
+    Length,
 }
 
 /// Only a successful one-byte probe can create this binding.
@@ -20,6 +24,9 @@ enum Validator {
 pub struct Verified {
     url: Url,
     validator: Validator,
+    /// The probe's own ETag (possibly weak) and Last-Modified: with only a
+    /// length to go on, every part must repeat them unchanged.
+    weak: Option<String>,
     modified: Option<String>,
     length: u64,
     coding: super::Coding,
@@ -68,27 +75,33 @@ pub(super) fn unsatisfied(response: &Response) -> Result<u64, Error> {
 }
 
 impl Verified {
-    pub(super) fn from_probe(meta: &Metadata) -> Option<Self> {
+    pub(super) fn from_probe(meta: &Metadata, loose: Option<u64>) -> Option<Self> {
         let length = meta.length?;
         if length < 2 {
             return None;
         }
-        let validator = match &meta.etag {
-            Some(tag) => {
-                let inner = tag.strip_prefix('"')?.strip_suffix('"')?;
-                if !inner
-                    .bytes()
-                    .all(|b| b == 0x21 || (0x23..=0x7e).contains(&b))
-                {
-                    return None;
-                }
-                Validator::Tag(tag.clone())
-            }
-            None => Validator::Modified(strong_date(meta)?),
+        let strong_tag = meta.etag.as_ref().filter(|tag| {
+            tag.strip_prefix('"')
+                .and_then(|t| t.strip_suffix('"'))
+                .is_some_and(|inner| {
+                    inner
+                        .bytes()
+                        .all(|b| b == 0x21 || (0x23..=0x7e).contains(&b))
+                })
+        });
+        let validator = if let Some(tag) = strong_tag {
+            Validator::Tag(tag.clone())
+        } else if let Some(date) = meta.etag.is_none().then(|| strong_date(meta)).flatten() {
+            Validator::Modified(date)
+        } else if loose.is_some_and(|min| length >= min) {
+            Validator::Length
+        } else {
+            return None;
         };
         Some(Self {
             url: meta.final_url.clone(),
             validator,
+            weak: meta.etag.clone(),
             modified: meta.last_modified.clone(),
             length,
             coding: meta.coding,
@@ -133,22 +146,26 @@ impl Transport {
         if worker >= usize::from(shared_types::DownloadConfig::MAX_WORKERS) {
             return Err(Error::InvalidWorkers);
         }
-        let (guard, value) = match &pin.validator {
-            Validator::Tag(t) => (IF_MATCH, t),
-            Validator::Modified(d) => (IF_UNMODIFIED_SINCE, d),
+        let guard = match &pin.validator {
+            Validator::Tag(t) => Some((IF_MATCH, t)),
+            Validator::Modified(d) => Some((IF_UNMODIFIED_SINCE, d)),
+            Validator::Length => None,
         };
         let mut request = self
             .client
             .get(pin.url.clone())
-            .header(ACCEPT_ENCODING, "identity")
-            .header(guard, value);
+            .header(ACCEPT_ENCODING, "identity");
+        if let Some((name, value)) = &guard {
+            request = request.header(name, *value);
+        }
         if let Some(s) = segment {
             if s.end() > pin.length {
                 return Err(Error::InvalidSegment);
             }
-            request = request
-                .header(RANGE, format!("bytes={}-{}", s.start(), s.end() - 1))
-                .header(IF_RANGE, value);
+            request = request.header(RANGE, format!("bytes={}-{}", s.start(), s.end() - 1));
+            if let Some((_, value)) = &guard {
+                request = request.header(IF_RANGE, *value);
+            }
         }
         let response = self
             .exchange(request, &pin.url, Some(worker), token)
@@ -169,7 +186,7 @@ impl Transport {
         // Ranges count coded bytes, so every part must share the probe's coding.
         let tag = match &pin.validator {
             Validator::Tag(t) => Some(t),
-            Validator::Modified(_) => None,
+            _ => None,
         };
         if meta.coding != pin.coding
             || tag.is_some_and(|t| meta.etag.as_ref().is_some_and(|v| v != t))
@@ -190,6 +207,9 @@ impl Transport {
             let same = match &pin.validator {
                 Validator::Tag(t) => meta.etag.as_ref() == Some(t),
                 Validator::Modified(d) => meta.last_modified.as_ref() == Some(d),
+                // Whatever the probe sent must come back unchanged; the
+                // total length is checked below.
+                Validator::Length => meta.etag == pin.weak && meta.last_modified == pin.modified,
             };
             if !same {
                 return Err(Error::RepresentationChanged);

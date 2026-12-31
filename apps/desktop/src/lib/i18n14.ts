@@ -137,6 +137,9 @@ const en = {
   // Clipboard offer
   confirmBrowser: 'Ask for the name and folder of browser downloads',
   confirmBrowserHint: 'A download taken from the browser waits until you press Start.',
+  splitUnvalidated: 'Split large files from servers without validators',
+  splitUnvalidatedHint:
+    'Files from 8 MiB on are downloaded over several connections even when the server sends no ETag or Last-Modified. Each part must report the same size; a changed file of the same size cannot be detected.',
   progressShow: 'Show the progress window after Start',
   progressShowHint: 'Speed, progress, Pause and Cancel in a window of its own.',
   completeShow: 'Show a window when a download completes',
@@ -303,6 +306,9 @@ const vi: Messages14 = {
   shutdownDisarmed: 'Đã hủy tắt máy',
   confirmBrowser: 'Hỏi tên và nơi lưu khi tải từ trình duyệt',
   confirmBrowserHint: 'Lượt tải từ trình duyệt chờ đến khi bạn bấm Bắt đầu.',
+  splitUnvalidated: 'Chia đoạn file lớn từ máy chủ không có dấu xác thực',
+  splitUnvalidatedHint:
+    'File từ 8 MiB được tải bằng nhiều kết nối dù máy chủ không gửi ETag hay Last-Modified. Mỗi đoạn phải báo cùng kích thước; nếu file đổi nội dung mà giữ nguyên kích thước thì không phát hiện được.',
   progressShow: 'Hiện cửa sổ đang tải sau khi bấm Bắt đầu',
   progressShowHint: 'Tốc độ, tiến độ, Tạm dừng và Huỷ trong một cửa sổ riêng.',
   completeShow: 'Hiện cửa sổ khi tải xong',

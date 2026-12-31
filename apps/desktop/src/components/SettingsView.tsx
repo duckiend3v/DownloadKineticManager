@@ -3,6 +3,7 @@ import { useSettingsDraft } from '../lib/autosave';
 import { AutosaveStatus } from './AutosaveStatus';
 import { duration } from '../status';
 import { getMessages, type Locale } from '../lib/i18n';
+import { m14 } from '../lib/i18n14';
 import type { DesktopSettings, EngineStatus } from '../lib/ipc';
 import { useAppStore } from '../store/useAppStore';
 import { Button, Input, Switch } from './ui/primitives';
@@ -265,6 +266,13 @@ function SettingsBody({
                   desc: t.dynamicDesc,
                   checked: form.dynamicSegmentation,
                   onChange: (v: boolean) => setForm({ ...form, dynamicSegmentation: v }),
+                },
+                {
+                  id: 'set-unvalidated',
+                  label: m14(locale).splitUnvalidated,
+                  desc: m14(locale).splitUnvalidatedHint,
+                  checked: form.splitWithoutValidators,
+                  onChange: (v: boolean) => setForm({ ...form, splitWithoutValidators: v }),
                 },
                 {
                   id: 'set-prealloc',

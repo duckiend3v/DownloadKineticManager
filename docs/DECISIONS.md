@@ -723,3 +723,24 @@ date and must return the same Last-Modified, or the transfer stops with
 RepresentationChanged and nothing is published. A missing or unparsable
 Date, or a file changed within the last minute, keeps the single
 connection. A weak or malformed ETag still disables ranges.
+
+## ADR-034 - Split large files from servers without validators (opt-out)
+
+Status: accepted (2026-12-31, approved by the user).
+
+Servers that send neither a strong ETag nor a strong Last-Modified (see
+ADR-033) were downloaded over one connection. DKM now splits such files
+when the setting `splitWithoutValidators` is on (the default) and the
+file is at least 8 MiB. The pin then holds only the length: parts are
+sent without If-Match or If-Range, and each 206 must report exactly the
+probed total in Content-Range, carry the probe's ETag (even a weak one)
+and Last-Modified unchanged, and the requested interval; anything else
+stops the download with nothing published.
+
+Trade-off, stated in the setting's hint: a file replaced on the server by
+another of the same size between parts cannot be detected, so the result
+may mix two versions. The SHA-256 of the whole output is still reported,
+and an expected hash still rejects such a file. Turning the setting off
+restores the single connection for these servers. A resumed job reuses
+its parts only when the length and the probe's ETag and Last-Modified
+are unchanged.

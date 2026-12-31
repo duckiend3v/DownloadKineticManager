@@ -393,7 +393,7 @@ impl Transport {
         url: &Url,
         token: &CancellationToken,
     ) -> Result<(Metadata, Body), Error> {
-        match self.prepare(url, token, false).await? {
+        match self.prepare(url, token, false, None).await? {
             (meta, Source::Full(body)) => Ok((meta, body)),
             _ => Err(Error::InvalidResponse("unexpected segmented plan")),
         }
@@ -404,6 +404,7 @@ impl Transport {
         url: &Url,
         token: &CancellationToken,
         parallel: bool,
+        loose: Option<u64>,
     ) -> Result<(Metadata, Source), Error> {
         let head = self.send(Method::HEAD, url.clone(), false, token).await?;
         let mut hint = match head.status().as_u16() {
@@ -428,7 +429,7 @@ impl Transport {
             }
             meta.length = range_total(&response)?;
             // Require the evidence on GET itself. HEAD alone cannot authorize a split.
-            let verified = Verified::from_probe(&meta);
+            let verified = Verified::from_probe(&meta, loose);
             meta.ranges = RangeSupport::Confirmed;
             if let Some(old) = hint.take() {
                 meta.merge(old)?

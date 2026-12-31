@@ -78,6 +78,7 @@ export interface DesktopSettings {
   confirmBrowserDownloads: boolean;
   showCompleteDialog: boolean;
   showProgressWindow: boolean;
+  splitWithoutValidators: boolean;
   launchAtStartup: boolean;
   minimizeToTray: boolean;
   notifyOnError: boolean;
@@ -410,6 +411,7 @@ export function parseSettings(value: unknown): DesktopSettings {
     confirmBrowserDownloads: bool(s.confirmBrowserDownloads, true),
     showCompleteDialog: bool(s.showCompleteDialog, true),
     showProgressWindow: bool(s.showProgressWindow, true),
+    splitWithoutValidators: bool(s.splitWithoutValidators, true),
     launchAtStartup: bool(s.launchAtStartup),
     minimizeToTray: bool(s.minimizeToTray),
     notifyOnError: bool(s.notifyOnError, true),

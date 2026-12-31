@@ -827,7 +827,7 @@ impl Engine {
             let buffers = self.disk.reserve(&mut limit, &token).await?;
             let probe_started = Instant::now();
             let (metadata, source) = transport
-                .prepare(task.source(), &token, limit > 1 || job.is_some())
+                .prepare(task.source(), &token, limit > 1 || job.is_some(), self.unvalidated)
                 .await?;
             let probe_time = probe_started.elapsed();
             let journal = match job {

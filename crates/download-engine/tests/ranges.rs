@@ -527,3 +527,41 @@ async fn a_part_with_another_last_modified_never_publishes() {
     );
     assert!(!dir.path().join("result.bin").exists());
 }
+
+fn loose() -> Engine {
+    Engine::default().with_unvalidated_ranges(Some(2 * 1024 * 1024))
+}
+
+#[tokio::test]
+async fn without_any_validator_a_large_file_splits_when_allowed() {
+    for mode in ["absent", "weak"] {
+        let len = 4 * 1024 * 1024 + 11;
+        let s = Origin::new(mode, len).await;
+        let result = run_with_engine(&s, len, 4, 4, loose()).await.unwrap();
+        assert!(result.workers > 1, "{mode}: workers {}", result.workers);
+        assert!(s.stats.intervals.lock().unwrap().len() > 1, "{mode}");
+    }
+}
+
+#[tokio::test]
+async fn without_any_validator_a_small_file_stays_single() {
+    let len = 1048583;
+    let s = Origin::new("absent", len).await;
+    let result = run_with_engine(&s, len, 4, 4, loose()).await.unwrap();
+    assert_eq!(result.workers, 1);
+    assert!(s.stats.intervals.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn without_any_validator_a_part_of_another_size_never_publishes() {
+    let len = 4 * 1024 * 1024 + 11;
+    let s = Origin::new("absent-grown", len).await;
+    let dir = tempdir().unwrap();
+    let mut t = task(&s, dir.path(), 4, 4);
+    let (tx, _rx) = watch::channel(None);
+    let result = loose()
+        .download(&mut t, options(), CancellationToken::new(), tx)
+        .await;
+    assert!(result.is_err(), "a different total must stop the download");
+    assert!(!dir.path().join("result.bin").exists());
+}

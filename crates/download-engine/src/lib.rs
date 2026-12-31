@@ -33,6 +33,9 @@ pub struct Engine {
     disk: transfer::io::Budget,
     connections: ConnectionManager,
     dynamic: Option<DynamicConfig>,
+    /// Split files of at least this size even without ETag or a strong
+    /// Last-Modified, checking only the length (ADR-034). Off by default.
+    unvalidated: Option<u64>,
     started: Instant,
     active: std::sync::Arc<tokio::sync::Semaphore>,
     /// Shared by every transfer this engine (and its clones) runs.
@@ -44,6 +47,7 @@ impl Default for Engine {
             disk: transfer::io::Budget::new(DiskConfig::default()).expect("valid disk defaults"),
             connections: ConnectionManager::default(),
             dynamic: None,
+            unvalidated: None,
             started: Instant::now(),
             active: std::sync::Arc::new(tokio::sync::Semaphore::new(1)),
             speed: SpeedLimit::default(),
@@ -88,6 +92,12 @@ impl Engine {
     /// Enable adaptive allocation on validated ranges. Static is the default.
     pub fn with_dynamic(mut self, config: DynamicConfig) -> Self {
         self.dynamic = Some(config);
+        self
+    }
+
+    /// Allow ranges without a validator for files of at least `min_bytes`.
+    pub fn with_unvalidated_ranges(mut self, min_bytes: Option<u64>) -> Self {
+        self.unvalidated = min_bytes;
         self
     }
 

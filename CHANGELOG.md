@@ -8,6 +8,13 @@ migration when they do.
 
 ## [Unreleased]
 
+### Added
+
+- Large files (8 MiB and up) from servers with no ETag or Last-Modified
+  are downloaded over several connections too, checking that every part
+  reports the same size. Settings: *Split large files from servers
+  without validators* (on by default, ADR-034).
+
 ### Fixed
 
 - Servers that send Last-Modified but no ETag (such as some file hosts)

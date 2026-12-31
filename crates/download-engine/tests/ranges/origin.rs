@@ -105,8 +105,11 @@ async fn serve(
     }
     let revision = stats.revision.load(SeqCst);
     let mode = if revision == 3 { "ignored" } else { mode };
-    let pinned =
-        request.contains("\r\nif-match: ") || request.contains("\r\nif-unmodified-since: ");
+    // Without a validator a part is a range request other than the probe.
+    let pinned = request.contains("\r\nif-match: ")
+        || request.contains("\r\nif-unmodified-since: ")
+        || (matches!(mode, "absent" | "absent-grown" | "weak")
+            && range.is_some_and(|r| r != "0-0"));
     // "dated*": no ETag, only Last-Modified with a later Date.
     let now = httpdate::fmt_http_date(std::time::SystemTime::now());
     let dated = format!("Last-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\nDate: {now}\r\n");
@@ -134,7 +137,7 @@ async fn serve(
         _ if revision == 1 => "ETag: \"v2\"\r\n",
         _ if revision == 2 => "ETag: \"v1\"\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\n",
         "weak" => "ETag: W/\"v1\"\r\n",
-        "absent" => "",
+        "absent" | "absent-grown" => "",
         _ => "ETag: \"v1\"\r\n",
     };
     let full = format!(
@@ -219,8 +222,14 @@ async fn serve(
                 start
             };
             let count = end - start;
+            // "absent-grown": a later part reports a different total.
+            let total = if mode == "absent-grown" && start > 0 {
+                len + 1
+            } else {
+                len
+            };
             header = format!(
-                "HTTP/1.1 206 Partial Content\r\n{tag}Content-Range: bytes {first}-{}/{len}\r\nContent-Length: {count}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 206 Partial Content\r\n{tag}Content-Range: bytes {first}-{}/{total}\r\nContent-Length: {count}\r\nConnection: close\r\n\r\n",
                 end - 1
             );
             if pinned && matches!(mode, "interrupt" | "exhaust" | "changed-retry") && start == 0 {
