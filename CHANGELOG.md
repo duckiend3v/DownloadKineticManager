@@ -8,6 +8,8 @@ migration when they do.
 
 ## [Unreleased]
 
+## [0.3.12] - 2026-12-31 (beta)
+
 ### Added
 
 - Large files (8 MiB and up) from servers with no ETag or Last-Modified

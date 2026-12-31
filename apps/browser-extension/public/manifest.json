@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DKM - Download Kinetic Manager",
-  "version": "0.3.11",
+  "version": "0.3.12",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4l6eAYX8O5hv2ZYJANzG3fG/SfUsduW9feALjgIs58TwAodiYDjmgz7eFgqPrJ60ne1C2Z8Oem1s/8rRsFq0kByElditaADdFlZbLrokj/A5RGncdPj/skShzGYO71kTlMUBe9B3+lUUmsFSQp4XnKJfERAYq9HbmQeoP6p4EoNIGVuu0LdWmcRNj7FkawrzpeYxCGOQOQNu0zzkuJ10lEPkDgcwOBTAFTEy0RPy+V7T1NZlgCWnKZN3871BgkLsMdwtn65GukFIhlIaHb9LgM23iSbynYiECPy+RNaXMrzmf6yjnFlF7H2vIxvReK2mP8ebUBoVpA6L/5ALtK5yfwIDAQAB",
   "icons": {
     "16": "dkm-16.png",
