@@ -105,7 +105,12 @@ async fn serve(
     }
     let revision = stats.revision.load(SeqCst);
     let mode = if revision == 3 { "ignored" } else { mode };
-    let pinned = request.contains("\r\nif-match: ");
+    let pinned =
+        request.contains("\r\nif-match: ") || request.contains("\r\nif-unmodified-since: ");
+    // "dated*": no ETag, only Last-Modified with a later Date.
+    let now = httpdate::fmt_http_date(std::time::SystemTime::now());
+    let dated = format!("Last-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\nDate: {now}\r\n");
+    let fresh = format!("Last-Modified: {now}\r\nDate: {now}\r\n");
     let changed;
     let data = if revision == 1 {
         changed = data.iter().map(|b| b ^ 0xa5).collect::<Vec<_>>();
@@ -124,6 +129,8 @@ async fn serve(
         return Err(io::ErrorKind::InvalidData.into());
     }
     let tag = match mode {
+        "dated" | "dated-changed" => dated.as_str(),
+        "fresh" => fresh.as_str(),
         _ if revision == 1 => "ETag: \"v2\"\r\n",
         _ if revision == 2 => "ETag: \"v1\"\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\n",
         "weak" => "ETag: W/\"v1\"\r\n",
@@ -200,6 +207,9 @@ async fn serve(
                 (true, "changed") if start == 0 => "ETag: \"v2\"\r\n",
                 (true, "changed-retry") if start > 0 && start < 524289 => "ETag: \"v2\"\r\n",
                 (true, "missing-tag") => "",
+                (true, "dated-changed") if start > 0 => {
+                    "Last-Modified: Thu, 22 Oct 2015 07:28:00 GMT\r\n"
+                }
                 (true, "encoded") => "ETag: \"v1\"\r\nContent-Encoding: gzip\r\n",
                 _ => tag,
             };

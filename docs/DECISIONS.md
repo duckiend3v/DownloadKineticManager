@@ -708,3 +708,18 @@ progress, Pause, Cancel), as IDM shows its progress dialog; the main
 window stays in the tray. When the download completes, that window gives
 way to "Download complete". The setting `showProgressWindow` (on by
 default) turns it off.
+
+## ADR-033 - Last-Modified as a range validator when no ETag is sent
+
+Status: accepted (2026-12-31, requested by the user after a 5.3 GB file
+from a server without ETag downloaded over one connection).
+
+Ranges used to require a strong ETag, so every server that sends only
+Last-Modified was downloaded serially. RFC 9110 section 8.8.2.2 lets a
+client treat Last-Modified as strong when it is at least 60 seconds older
+than the response's Date. When the probe has no ETag but such a date, the
+pin uses it: each part sends `If-Unmodified-Since` and `If-Range` with the
+date and must return the same Last-Modified, or the transfer stops with
+RepresentationChanged and nothing is published. A missing or unparsable
+Date, or a file changed within the last minute, keeps the single
+connection. A weak or malformed ETag still disables ranges.

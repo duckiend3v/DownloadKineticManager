@@ -483,3 +483,47 @@ async fn large_real_file() {
         sha2::digest::Output::<Sha256>::from(r.sha256)
     );
 }
+
+#[tokio::test]
+async fn an_old_last_modified_without_etag_splits_into_segments() {
+    let len = 4 * 1024 * 1024 + 11;
+    let s = Origin::new("dated", len).await;
+    let result = download(&s, len, 4, 4).await.unwrap();
+    assert!(result.workers > 1, "workers {}", result.workers);
+    assert!(s.stats.intervals.lock().unwrap().len() > 1);
+    assert_eq!(s.stats.full.load(SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_just_modified_file_without_etag_stays_single() {
+    // Changed in the same second the server answered: the date cannot
+    // tell two versions apart, so it is no validator (RFC 9110 8.8.2.2).
+    let len = 1048583;
+    let s = Origin::new("fresh", len).await;
+    let result = download(&s, len, 4, 4).await.unwrap();
+    assert_eq!(result.workers, 1);
+    assert!(s.stats.intervals.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_part_with_another_last_modified_never_publishes() {
+    let len = 4 * 1024 * 1024 + 11;
+    let s = Origin::new("dated-changed", len).await;
+    let dir = tempdir().unwrap();
+    let mut t = task(&s, dir.path(), 4, 4);
+    let (tx, _rx) = watch::channel(None);
+    let result = Engine::default()
+        .download(
+            &mut t,
+            options(),
+            tokio_util::sync::CancellationToken::new(),
+            tx,
+        )
+        .await;
+    assert!(
+        matches!(result, Err(Error::RepresentationChanged)),
+        "{:?}",
+        result.err()
+    );
+    assert!(!dir.path().join("result.bin").exists());
+}

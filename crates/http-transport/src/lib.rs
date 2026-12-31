@@ -72,6 +72,9 @@ pub struct Metadata {
     pub disposition: Option<String>,
     pub etag: Option<String>,
     pub last_modified: Option<String>,
+    /// The response's Date, used only to judge whether Last-Modified is a
+    /// strong validator (RFC 9110 section 8.8.2.2).
+    pub date: Option<String>,
     pub ranges: RangeSupport,
     /// Coding of the bytes on the wire; lengths and ranges count those bytes.
     pub coding: Coding,
@@ -125,6 +128,7 @@ impl Metadata {
             disposition: text(CONTENT_DISPOSITION),
             etag: text(ETAG),
             last_modified: text(LAST_MODIFIED),
+            date: text(DATE),
             ranges,
             coding: Coding::read(response)?,
         })

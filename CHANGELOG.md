@@ -8,6 +8,13 @@ migration when they do.
 
 ## [Unreleased]
 
+### Fixed
+
+- Servers that send Last-Modified but no ETag (such as some file hosts)
+  are now downloaded over several connections instead of one, when the
+  date is a strong validator under RFC 9110; a part from a changed file
+  stops the download (ADR-033).
+
 ## [0.3.11] - 2026-12-30 (beta)
 
 ### Changed

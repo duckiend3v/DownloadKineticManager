@@ -1093,6 +1093,7 @@ dependencies = [
  "h2",
  "http",
  "http-transport",
+ "httpdate",
  "md-5",
  "proptest",
  "rcgen",
